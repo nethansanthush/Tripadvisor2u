@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" width="800" height="450">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#052115"/><stop offset="100%" stop-color="#155e37"/></linearGradient>
+    <radialGradient id="glow" cx="72%" cy="24%" r="55%"><stop offset="0%" stop-color="#4ade80" stop-opacity="0.28"/><stop offset="100%" stop-color="#052115" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="800" height="450" fill="url(#bg)"/><rect width="800" height="450" fill="url(#glow)"/>
+  <path d="M0 370 Q180 240 360 320 T800 280 L800 450 L0 450 Z" fill="#092417" opacity="0.9"/>
+  <path d="M0 400 Q240 290 480 360 T800 330 L800 450 L0 450 Z" fill="#06170e"/>
+  <circle cx="660" cy="120" r="42" fill="#4ade80" opacity="0.25"/>
+  <rect x="36" y="34" width="218" height="30" rx="15" fill="#03120b" fill-opacity="0.72" stroke="#4ade80" stroke-opacity="0.45"/>
+  <text x="145" y="53" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="600" fill="#4ade80" text-anchor="middle" letter-spacing="1.2">SRI LANKA • TRIPADVISOR 2U</text>
+  <text x="40" y="366" font-family="Segoe UI, Arial, sans-serif" font-size="28" font-weight="700" fill="#f8fafc">7-Day Emerald Highlands Odyssey</text>
+  <text x="40" y="398" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="500" fill="#cbd5e1">Kandy • Nuwara Eliya • Ella</text>
+</svg>

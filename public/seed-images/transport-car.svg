@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" width="800" height="450">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#061a12"/><stop offset="100%" stop-color="#0f3d28"/></linearGradient>
+    <radialGradient id="glow" cx="72%" cy="24%" r="55%"><stop offset="0%" stop-color="#22c55e" stop-opacity="0.28"/><stop offset="100%" stop-color="#061a12" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="800" height="450" fill="url(#bg)"/><rect width="800" height="450" fill="url(#glow)"/>
+  <path d="M0 410 Q280 330 460 350 T800 290 L800 450 L0 450 Z" fill="#05170f"/>
+  <path d="M180 450 L380 310 L430 310 L620 450 Z" fill="#0a281a" stroke="#22c55e" stroke-opacity="0.45"/>
+  <line x1="405" y1="320" x2="405" y2="440" stroke="#22c55e" stroke-width="3" stroke-dasharray="14 10" opacity="0.7"/>
+  <rect x="36" y="34" width="218" height="30" rx="15" fill="#03120b" fill-opacity="0.72" stroke="#22c55e" stroke-opacity="0.45"/>
+  <text x="145" y="53" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="600" fill="#22c55e" text-anchor="middle" letter-spacing="1.2">SRI LANKA • TRIPADVISOR 2U</text>
+  <text x="40" y="366" font-family="Segoe UI, Arial, sans-serif" font-size="28" font-weight="700" fill="#f8fafc">Ceylon Executive Sedan Fleet</text>
+  <text x="40" y="398" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="500" fill="#cbd5e1">Colombo &amp; Nugegoda • Chauffeur &amp; Self-Drive</text>
+</svg>

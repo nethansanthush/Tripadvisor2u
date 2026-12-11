@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" width="800" height="450">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#052019"/><stop offset="100%" stop-color="#0d4a3a"/></linearGradient>
+    <radialGradient id="glow" cx="72%" cy="24%" r="55%"><stop offset="0%" stop-color="#34d399" stop-opacity="0.28"/><stop offset="100%" stop-color="#052019" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="800" height="450" fill="url(#bg)"/><rect width="800" height="450" fill="url(#glow)"/>
+  <path d="M0 330 Q140 290 280 330 T560 330 T800 320 L800 450 L0 450 Z" fill="#073129" opacity="0.9"/>
+  <path d="M0 370 Q160 335 320 370 T640 370 T800 365 L800 450 L0 450 Z" fill="#041c17"/>
+  <circle cx="640" cy="125" r="44" fill="#34d399" opacity="0.3"/>
+  <rect x="36" y="34" width="218" height="30" rx="15" fill="#03120b" fill-opacity="0.72" stroke="#34d399" stroke-opacity="0.45"/>
+  <text x="145" y="53" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="600" fill="#34d399" text-anchor="middle" letter-spacing="1.2">SRI LANKA • TRIPADVISOR 2U</text>
+  <text x="40" y="366" font-family="Segoe UI, Arial, sans-serif" font-size="28" font-weight="700" fill="#f8fafc">Southern Coast Curry House</text>
+  <text x="40" y="398" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="500" fill="#cbd5e1">Unawatuna • Oceanfront Dining</text>
+</svg>

@@ -1,0 +1,16 @@
+{
+  "name": "Tripadvisor 2U — Sri Lanka Tourism",
+  "short_name": "Tripadvisor 2U",
+  "description": "Discover Sri Lankan hotels, restaurants, heritage attractions, transport, tours, and deals.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#040906",
+  "theme_color": "#07130d",
+  "icons": [
+    {
+      "src": "./assets/brand-logo.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg"
+    }
+  ]
+}

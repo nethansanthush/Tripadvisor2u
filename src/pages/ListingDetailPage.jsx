@@ -1,0 +1,368 @@
+import React, { useEffect, useState, useCallback } from 'react';
+import { useParams, Link } from 'react-router-dom';
+import { MapPin, Star, Phone, Mail, Globe, MessageCircle, CalendarCheck, Send, CheckCircle2, ArrowLeft } from 'lucide-react';
+import { apiRequest, assetUrl, buildWhatsAppUrl, formatLkr } from '../lib/api';
+import { useAuth } from '../context/AuthContext';
+import { BrandLogo } from '../components/BrandLogo';
+
+export function ListingDetailPage({ onEnquire, onBook }) {
+  const { id } = useParams();
+  const { user } = useAuth();
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [activeImage, setActiveImage] = useState(0);
+
+  const [rating, setRating] = useState(5);
+  const [comment, setComment] = useState('');
+  const [reviewMsg, setReviewMsg] = useState('');
+
+  const [editingWebsite, setEditingWebsite] = useState(false);
+  const [websiteDraft, setWebsiteDraft] = useState('');
+  const [websiteMsg, setWebsiteMsg] = useState('');
+
+  const loadDetail = useCallback(() => {
+    setLoading(true);
+    apiRequest(`/api/listings/${id}`)
+      .then((res) => {
+        setData(res);
+        setWebsiteDraft(res.listing?.website_url || '');
+        setError('');
+      })
+      .catch((err) => setError(err.message))
+      .finally(() => setLoading(false));
+  }, [id]);
+
+  useEffect(() => {
+    loadDetail();
+  }, [loadDetail]);
+
+  const handleReviewSubmit = async (e) => {
+    e.preventDefault();
+    setReviewMsg('');
+    try {
+      await apiRequest(`/api/listings/${id}/reviews`, {
+        method: 'POST',
+        body: { rating, comment },
+      });
+      setComment('');
+      setReviewMsg('Review published and saved to database.');
+      loadDetail();
+    } catch (err) {
+      setReviewMsg(err.message);
+    }
+  };
+
+  const handleWebsiteSave = async (e) => {
+    e.preventDefault();
+    setWebsiteMsg('');
+    try {
+      const res = await apiRequest(`/api/listings/${id}/website`, {
+        method: 'PATCH',
+        body: { website_url: websiteDraft },
+      });
+      setData((prev) => (prev ? { ...prev, listing: res.listing } : prev));
+      setWebsiteDraft(res.listing.website_url || '');
+      setEditingWebsite(false);
+      setWebsiteMsg('Website link saved.');
+    } catch (err) {
+      setWebsiteMsg(err.message);
+    }
+  };
+
+  if (loading) return <div className="container section"><div className="panel">Loading listing details...</div></div>;
+  if (error || !data?.listing) {
+    return (
+      <div className="container section">
+        <div className="panel">
+          <h2 style={{ marginTop: 0 }}>Listing Unavailable</h2>
+          <p style={{ color: 'var(--text-muted)' }}>{error || 'This listing could not be found or is awaiting Admin approval.'}</p>
+          <Link to="/" className="btn btn-primary btn-sm">Back to Homepage</Link>
+        </div>
+      </div>
+    );
+  }
+
+  const { listing, reviews, advertisements } = data;
+  const rawImages = listing.images?.length ? listing.images : ['/seed-images/hotel-colombo.svg'];
+  const images = rawImages.map(assetUrl);
+  const lat = Number(listing.latitude || 6.9271);
+  const lon = Number(listing.longitude || 79.8612);
+  const osmBbox = `${lon - 0.015}%2C${lat - 0.012}%2C${lon + 0.015}%2C${lat + 0.012}`;
+  const waHref = buildWhatsAppUrl(
+    listing.whatsapp_number,
+    `Hello ${listing.name}, I am viewing your listing on Tripadvisor 2U (${listing.town}, ${listing.district}) and would like to enquire.`
+  );
+
+  return (
+    <div className="container section">
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 16 }}>
+        <Link to={`/${listing.category}`} className="btn btn-secondary btn-sm">
+          <ArrowLeft size={14} /> Back to {listing.category.replace(/-/g, ' ')}
+        </Link>
+        <BrandLogo subtitle="Verified Listing Details" to={null} />
+      </div>
+
+      {listing.status !== 'APPROVED' && (
+        <div className="alert alert-error">
+          Notice: This listing is currently <strong>{listing.status}</strong> and is NOT visible to the public.
+        </div>
+      )}
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))', gap: 20, marginBottom: 24 }}>
+        <div className="panel" style={{ padding: 14 }}>
+          <div style={{ borderRadius: 14, overflow: 'hidden', height: 320, background: '#040d08' }}>
+            <img
+              src={images[activeImage] || images[0]}
+              alt={listing.name}
+              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+            />
+          </div>
+          {images.length > 1 && (
+            <div style={{ display: 'flex', gap: 8, marginTop: 10, overflowX: 'auto' }}>
+              {images.map((img, idx) => (
+                <button
+                  key={img + idx}
+                  type="button"
+                  onClick={() => setActiveImage(idx)}
+                  style={{
+                    width: 84,
+                    height: 56,
+                    padding: 0,
+                    borderRadius: 8,
+                    overflow: 'hidden',
+                    border: activeImage === idx ? '2px solid var(--green-bright)' : '1px solid var(--border-subtle)',
+                    cursor: 'pointer',
+                    background: '#000',
+                    flexShrink: 0,
+                  }}
+                >
+                  <img src={img} alt={`${listing.name} ${idx + 1}`} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <span className="badge badge-green">{listing.transport_type || listing.category.replace(/-/g, ' ')}</span>
+            {listing.is_featured && <span className="badge badge-green">Featured</span>}
+            {listing.is_deal && <span className="badge badge-amber">{listing.deal_title || 'Special Deal'}</span>}
+          </div>
+
+          <h1 style={{ margin: 0, fontSize: '1.85rem', lineHeight: 1.15 }}>{listing.name}</h1>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: '#fde68a', fontWeight: 700 }}>
+              <Star size={15} fill="#fbbf24" color="#fbbf24" />
+              {Number(listing.rating_avg || 4.8).toFixed(1)} ({listing.review_count} reviews)
+            </span>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+              <MapPin size={15} color="#34d399" />
+              {listing.town}, {listing.district}
+            </span>
+          </div>
+
+          <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '0.95rem', lineHeight: 1.65 }}>
+            {listing.description}
+          </p>
+
+          <div style={{ padding: 14, borderRadius: 12, background: '#06140c', border: '1px solid var(--border-subtle)' }}>
+            <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Pricing & Availability</div>
+            <div style={{ fontSize: '1.3rem', fontWeight: 800, color: 'var(--green-bright)', marginTop: 2 }}>
+              {formatLkr(listing.price_lkr, listing.price_unit)}
+            </div>
+            <div style={{ fontSize: '0.86rem', color: 'var(--text-secondary)', marginTop: 4 }}>
+              Availability: <strong>{listing.availability}</strong>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 'auto' }}>
+            {listing.bookable && (
+              <button type="button" className="btn btn-primary" onClick={() => onBook?.(listing)}>
+                <CalendarCheck size={16} /> Book Now
+              </button>
+            )}
+            <button type="button" className="btn btn-secondary" onClick={() => onEnquire?.(listing)}>
+              <Send size={16} /> Send Enquiry
+            </button>
+            <a href={waHref} target="_blank" rel="noopener noreferrer" className="btn btn-whatsapp">
+              <MessageCircle size={16} /> WhatsApp ({listing.whatsapp_number})
+            </a>
+          </div>
+        </div>
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: 20, marginBottom: 24 }}>
+        <div className="panel">
+          <h3 style={{ marginTop: 0 }}>Sri Lanka Location & Contact</h3>
+          <div style={{ display: 'grid', gridTemplateColumns: '130px 1fr', rowGap: 8, fontSize: '0.9rem' }}>
+            <span style={{ color: 'var(--text-muted)' }}>Country:</span><strong>Sri Lanka</strong>
+            <span style={{ color: 'var(--text-muted)' }}>Province:</span><strong>{listing.province}</strong>
+            <span style={{ color: 'var(--text-muted)' }}>District:</span><strong>{listing.district}</strong>
+            <span style={{ color: 'var(--text-muted)' }}>DS Division:</span><strong>{listing.ds_division}</strong>
+            <span style={{ color: 'var(--text-muted)' }}>Town / Area:</span><strong>{listing.town}</strong>
+            <span style={{ color: 'var(--text-muted)' }}>Address:</span><span>{listing.address || `${listing.town}, ${listing.district}`}</span>
+          </div>
+
+          <hr style={{ border: 'none', borderTop: '1px solid var(--border-subtle)', margin: '16px 0' }} />
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: '0.9rem' }}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+              <Phone size={15} color="#34d399" /> {listing.contact_phone}
+            </span>
+            {listing.contact_email && (
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                <Mail size={15} color="#34d399" /> {listing.contact_email}
+              </span>
+            )}
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+              <MessageCircle size={15} color="#4ade80" /> WhatsApp: {listing.whatsapp_number}
+            </span>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                  <Globe size={15} color="#34d399" />
+                  <span>Website: </span>
+                  {listing.website_url ? (
+                    <a
+                      href={listing.website_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{ color: 'var(--green-bright)', textDecoration: 'underline', wordBreak: 'break-all' }}
+                    >
+                      {listing.website_url}
+                    </a>
+                  ) : (
+                    <span style={{ color: 'var(--text-muted)' }}>Not provided yet</span>
+                  )}
+                </span>
+                {user && (user.role === 'admin' || user.id === listing.owner_id) && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => {
+                      setWebsiteDraft(listing.website_url || '');
+                      setWebsiteMsg('');
+                      setEditingWebsite((v) => !v);
+                    }}
+                  >
+                    {editingWebsite ? 'Cancel' : listing.website_url ? 'Edit Web Link' : 'Add Web Link'}
+                  </button>
+                )}
+              </div>
+              {websiteMsg && <div className="alert alert-info" style={{ margin: '4px 0 0' }}>{websiteMsg}</div>}
+              {editingWebsite && (
+                <form onSubmit={handleWebsiteSave} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
+                  <input
+                    className="input"
+                    style={{ flex: 1, minWidth: 200 }}
+                    placeholder="https://www.yourbusiness.lk"
+                    value={websiteDraft}
+                    onChange={(e) => setWebsiteDraft(e.target.value)}
+                  />
+                  <button type="submit" className="btn btn-primary btn-sm">Save Link</button>
+                </form>
+              )}
+            </div>
+          </div>
+
+          <h4 style={{ margin: '18px 0 10px' }}>Facilities & Highlights</h4>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            {(listing.facilities || []).map((f) => (
+              <span key={f} className="badge badge-green">
+                <CheckCircle2 size={12} /> {f}
+              </span>
+            ))}
+          </div>
+        </div>
+
+        <div className="panel">
+          <h3 style={{ marginTop: 0 }}>Location Map</h3>
+          <div style={{ borderRadius: 12, overflow: 'hidden', border: '1px solid var(--border-subtle)', height: 260, background: '#05110b' }}>
+            <iframe
+              title={`Map of ${listing.name}`}
+              width="100%"
+              height="100%"
+              style={{ border: 0 }}
+              loading="lazy"
+              src={`https://www.openstreetmap.org/export/embed.html?bbox=${osmBbox}&layer=mapnik&marker=${lat}%2C${lon}`}
+            />
+          </div>
+          <p style={{ margin: '10px 0 0', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+            Coordinates: {lat.toFixed(4)}, {lon.toFixed(4)} • Powered by OpenStreetMap embed (Google Maps API key optional in environment).
+          </p>
+        </div>
+      </div>
+
+      {advertisements?.length > 0 && (
+        <div className="panel" style={{ marginBottom: 24, borderColor: 'var(--border-strong)' }}>
+          <h3 style={{ marginTop: 0 }}>Active Verified Promotions</h3>
+          <div className="grid-cards">
+            {advertisements.map((ad) => (
+              <div key={ad.id} style={{ padding: 14, borderRadius: 12, background: '#06140c', border: '1px solid var(--border-subtle)' }}>
+                <span className="badge badge-amber">{ad.ad_type}</span>
+                <h4 style={{ margin: '8px 0 4px' }}>{ad.title}</h4>
+                <p style={{ margin: 0, fontSize: '0.86rem', color: 'var(--text-secondary)' }}>{ad.description}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className="panel">
+        <h3 style={{ marginTop: 0 }}>Traveler Reviews ({reviews.length})</h3>
+        {reviews.length === 0 ? (
+          <p style={{ color: 'var(--text-muted)' }}>No reviews yet. Be the first traveler to share feedback!</p>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 20 }}>
+            {reviews.map((r) => (
+              <div key={r.id} style={{ padding: 14, borderRadius: 12, background: '#06140c', border: '1px solid var(--border-subtle)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
+                  <strong>{r.author_name}</strong>
+                  <span style={{ color: '#fde68a', fontWeight: 700 }}>{'★'.repeat(r.rating)} ({r.rating}/5)</span>
+                </div>
+                <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '0.9rem' }}>{r.comment}</p>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {user ? (
+          <form onSubmit={handleReviewSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 560 }}>
+            <h4 style={{ margin: '6px 0 0' }}>Leave a Review</h4>
+            {reviewMsg && <div className="alert alert-info">{reviewMsg}</div>}
+            <div className="field">
+              <label>Rating</label>
+              <select className="select" value={rating} onChange={(e) => setRating(Number(e.target.value))}>
+                <option value={5}>5 — Exceptional</option>
+                <option value={4}>4 — Very Good</option>
+                <option value={3}>3 — Good</option>
+                <option value={2}>2 — Fair</option>
+                <option value={1}>1 — Poor</option>
+              </select>
+            </div>
+            <div className="field">
+              <label>Your Experience</label>
+              <textarea
+                className="textarea"
+                placeholder="Share what stood out about this Sri Lankan place or service..."
+                value={comment}
+                onChange={(e) => setComment(e.target.value)}
+                required
+              />
+            </div>
+            <button type="submit" className="btn btn-primary" style={{ alignSelf: 'flex-start' }}>
+              Publish Review
+            </button>
+          </form>
+        ) : (
+          <p style={{ color: 'var(--text-muted)', fontSize: '0.88rem' }}>
+            <Link to="/login" style={{ color: 'var(--green-bright)', textDecoration: 'underline' }}>Login</Link> to submit a verified review.
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}

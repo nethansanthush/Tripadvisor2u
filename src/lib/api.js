@@ -1,0 +1,108 @@
+export const TRANSPORT_TYPES = [
+  'Bike Rentals',
+  'Car Rentals',
+  'Van Rentals',
+  'Driver Services',
+  'Airport Transfers',
+  'Tourist Transport',
+  'Private Vehicles',
+];
+
+export const ADVERTISEMENT_TYPES = [
+  'Featured Listing',
+  'Sponsored Listing',
+  'Homepage Advertisement',
+  'Banner Advertisement',
+  'Premium Business Profile',
+  'Special Deal',
+  'Seasonal Promotion',
+  'Location-based Promotion',
+  'Category-based Promotion',
+];
+
+export const CATEGORY_META = {
+  hotels: {
+    label: 'Hotels',
+    title: 'Sri Lankan Hotels & Boutique Retreats',
+    subtitle: 'Handpicked eco-lodges, heritage villas, and city sanctuaries across Sri Lanka.',
+  },
+  restaurants: {
+    label: 'Restaurants',
+    title: 'Sri Lankan Restaurants & Culinary Spots',
+    subtitle: 'Authentic clay-pot rice & curry, coastal seafood, and fine dining experiences.',
+  },
+  'things-to-do': {
+    label: 'Things to Do',
+    title: 'Things to Do Across Sri Lanka',
+    subtitle: 'Wildlife safaris, whale watching voyages, highland tea trails, and curated activities.',
+  },
+  attractions: {
+    label: 'Attractions / Places',
+    title: 'Iconic Sri Lankan Attractions & Heritage Places',
+    subtitle: 'UNESCO rock fortresses, sacred temples, coastal ramparts, and scenic viewpoints.',
+  },
+  transport: {
+    label: 'Transport',
+    title: 'Islandwide Sri Lanka Transport & Rentals',
+    subtitle: 'Cars, bikes, vans, licensed tourist drivers, airport transfers, and private vehicles.',
+  },
+  tours: {
+    label: 'Tours',
+    title: 'Curated Sri Lanka Tour Packages',
+    subtitle: 'Multi-day hill country rail odysseys, cultural circuits, and custom private tours.',
+  },
+  deals: {
+    label: 'Deals',
+    title: 'Special Deals & Approved Seasonal Promotions',
+    subtitle: 'Verified discounts, monsoon escapes, and limited-time offers from approved Sri Lankan partners.',
+  },
+};
+
+export async function apiRequest(url, options = {}) {
+  const isFormData = options.body instanceof FormData;
+  const headers = isFormData
+    ? { ...(options.headers || {}) }
+    : { 'Content-Type': 'application/json', ...(options.headers || {}) };
+
+  const res = await fetch(url, {
+    credentials: 'include',
+    ...options,
+    headers,
+    body:
+      options.body && !isFormData && typeof options.body !== 'string'
+        ? JSON.stringify(options.body)
+        : options.body,
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(data.error || `Request failed (${res.status})`);
+    err.status = res.status;
+    err.data = data;
+    throw err;
+  }
+  return data;
+}
+
+export function formatLkr(amount, unit = '') {
+  const num = Number(amount || 0);
+  if (num <= 0) return unit || 'Free Entry';
+  const formatted = `LKR ${num.toLocaleString('en-US')}`;
+  return unit ? `${formatted} / ${unit}` : formatted;
+}
+
+export function assetUrl(path) {
+  if (!path) return '';
+  if (/^https?:\/\//i.test(path)) return path;
+  const base = import.meta.env.BASE_URL || '/';
+  const cleanBase = base.endsWith('/') ? base : `${base}/`;
+  const cleanPath = String(path).replace(/^\/+/, '');
+  return `${cleanBase}${cleanPath}`;
+}
+
+export function buildWhatsAppUrl(phone, prefilledMessage) {
+  const digits = String(phone || '+94774502211').replace(/[^0-9]/g, '');
+  const normalized = digits.startsWith('0') ? `94${digits.slice(1)}` : digits;
+  const text = encodeURIComponent(prefilledMessage || 'Hello, I found your listing on Tripadvisor 2U.');
+  return `https://wa.me/${normalized}?text=${text}`;
+}
