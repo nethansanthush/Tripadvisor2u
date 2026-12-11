@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import fs from 'node:fs';
 import multer from 'multer';
-import { db, DB_PATH, initSchema, hydrateListing, hydrateShop, hydrateProduct } from './db.js';
+import { db, DATA_DIR, DB_PATH, initSchema, hydrateListing, hydrateShop, hydrateProduct } from './db.js';
 import { seedDatabase } from './seed.js';
 import { SRI_LANKA_LOCATIONS } from './locations.js';
 import { createMarketplaceRouter } from './marketplace.js';
@@ -24,7 +24,11 @@ seedDatabase();
 const app = express();
 app.set('trust proxy', 1);
 const PORT = Number(process.env.PORT || 3000);
-const UPLOADS_DIR = path.resolve(process.cwd(), 'uploads');
+const UPLOADS_DIR = process.env.UPLOADS_DIR?.trim()
+  ? path.resolve(process.env.UPLOADS_DIR.trim())
+  : process.env.DATA_DIR?.trim()
+    ? path.join(DATA_DIR, 'uploads')
+    : path.resolve(process.cwd(), 'uploads');
 const PUBLIC_DIR = path.resolve(process.cwd(), 'public');
 const DIST_DIR = path.resolve(process.cwd(), 'dist');
 
@@ -138,6 +142,7 @@ app.get('/api/system/integrations', (_req, res) => {
     mediaStorage: {
       status: 'connected',
       provider: 'Local disk storage (/uploads)',
+      path: UPLOADS_DIR,
       externalCdnConfigured: Boolean(process.env.CLOUDINARY_URL || process.env.S3_BUCKET),
     },
     whatsapp: getWhatsAppConfigStatus(),
