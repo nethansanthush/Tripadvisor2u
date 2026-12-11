@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Original Sri Lankan Tourism Platform - Tripadvisor 2U",
+  "description": "Original Sri Lankan Tourism Platform - A to Z Tour Guide",
   "scripts": {
     "dev": "node server/index.js",
     "build": "vite build",

@@ -70,7 +70,7 @@ export function Footer() {
             color: 'var(--text-muted)',
           }}
         >
-          <span>© 2026 Tripadvisor 2U • Sri Lankan Tourism Platform</span>
+          <span>© 2026 A to Z Tour Guide • Sri Lankan Tourism Platform • atoztourguide.com</span>
           <span>Province → District → DS Division → Town/Area → Place Filtering</span>
         </div>
       </div>

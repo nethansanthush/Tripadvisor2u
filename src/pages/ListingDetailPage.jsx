@@ -39,6 +39,12 @@ export function ListingDetailPage({ onEnquire, onBook }) {
   }, [loadDetail]);
 
   useEffect(() => {
+    if (data?.listing?.name) {
+      document.title = `${data.listing.name} — A to Z Tour Guide`;
+    }
+  }, [data?.listing?.name]);
+
+  useEffect(() => {
     if (!user) {
       setIsFavorite(false);
       return;
@@ -112,7 +118,7 @@ export function ListingDetailPage({ onEnquire, onBook }) {
   const osmBbox = `${lon - 0.015}%2C${lat - 0.012}%2C${lon + 0.015}%2C${lat + 0.012}`;
   const waHref = buildWhatsAppUrl(
     listing.whatsapp_number,
-    `Hello ${listing.name}, I am viewing your listing on Tripadvisor 2U (${listing.town}, ${listing.district}) and would like to enquire.`
+    `Hello ${listing.name}, I am viewing your listing on A to Z Tour Guide (${listing.town}, ${listing.district}) and would like to enquire.`
   );
 
   return (

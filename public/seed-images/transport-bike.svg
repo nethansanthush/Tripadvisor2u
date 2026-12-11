@@ -13,8 +13,8 @@
   <rect width="800" height="450" fill="url(#glow)"/>
   <path d="M0 380 Q240 310 480 355 T800 325 L800 450 L0 450 Z" fill="#061910"/>
               <path d="M620 380 C625 270 650 200 685 150 M685 150 C645 145 615 165 595 190 M685 150 C715 135 745 150 765 175 M685 150 C665 110 635 100 605 112" stroke="#6ee7b7" stroke-width="3.5" fill="none" opacity="0.65"/>
-  <rect x="36" y="34" width="218" height="30" rx="15" fill="#03120b" fill-opacity="0.72" stroke="#6ee7b7" stroke-opacity="0.45"/>
-  <text x="145" y="53" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="600" fill="#6ee7b7" text-anchor="middle" letter-spacing="1.2">SRI LANKA • TRIPADVISOR 2U</text>
+  <rect x="36" y="34" width="268" height="30" rx="15" fill="#03120b" fill-opacity="0.72" stroke="#6ee7b7" stroke-opacity="0.45"/>
+  <text x="170" y="53" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="600" fill="#6ee7b7" text-anchor="middle" letter-spacing="1.2">SRI LANKA • A TO Z TOUR GUIDE</text>
   <text x="40" y="366" font-family="Segoe UI, Arial, sans-serif" font-size="28" font-weight="700" fill="#f8fafc">Southern Coast Scooter &amp; Bike</text>
   <text x="40" y="398" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="500" fill="#cbd5e1">Galle &amp; Unawatuna • Daily Rentals</text>
 </svg>

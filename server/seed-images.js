@@ -79,8 +79,8 @@ export function ensureSeedImages() {
   <rect width="800" height="450" fill="url(#bg)"/>
   <rect width="800" height="450" fill="url(#glow)"/>
   ${motifPath(spec.motif, spec.accent)}
-  <rect x="36" y="34" width="218" height="30" rx="15" fill="#03120b" fill-opacity="0.72" stroke="${spec.accent}" stroke-opacity="0.45"/>
-  <text x="145" y="53" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="600" fill="${spec.accent}" text-anchor="middle" letter-spacing="1.2">SRI LANKA • TRIPADVISOR 2U</text>
+  <rect x="36" y="34" width="268" height="30" rx="15" fill="#03120b" fill-opacity="0.72" stroke="${spec.accent}" stroke-opacity="0.45"/>
+  <text x="170" y="53" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="600" fill="${spec.accent}" text-anchor="middle" letter-spacing="1.2">SRI LANKA • A TO Z TOUR GUIDE</text>
   <text x="40" y="366" font-family="Segoe UI, Arial, sans-serif" font-size="28" font-weight="700" fill="#f8fafc">${escapeXml(spec.title)}</text>
   <text x="40" y="398" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="500" fill="#cbd5e1">${escapeXml(spec.sub)}</text>
 </svg>`;

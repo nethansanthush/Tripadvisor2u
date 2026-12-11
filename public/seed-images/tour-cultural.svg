@@ -13,8 +13,8 @@
   <rect width="800" height="450" fill="url(#glow)"/>
   <path d="M160 410 L260 220 L330 205 L480 205 L560 240 L650 410 Z" fill="#091a10" stroke="#fbbf24" stroke-width="2" opacity="0.9"/>
               <circle cx="670" cy="140" r="46" fill="#fbbf24" opacity="0.28"/>
-  <rect x="36" y="34" width="218" height="30" rx="15" fill="#03120b" fill-opacity="0.72" stroke="#fbbf24" stroke-opacity="0.45"/>
-  <text x="145" y="53" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="600" fill="#fbbf24" text-anchor="middle" letter-spacing="1.2">SRI LANKA • TRIPADVISOR 2U</text>
+  <rect x="36" y="34" width="268" height="30" rx="15" fill="#03120b" fill-opacity="0.72" stroke="#fbbf24" stroke-opacity="0.45"/>
+  <text x="170" y="53" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="600" fill="#fbbf24" text-anchor="middle" letter-spacing="1.2">SRI LANKA • A TO Z TOUR GUIDE</text>
   <text x="40" y="366" font-family="Segoe UI, Arial, sans-serif" font-size="28" font-weight="700" fill="#f8fafc">Ancient Kingdoms Heritage Circuit</text>
   <text x="40" y="398" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="500" fill="#cbd5e1">Anuradhapura • Sigiriya • Polonnaruwa</text>
 </svg>

@@ -8,7 +8,7 @@ export function ProductCard({ product, onEnquire, isFavorite = false, onToggleFa
   const waPhone = product.whatsapp_number || product.shop_whatsapp;
   const waHref = buildWhatsAppUrl(
     waPhone,
-    `Hello ${product.shop_name || 'Seller'}, I saw "${product.name}" (${formatLkr(product.price_lkr, product.price_unit)}) on Tripadvisor 2U Marketplace and would like to enquire.`
+    `Hello ${product.shop_name || 'Seller'}, I saw "${product.name}" (${formatLkr(product.price_lkr, product.price_unit)}) on A to Z Tour Guide Marketplace and would like to enquire.`
   );
 
   const availBadgeClass =

@@ -7,7 +7,7 @@ export function ListingCard({ listing, onEnquire, onBook }) {
   const thumb = assetUrl(listing.images?.[0] || '/seed-images/hotel-colombo.svg');
   const waHref = buildWhatsAppUrl(
     listing.whatsapp_number,
-    `Hello ${listing.name}, I saw your listing on Tripadvisor 2U (${listing.town}, ${listing.district}) and would like more details.`
+    `Hello ${listing.name}, I saw your listing on A to Z Tour Guide (${listing.town}, ${listing.district}) and would like more details.`
   );
 
   return (

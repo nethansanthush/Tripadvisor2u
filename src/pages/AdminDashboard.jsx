@@ -931,7 +931,7 @@ export function AdminDashboard() {
                     const waUrl = waAllowed
                       ? buildWhatsAppUrl(
                           pe.customer_whatsapp,
-                          `Hello ${pe.customer_name}, this is Tripadvisor 2U following up on your Marketplace enquiry #${pe.id} for "${pe.product_name}".`
+                          `Hello ${pe.customer_name}, this is A to Z Tour Guide following up on your Marketplace enquiry #${pe.id} for "${pe.product_name}".`
                         )
                       : '';
                     return (
@@ -1074,7 +1074,7 @@ export function AdminDashboard() {
                   const waUrl = waAllowed
                     ? buildWhatsAppUrl(
                         e.customer_whatsapp || e.customer_phone,
-                        `Hello ${e.customer_name}, this is the Tripadvisor 2U concierge team following up on your enquiry #${e.id} regarding "${e.listing_name}".`
+                        `Hello ${e.customer_name}, this is the A to Z Tour Guide concierge team following up on your enquiry #${e.id} regarding "${e.listing_name}".`
                       )
                     : '';
                   return (

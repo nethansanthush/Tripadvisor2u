@@ -64,7 +64,7 @@ export function EnquiryModal({ listing, onClose }) {
               <a
                 href={buildWhatsAppUrl(
                   listing.whatsapp_number,
-                  `Hello ${listing.name}, I submitted Enquiry #${saved.id} on Tripadvisor 2U for ${form.preferred_date || 'upcoming dates'}.`
+                  `Hello ${listing.name}, I submitted Enquiry #${saved.id} on A to Z Tour Guide for ${form.preferred_date || 'upcoming dates'}.`
                 )}
                 target="_blank"
                 rel="noopener noreferrer"
@@ -292,7 +292,7 @@ export function BookingModal({ listing, onClose }) {
               <a
                 href={buildWhatsAppUrl(
                   listing.whatsapp_number,
-                  `Hello ${listing.name}, I confirmed Booking #${saved.id} on Tripadvisor 2U (${saved.check_in_date}${saved.check_out_date ? ` to ${saved.check_out_date}` : ''}, ${saved.guests} guest(s), Total ${formatLkr(saved.total_price_lkr)}).`
+                  `Hello ${listing.name}, I confirmed Booking #${saved.id} on A to Z Tour Guide (${saved.check_in_date}${saved.check_out_date ? ` to ${saved.check_out_date}` : ''}, ${saved.guests} guest(s), Total ${formatLkr(saved.total_price_lkr)}).`
                 )}
                 target="_blank"
                 rel="noopener noreferrer"

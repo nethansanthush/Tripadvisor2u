@@ -30,6 +30,12 @@ export function ShopDetailPage() {
   }, [id]);
 
   useEffect(() => {
+    if (data?.shop?.name) {
+      document.title = `${data.shop.name} — Shop | A to Z Tour Guide`;
+    }
+  }, [data?.shop?.name]);
+
+  useEffect(() => {
     if (!user) {
       setFavoriteProductIds([]);
       return;
@@ -89,7 +95,7 @@ export function ShopDetailPage() {
 
   const waHref = buildWhatsAppUrl(
     shop.whatsapp_number,
-    `Hello ${shop.name}, I am visiting your shop storefront on Tripadvisor 2U Marketplace.`
+    `Hello ${shop.name}, I am visiting your shop storefront on A to Z Tour Guide Marketplace.`
   );
 
   return (

@@ -7,13 +7,13 @@ export function BrandLogo({ size = 'md', subtitle = 'Sri Lanka Tourism', to = '/
     <div className="brand-lockup">
       <div className={`brand-logo-frame ${size === 'lg' ? 'lg' : ''}`}>
         <img
-          src={assetUrl('/assets/brand-logo.jpg')}
-          alt="Tripadvisor 2U Official Logo"
+          src={assetUrl('/assets/atoz-tour-guide-logo.jpg')}
+          alt="A to Z Tour Guide Official Logo"
           className="brand-logo-img"
         />
       </div>
       <div className="brand-text-wrap">
-        <span className="brand-title">Tripadvisor 2U</span>
+        <span className="brand-title">A to Z Tour Guide</span>
         <span className="brand-sub">{subtitle}</span>
       </div>
     </div>

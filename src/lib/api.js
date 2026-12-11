@@ -142,6 +142,6 @@ export function buildWhatsAppUrl(phone, prefilledMessage) {
     : digits.length === 9 && /^[1-9]/.test(digits)
       ? `94${digits}`
       : digits;
-  const text = encodeURIComponent(prefilledMessage || 'Hello, I found your listing on Tripadvisor 2U.');
+  const text = encodeURIComponent(prefilledMessage || 'Hello, I found your listing on A to Z Tour Guide.');
   return `https://wa.me/${normalized}?text=${text}`;
 }

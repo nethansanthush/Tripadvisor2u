@@ -1584,5 +1584,5 @@ if (fs.existsSync(DIST_DIR)) {
 }
 
 app.listen(PORT, '0.0.0.0', () => {
-  console.log(`Tripadvisor 2U server running at http://localhost:${PORT} (LAN: http://0.0.0.0:${PORT})`);
+  console.log(`A to Z Tour Guide server running at http://localhost:${PORT} (LAN: http://0.0.0.0:${PORT})`);
 });

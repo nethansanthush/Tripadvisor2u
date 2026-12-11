@@ -97,7 +97,7 @@ export function MarketplacePage() {
           </div>
 
           <h1 style={{ margin: '0 0 8px', fontSize: 'clamp(1.55rem, 3.2vw, 2.3rem)', lineHeight: 1.15 }}>
-            Tripadvisor 2U Sri Lanka Marketplace
+            A to Z Tour Guide Sri Lanka Marketplace
           </h1>
           <p style={{ margin: '0 0 18px', color: 'var(--text-secondary)', maxWidth: 760 }}>
             Browse authentic Ceylon teas, spices, handicrafts, travel essentials, wellness products, and artisan goods directly from verified Sri Lankan shops via WhatsApp or direct enquiry.
@@ -211,7 +211,7 @@ export function MarketplacePage() {
             {shops.map((shop) => {
               const waHref = buildWhatsAppUrl(
                 shop.whatsapp_number,
-                `Hello ${shop.name}, I found your verified shop on Tripadvisor 2U Marketplace.`
+                `Hello ${shop.name}, I found your verified shop on A to Z Tour Guide Marketplace.`
               );
               return (
                 <article key={shop.id} className="listing-card">

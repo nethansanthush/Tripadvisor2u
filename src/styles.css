@@ -91,10 +91,11 @@ textarea {
 .brand-logo-frame {
   width: 46px;
   height: 46px;
+  aspect-ratio: 1 / 1;
   border-radius: 10px;
   overflow: hidden;
   border: 1px solid var(--border-strong);
-  background: #00d455;
+  background: #00e066;
   flex-shrink: 0;
   display: flex;
   align-items: center;
@@ -104,26 +105,30 @@ textarea {
 .brand-logo-frame.lg {
   width: 64px;
   height: 64px;
+  aspect-ratio: 1 / 1;
   border-radius: 14px;
 }
 
 .brand-logo-img {
   width: 100%;
   height: 100%;
-  object-fit: contain;
+  object-fit: cover;
+  display: block;
 }
 
 .brand-text-wrap {
   display: flex;
   flex-direction: column;
   line-height: 1.15;
+  min-width: 0;
 }
 
 .brand-title {
   font-weight: 800;
-  font-size: 1.05rem;
+  font-size: 1rem;
   letter-spacing: -0.01em;
   color: var(--text-primary);
+  white-space: nowrap;
 }
 
 .brand-sub {
@@ -137,14 +142,14 @@ textarea {
 .nav-links {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
   flex-wrap: wrap;
 }
 
 .nav-link {
-  padding: 7px 11px;
+  padding: 7px 9px;
   border-radius: 8px;
-  font-size: 0.86rem;
+  font-size: 0.84rem;
   font-weight: 500;
   color: var(--text-secondary);
   transition: all 0.18s ease;
@@ -624,6 +629,25 @@ textarea {
 @media (max-width: 768px) {
   .container {
     padding: 0 14px;
+  }
+  .brand-lockup {
+    gap: 9px;
+  }
+  .brand-logo-frame {
+    width: 40px;
+    height: 40px;
+    border-radius: 9px;
+  }
+  .brand-logo-frame.lg {
+    width: 56px;
+    height: 56px;
+    border-radius: 12px;
+  }
+  .brand-title {
+    font-size: 0.94rem;
+  }
+  .brand-sub {
+    font-size: 0.64rem;
   }
   .input,
   .select,

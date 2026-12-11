@@ -810,7 +810,7 @@ export function OwnerDashboard() {
               {bookings.map((b) => {
                 const waUrl = buildWhatsAppUrl(
                   b.customer_whatsapp || b.customer_phone,
-                  `Hello ${b.customer_name}, regarding your Tripadvisor 2U booking #${b.id} at "${b.listing_name}" (${b.check_in_date}).`
+                  `Hello ${b.customer_name}, regarding your A to Z Tour Guide booking #${b.id} at "${b.listing_name}" (${b.check_in_date}).`
                 );
                 return (
                   <div key={b.id} style={{ padding: 14, borderRadius: 12, background: '#06140c', border: '1px solid var(--border-subtle)' }}>
@@ -896,7 +896,7 @@ export function OwnerDashboard() {
                   {enquiries.map((e) => {
                     const waUrl = buildWhatsAppUrl(
                       e.customer_whatsapp || e.customer_phone,
-                      `Hello ${e.customer_name}, following up on your Tripadvisor 2U enquiry #${e.id} for "${e.listing_name}".`
+                      `Hello ${e.customer_name}, following up on your A to Z Tour Guide enquiry #${e.id} for "${e.listing_name}".`
                     );
                     return (
                       <tr key={e.id}>
@@ -1353,7 +1353,7 @@ export function OwnerDashboard() {
                     const waUrl = waAllowed
                       ? buildWhatsAppUrl(
                           pe.customer_whatsapp,
-                          `Hello ${pe.customer_name}, following up on your enquiry #${pe.id} for "${pe.product_name}" on Tripadvisor 2U Marketplace.`
+                          `Hello ${pe.customer_name}, following up on your enquiry #${pe.id} for "${pe.product_name}" on A to Z Tour Guide Marketplace.`
                         )
                       : '';
                     return (

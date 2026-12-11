@@ -34,6 +34,12 @@ export function ProductDetailPage() {
   }, [loadProduct]);
 
   useEffect(() => {
+    if (data?.product?.name) {
+      document.title = `${data.product.name} — Marketplace | A to Z Tour Guide`;
+    }
+  }, [data?.product?.name]);
+
+  useEffect(() => {
     if (!user) {
       setIsFavorite(false);
       return;
@@ -74,7 +80,7 @@ export function ProductDetailPage() {
   const waPhone = product.whatsapp_number || shop?.whatsapp_number;
   const waHref = buildWhatsAppUrl(
     waPhone,
-    `Hello ${shop?.name || 'Seller'}, I am interested in "${product.name}" (Product #${product.id}, ${formatLkr(product.price_lkr, product.price_unit)}) on Tripadvisor 2U Marketplace.`
+    `Hello ${shop?.name || 'Seller'}, I am interested in "${product.name}" (Product #${product.id}, ${formatLkr(product.price_lkr, product.price_unit)}) on A to Z Tour Guide Marketplace.`
   );
 
   return (

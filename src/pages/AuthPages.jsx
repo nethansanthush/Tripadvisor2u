@@ -93,7 +93,7 @@ export function LoginPage() {
         </form>
 
         <p style={{ margin: '18px 0 0', textAlign: 'center', fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
-          New to Tripadvisor 2U?{' '}
+          New to A to Z Tour Guide?{' '}
           <Link to="/register" style={{ color: 'var(--green-bright)', fontWeight: 700 }}>
             Create an Account
           </Link>

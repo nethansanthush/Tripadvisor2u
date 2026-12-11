@@ -14,8 +14,8 @@
   <path d="M0 410 Q280 330 460 350 T800 290 L800 450 L0 450 Z" fill="#05170f"/>
               <path d="M180 450 L380 310 L430 310 L620 450 Z" fill="#0a281a" stroke="#4ade80" stroke-opacity="0.45"/>
               <line x1="405" y1="320" x2="405" y2="440" stroke="#4ade80" stroke-width="3" stroke-dasharray="14 10" opacity="0.7"/>
-  <rect x="36" y="34" width="218" height="30" rx="15" fill="#03120b" fill-opacity="0.72" stroke="#4ade80" stroke-opacity="0.45"/>
-  <text x="145" y="53" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="600" fill="#4ade80" text-anchor="middle" letter-spacing="1.2">SRI LANKA • TRIPADVISOR 2U</text>
+  <rect x="36" y="34" width="268" height="30" rx="15" fill="#03120b" fill-opacity="0.72" stroke="#4ade80" stroke-opacity="0.45"/>
+  <text x="170" y="53" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="600" fill="#4ade80" text-anchor="middle" letter-spacing="1.2">SRI LANKA • A TO Z TOUR GUIDE</text>
   <text x="40" y="366" font-family="Segoe UI, Arial, sans-serif" font-size="28" font-weight="700" fill="#f8fafc">Katunayake Express Transfer</text>
   <text x="40" y="398" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="500" fill="#cbd5e1">BIA Airport • 24/7 Meet &amp; Greet</text>
 </svg>

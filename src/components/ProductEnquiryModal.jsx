@@ -63,7 +63,7 @@ export function ProductEnquiryModal({ product, onClose }) {
               <a
                 href={buildWhatsAppUrl(
                   waPhone,
-                  `Hello ${product.shop_name || 'Seller'}, I submitted Enquiry #${saved.id} on Tripadvisor 2U Marketplace for ${form.quantity_requested} x "${product.name}".`
+                  `Hello ${product.shop_name || 'Seller'}, I submitted Enquiry #${saved.id} on A to Z Tour Guide Marketplace for ${form.quantity_requested} x "${product.name}".`
                 )}
                 target="_blank"
                 rel="noopener noreferrer"

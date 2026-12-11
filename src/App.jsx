@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
@@ -18,12 +18,63 @@ import { MarketplacePage } from './pages/MarketplacePage';
 import { ProductDetailPage } from './pages/ProductDetailPage';
 import { ShopDetailPage } from './pages/ShopDetailPage';
 
+const ROUTE_TITLES = [
+  { path: '/hotels', title: 'Sri Lankan Hotels & Boutique Retreats — A to Z Tour Guide' },
+  { path: '/restaurants', title: 'Sri Lankan Restaurants & Culinary Spots — A to Z Tour Guide' },
+  { path: '/things-to-do', title: 'Things to Do Across Sri Lanka — A to Z Tour Guide' },
+  { path: '/attractions', title: 'Attractions & Heritage Places — A to Z Tour Guide' },
+  { path: '/transport', title: 'Islandwide Transport & Rentals — A to Z Tour Guide' },
+  { path: '/tours', title: 'Curated Sri Lanka Tour Packages — A to Z Tour Guide' },
+  { path: '/deals', title: 'Special Deals & Seasonal Promotions — A to Z Tour Guide' },
+  { path: '/marketplace/product/', title: 'Marketplace Product — A to Z Tour Guide', prefix: true },
+  { path: '/marketplace/shop/', title: 'Marketplace Shop — A to Z Tour Guide', prefix: true },
+  { path: '/marketplace', title: 'Sri Lanka Marketplace & Shops — A to Z Tour Guide' },
+  { path: '/search', title: 'Search Sri Lanka Places & Services — A to Z Tour Guide' },
+  { path: '/listing/', title: 'Listing Details — A to Z Tour Guide', prefix: true },
+  { path: '/login', title: 'Login — A to Z Tour Guide' },
+  { path: '/register', title: 'Register Account — A to Z Tour Guide' },
+  { path: '/forgot-password', title: 'Forgot Password — A to Z Tour Guide' },
+  { path: '/reset-password', title: 'Reset Password — A to Z Tour Guide' },
+  { path: '/dashboard/customer', title: 'Customer Dashboard — A to Z Tour Guide' },
+  { path: '/dashboard/owner', title: 'Business Owner Dashboard — A to Z Tour Guide' },
+  { path: '/admin', title: 'Platform Admin Dashboard — A to Z Tour Guide' },
+  { path: '/dashboard/admin', title: 'Platform Admin Dashboard — A to Z Tour Guide' },
+  { path: '/', title: 'A to Z Tour Guide — Sri Lanka Hotels, Tours, Transport & Island Wonders' },
+];
+
+function RouteMetaManager() {
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    const matched =
+      ROUTE_TITLES.find((r) => (r.prefix ? pathname.startsWith(r.path) : pathname === r.path)) ||
+      ROUTE_TITLES[ROUTE_TITLES.length - 1];
+    document.title = matched.title;
+
+    const canonicalHref = `https://atoztourguide.com${pathname === '/' ? '/' : pathname}`;
+    const canonicalLink = document.querySelector('link[rel="canonical"]');
+    if (canonicalLink) canonicalLink.setAttribute('href', canonicalHref);
+
+    const ogTitle = document.querySelector('meta[property="og:title"]');
+    if (ogTitle) ogTitle.setAttribute('content', matched.title);
+
+    const ogUrl = document.querySelector('meta[property="og:url"]');
+    if (ogUrl) ogUrl.setAttribute('content', canonicalHref);
+
+    const twitterTitle = document.querySelector('meta[name="twitter:title"]');
+    if (twitterTitle) twitterTitle.setAttribute('content', matched.title);
+  }, [pathname]);
+
+  return null;
+}
+
 function AppShell() {
   const [enquiryListing, setEnquiryListing] = useState(null);
   const [bookingListing, setBookingListing] = useState(null);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
+      <RouteMetaManager />
       <Navbar />
       <main style={{ flex: 1 }}>
         <Routes>

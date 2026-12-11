@@ -1,15 +1,15 @@
 {
-  "name": "Tripadvisor 2U — Sri Lanka Tourism",
-  "short_name": "Tripadvisor 2U",
-  "description": "Discover Sri Lankan hotels, restaurants, heritage attractions, transport, tours, and deals.",
+  "name": "A to Z Tour Guide — Sri Lanka Tourism",
+  "short_name": "A to Z Tour Guide",
+  "description": "Discover Sri Lankan hotels, restaurants, heritage attractions, transport, tours, deals, and marketplace shops with A to Z Tour Guide.",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#040906",
   "theme_color": "#07130d",
   "icons": [
     {
-      "src": "./assets/brand-logo.jpg",
-      "sizes": "512x512",
+      "src": "./assets/atoz-tour-guide-logo.jpg",
+      "sizes": "1024x1024",
       "type": "image/jpeg"
     }
   ]

@@ -13,7 +13,7 @@ export function normalizeSriLankaPhone(rawPhone) {
   return digits;
 }
 
-export function buildWhatsAppDeepLink(phone, prefilledMessage = 'Hello, I found your listing on Tripadvisor 2U.') {
+export function buildWhatsAppDeepLink(phone, prefilledMessage = 'Hello, I found your listing on A to Z Tour Guide.') {
   const normalized = normalizeSriLankaPhone(phone);
   if (!normalized) return '';
   const text = encodeURIComponent(String(prefilledMessage || ''));
