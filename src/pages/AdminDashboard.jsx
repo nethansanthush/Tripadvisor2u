@@ -369,7 +369,7 @@ export function AdminDashboard() {
               <ShieldCheck size={22} color="#34d399" /> Platform Admin Dashboard
             </h1>
             <p className="section-sub">
-              Admin: <strong>{user.name}</strong> ({user.email}) • Call: {user.phone || '+942336222'} • WhatsApp: {user.whatsapp || '+94775554515'}
+              Admin: <strong>{user.name}</strong> ({user.email}) • Call: {user.phone || '+94712336222'} • WhatsApp: {user.whatsapp || '+94775554515'}
             </p>
           </div>
         </div>
