@@ -26,6 +26,7 @@ export function initSchema() {
       status TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING', 'APPROVED', 'REJECTED')),
       approval_notes TEXT DEFAULT '',
       approved_by TEXT DEFAULT '',
+      session_version INTEGER NOT NULL DEFAULT 1,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
@@ -252,6 +253,7 @@ export function initSchema() {
       token_hash TEXT NOT NULL,
       expires_at TEXT NOT NULL,
       used_at TEXT DEFAULT NULL,
+      attempts INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
@@ -280,6 +282,14 @@ export function initSchema() {
   }
   if (!userCols.includes('approved_by')) {
     db.exec("ALTER TABLE users ADD COLUMN approved_by TEXT DEFAULT '';");
+  }
+  if (!userCols.includes('session_version')) {
+    db.exec('ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 1;');
+  }
+
+  const resetTokenCols = db.prepare('PRAGMA table_info(password_reset_tokens)').all().map((c) => c.name);
+  if (!resetTokenCols.includes('attempts')) {
+    db.exec('ALTER TABLE password_reset_tokens ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0;');
   }
 
   const listingCols = db.prepare('PRAGMA table_info(listings)').all().map((c) => c.name);

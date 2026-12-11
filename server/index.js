@@ -9,6 +9,7 @@ import { SRI_LANKA_LOCATIONS } from './locations.js';
 import { createMarketplaceRouter } from './marketplace.js';
 import { createNotification, notifyAdmins, createNotificationsRouter } from './notifications.js';
 import { getWhatsAppConfigStatus, maskWhatsAppByConsent } from './whatsapp.js';
+import { getEmailIntegrationStatus, isSmtpConfigured, sendPasswordResetEmail } from './email.js';
 import {
   hashPassword,
   verifyPassword,
@@ -81,12 +82,39 @@ function attachUser(req, _res, next) {
     const decoded = verifyToken(token);
     if (decoded?.id) {
       const user = db
-        .prepare("SELECT id, name, email, role, phone, whatsapp, status, created_at FROM users WHERE id = ? AND status = 'APPROVED'")
+        .prepare("SELECT id, name, email, role, phone, whatsapp, status, session_version, created_at FROM users WHERE id = ? AND status = 'APPROVED'")
         .get(decoded.id);
-      if (user) req.user = user;
+      if (user && Number(decoded.sv ?? 1) === Number(user.session_version ?? 1)) {
+        req.user = user;
+      }
     }
   }
   next();
+}
+
+const RESET_WINDOW_MS = 15 * 60 * 1000;
+const resetIpBuckets = new Map();
+const resetEmailBuckets = new Map();
+const resetVerifyBuckets = new Map();
+
+function checkRateLimit(bucketMap, key, maxRequests, windowMs = RESET_WINDOW_MS) {
+  const now = Date.now();
+  const entries = (bucketMap.get(key) || []).filter((ts) => now - ts < windowMs);
+  if (entries.length >= maxRequests) {
+    bucketMap.set(key, entries);
+    return false;
+  }
+  entries.push(now);
+  bucketMap.set(key, entries);
+  return true;
+}
+
+function hashResetSecret(userId, rawSecret) {
+  return crypto.createHash('sha256').update(`${userId}:${rawSecret}`).digest('hex');
+}
+
+function hashLegacyResetSecret(rawSecret) {
+  return crypto.createHash('sha256').update(rawSecret).digest('hex');
 }
 
 function requireAuth(req, res, next) {
@@ -146,6 +174,7 @@ app.get('/api/system/integrations', (_req, res) => {
       externalCdnConfigured: Boolean(process.env.CLOUDINARY_URL || process.env.S3_BUCKET),
     },
     whatsapp: getWhatsAppConfigStatus(),
+    email: getEmailIntegrationStatus(),
     maps: {
       interactiveEmbed: 'OpenStreetMap embedded iframe & coordinate markers active',
       googleMapsApiStatus: process.env.GOOGLE_MAPS_API_KEY ? 'configured' : 'not_configured',
@@ -248,6 +277,7 @@ app.post('/api/auth/login', (req, res) => {
     phone: row.phone,
     whatsapp: row.whatsapp,
     status: row.status,
+    session_version: Number(row.session_version ?? 1),
     created_at: row.created_at,
   };
   setSessionCookie(res, user, req);
@@ -280,7 +310,7 @@ app.patch('/api/auth/profile', requireAuth, (req, res) => {
   );
 
   const updated = db
-    .prepare('SELECT id, name, email, role, phone, whatsapp, status, created_at FROM users WHERE id = ?')
+    .prepare('SELECT id, name, email, role, phone, whatsapp, status, session_version, created_at FROM users WHERE id = ?')
     .get(req.user.id);
   setSessionCookie(res, updated, req);
   res.json({ user: updated });
@@ -299,70 +329,131 @@ app.patch('/api/auth/password', requireAuth, (req, res) => {
     return res.status(401).json({ error: 'Current password is incorrect.' });
   }
 
-  db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(newPassword), req.user.id);
+  db.prepare('UPDATE users SET password_hash = ?, session_version = COALESCE(session_version, 1) + 1 WHERE id = ?').run(
+    hashPassword(newPassword),
+    req.user.id
+  );
+  const updated = db
+    .prepare('SELECT id, name, email, role, phone, whatsapp, status, session_version, created_at FROM users WHERE id = ?')
+    .get(req.user.id);
+  setSessionCookie(res, updated, req);
   res.json({ ok: true, message: 'Password updated successfully.' });
 });
 
-app.post('/api/auth/forgot-password', (req, res) => {
+app.post('/api/auth/forgot-password', async (req, res) => {
   const normalizedEmail = String(req.body?.email || '').trim().toLowerCase();
   if (!normalizedEmail) {
     return res.status(400).json({ error: 'Email address is required.' });
   }
-  const user = db.prepare("SELECT id, name, email, status FROM users WHERE email = ? AND status = 'APPROVED'").get(normalizedEmail);
+
+  const clientIp = req.ip || 'unknown';
+  const ipOk = checkRateLimit(resetIpBuckets, clientIp, 10);
+  const emailOk = checkRateLimit(resetEmailBuckets, normalizedEmail, 4);
+  if (!ipOk || !emailOk) {
+    return res.status(429).json({ error: 'Too many password reset requests. Please try again in 15 minutes.' });
+  }
+
+  const user = db
+    .prepare("SELECT id, name, email, status FROM users WHERE email = ? AND status = 'APPROVED'")
+    .get(normalizedEmail);
+
   if (user) {
+    const code = String(crypto.randomInt(100000, 1000000));
+    const codeHash = hashResetSecret(user.id, code);
+    db.prepare("UPDATE password_reset_tokens SET used_at = datetime('now') WHERE user_id = ? AND used_at IS NULL").run(
+      user.id
+    );
+    db.prepare(`
+      INSERT INTO password_reset_tokens (user_id, token_hash, expires_at, attempts)
+      VALUES (?, ?, datetime('now', '+15 minutes'), 0)
+    `).run(user.id, codeHash);
+
+    if (isSmtpConfigured()) {
+      await sendPasswordResetEmail({
+        toEmail: user.email,
+        userName: user.name,
+        code,
+        expiresMinutes: 15,
+      });
+    } else {
+      console.warn('[email] SMTP is not configured; password reset code generated but not emailed.');
+    }
+
     notifyAdmins(db, {
       type: 'ACCOUNT_STATUS',
       title: 'Password Reset Requested',
-      message: `${user.name} (${user.email}) requested a password reset token.`,
+      message: `${user.name} (${user.email}) requested a password reset verification email.`,
       link: '/admin?tab=users',
     });
   }
+
   res.json({
     ok: true,
-    message:
-      'If an approved account matches that email, a password reset request has been sent to Platform Admin for verification.',
+    message: 'If an approved account matches that email, a verification code has been sent to your email address.',
   });
 });
 
 app.post('/api/auth/reset-password', (req, res) => {
-  const { email, token, newPassword } = req.body || {};
+  const { email, token, code, newPassword, confirmPassword } = req.body || {};
   const normalizedEmail = String(email || '').trim().toLowerCase();
-  const rawToken = String(token || '').trim();
+  const rawToken = String(token ?? code ?? '').trim();
   if (!normalizedEmail || !rawToken || !newPassword) {
-    return res.status(400).json({ error: 'Email, reset token, and new password are required.' });
+    return res.status(400).json({ error: 'Email, verification code/token, and new password are required.' });
+  }
+  if (confirmPassword !== undefined && String(newPassword) !== String(confirmPassword)) {
+    return res.status(400).json({ error: 'New password and confirmation password do not match.' });
   }
   if (String(newPassword).length < 6) {
     return res.status(400).json({ error: 'New password must be at least 6 characters.' });
   }
 
-  const user = db.prepare("SELECT id, name, email FROM users WHERE email = ? AND status = 'APPROVED'").get(normalizedEmail);
-  if (!user) {
-    return res.status(400).json({ error: 'Invalid or expired password reset token.' });
+  const verifyKey = `${req.ip || 'unknown'}:${normalizedEmail}`;
+  if (!checkRateLimit(resetVerifyBuckets, verifyKey, 12)) {
+    return res.status(429).json({ error: 'Too many verification attempts. Please request a new code later.' });
   }
 
-  const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+  const user = db.prepare("SELECT id, name, email FROM users WHERE email = ? AND status = 'APPROVED'").get(normalizedEmail);
+  if (!user) {
+    return res.status(400).json({ error: 'Invalid or expired verification code.' });
+  }
+
+  const emailCodeHash = hashResetSecret(user.id, rawToken);
+  const legacyHash = hashLegacyResetSecret(rawToken);
   const tokenRow = db
     .prepare(`
       SELECT * FROM password_reset_tokens
-      WHERE user_id = ? AND token_hash = ? AND used_at IS NULL AND expires_at > datetime('now')
+      WHERE user_id = ?
+        AND (token_hash = ? OR token_hash = ?)
+        AND used_at IS NULL
+        AND IFNULL(attempts, 0) < 5
+        AND expires_at > datetime('now')
       ORDER BY id DESC LIMIT 1
     `)
-    .get(user.id, tokenHash);
+    .get(user.id, emailCodeHash, legacyHash);
 
   if (!tokenRow) {
-    return res.status(400).json({ error: 'Invalid or expired password reset token.' });
+    db.prepare(`
+      UPDATE password_reset_tokens
+      SET attempts = IFNULL(attempts, 0) + 1,
+          used_at = CASE WHEN IFNULL(attempts, 0) + 1 >= 5 THEN datetime('now') ELSE used_at END
+      WHERE user_id = ? AND used_at IS NULL AND expires_at > datetime('now')
+    `).run(user.id);
+    return res.status(400).json({ error: 'Invalid or expired verification code.' });
   }
 
-  db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(newPassword), user.id);
+  db.prepare('UPDATE users SET password_hash = ?, session_version = COALESCE(session_version, 1) + 1 WHERE id = ?').run(
+    hashPassword(newPassword),
+    user.id
+  );
   db.prepare("UPDATE password_reset_tokens SET used_at = datetime('now') WHERE id = ?").run(tokenRow.id);
   createNotification(db, {
     userId: user.id,
     type: 'ACCOUNT_STATUS',
     title: 'Password Reset Completed',
-    message: 'Your password was successfully reset. You can now sign in with your new password.',
+    message: 'Your password was successfully reset and earlier sessions were signed out.',
     link: '/login',
   });
-  res.json({ ok: true, message: 'Password reset successfully. You may now log in.' });
+  res.json({ ok: true, message: 'Password reset successful. Please log in with your new password.' });
 });
 
 app.post('/api/upload', requireAuth, upload.array('photos', 6), (req, res) => {

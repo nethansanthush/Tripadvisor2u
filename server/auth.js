@@ -72,6 +72,7 @@ export function setSessionCookie(res, user, req = null) {
     id: user.id,
     role: user.role,
     email: user.email,
+    sv: Number(user.session_version ?? 1),
     exp: Date.now() + 7 * 24 * 60 * 60 * 1000,
   });
   res.cookie(COOKIE_NAME, token, {
