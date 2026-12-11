@@ -1,10 +1,14 @@
 import express from 'express';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import fs from 'node:fs';
 import multer from 'multer';
-import { db, DB_PATH, initSchema, hydrateListing } from './db.js';
+import { db, DB_PATH, initSchema, hydrateListing, hydrateShop, hydrateProduct } from './db.js';
 import { seedDatabase } from './seed.js';
 import { SRI_LANKA_LOCATIONS } from './locations.js';
+import { createMarketplaceRouter } from './marketplace.js';
+import { createNotification, notifyAdmins, createNotificationsRouter } from './notifications.js';
+import { getWhatsAppConfigStatus, maskWhatsAppByConsent } from './whatsapp.js';
 import {
   hashPassword,
   verifyPassword,
@@ -18,6 +22,7 @@ initSchema();
 seedDatabase();
 
 const app = express();
+app.set('trust proxy', 1);
 const PORT = Number(process.env.PORT || 3000);
 const UPLOADS_DIR = path.resolve(process.cwd(), 'uploads');
 const PUBLIC_DIR = path.resolve(process.cwd(), 'public');
@@ -109,6 +114,10 @@ app.get('/api/health', (_req, res) => {
     pendingListings: db.prepare("SELECT COUNT(*) as c FROM listings WHERE status = 'PENDING'").get().c,
     enquiries: db.prepare('SELECT COUNT(*) as c FROM enquiries').get().c,
     bookings: db.prepare('SELECT COUNT(*) as c FROM bookings').get().c,
+    approvedShops: db.prepare("SELECT COUNT(*) as c FROM shops WHERE status = 'APPROVED'").get().c,
+    approvedProducts: db
+      .prepare("SELECT COUNT(*) as c FROM products p JOIN shops s ON s.id = p.shop_id WHERE p.status = 'APPROVED' AND s.status = 'APPROVED'")
+      .get().c,
   };
   res.json({ ok: true, database: DB_PATH, counts });
 });
@@ -131,12 +140,7 @@ app.get('/api/system/integrations', (_req, res) => {
       provider: 'Local disk storage (/uploads)',
       externalCdnConfigured: Boolean(process.env.CLOUDINARY_URL || process.env.S3_BUCKET),
     },
-    whatsapp: {
-      deepLinkFlow: 'connected (opens https://wa.me/<number>?text=<prefilled> without auto-sending)',
-      cloudApiStatus: process.env.WHATSAPP_CLOUD_API_TOKEN ? 'configured' : 'not_configured',
-      requiredEnvVars: ['WHATSAPP_CLOUD_API_TOKEN', 'WHATSAPP_PHONE_NUMBER_ID'],
-      note: 'Interactive wa.me pre-filled WhatsApp launch works natively. Automated server-side WhatsApp Cloud API messaging requires Meta Business API credentials.',
-    },
+    whatsapp: getWhatsAppConfigStatus(),
     maps: {
       interactiveEmbed: 'OpenStreetMap embedded iframe & coordinate markers active',
       googleMapsApiStatus: process.env.GOOGLE_MAPS_API_KEY ? 'configured' : 'not_configured',
@@ -187,6 +191,13 @@ app.post('/api/auth/register', (req, res) => {
     .prepare('SELECT id, name, email, role, phone, whatsapp, status, created_at FROM users WHERE id = ?')
     .get(info.lastInsertRowid);
 
+  notifyAdmins(db, {
+    type: 'ACCOUNT_STATUS',
+    title: 'New User Registration',
+    message: `${user.name} (${user.email}, ${user.role.replace('_', ' ')}) is awaiting approval.`,
+    link: '/admin?tab=users',
+  });
+
   res.status(201).json({
     pendingApproval: true,
     message:
@@ -201,11 +212,15 @@ app.post('/api/auth/login', (req, res) => {
     return res.status(400).json({ error: 'Email and password are required.' });
   }
   const normalizedInput = String(email).trim().toLowerCase();
-  const lookupEmail =
-    normalizedInput === 'admin' || normalizedInput === 'admin@trip2u.lk'
-      ? 'nilan1616@gmail.com'
-      : normalizedInput;
-  const row = db.prepare('SELECT * FROM users WHERE email = ?').get(lookupEmail);
+  let row = null;
+  if (normalizedInput === 'admin' || normalizedInput === 'admin@trip2u.lk') {
+    const envAdminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+    row = envAdminEmail
+      ? db.prepare('SELECT * FROM users WHERE email = ?').get(envAdminEmail)
+      : db.prepare("SELECT * FROM users WHERE role = 'admin' ORDER BY id ASC LIMIT 1").get();
+  } else {
+    row = db.prepare('SELECT * FROM users WHERE email = ?').get(normalizedInput);
+  }
   if (!row || !verifyPassword(password, row.password_hash)) {
     return res.status(401).json({ error: 'Invalid email or password.' });
   }
@@ -230,17 +245,119 @@ app.post('/api/auth/login', (req, res) => {
     status: row.status,
     created_at: row.created_at,
   };
-  setSessionCookie(res, user);
+  setSessionCookie(res, user, req);
   res.json({ user });
 });
 
-app.post('/api/auth/logout', (_req, res) => {
-  clearSessionCookie(res);
+app.post('/api/auth/logout', (req, res) => {
+  clearSessionCookie(res, req);
   res.json({ ok: true });
 });
 
 app.get('/api/auth/me', (req, res) => {
   res.json({ user: req.user || null });
+});
+
+app.patch('/api/auth/profile', requireAuth, (req, res) => {
+  const { name, phone, whatsapp } = req.body || {};
+  const nextName = String(name ?? req.user.name).trim();
+  if (!nextName) {
+    return res.status(400).json({ error: 'Name is required.' });
+  }
+  const nextPhone = String(phone ?? req.user.phone ?? '').trim();
+  const nextWhatsapp = String(whatsapp ?? req.user.whatsapp ?? '').trim();
+
+  db.prepare('UPDATE users SET name = ?, phone = ?, whatsapp = ? WHERE id = ?').run(
+    nextName,
+    nextPhone,
+    nextWhatsapp,
+    req.user.id
+  );
+
+  const updated = db
+    .prepare('SELECT id, name, email, role, phone, whatsapp, status, created_at FROM users WHERE id = ?')
+    .get(req.user.id);
+  setSessionCookie(res, updated, req);
+  res.json({ user: updated });
+});
+
+app.patch('/api/auth/password', requireAuth, (req, res) => {
+  const { currentPassword, newPassword } = req.body || {};
+  if (!currentPassword || !newPassword) {
+    return res.status(400).json({ error: 'Current password and new password are required.' });
+  }
+  if (String(newPassword).length < 6) {
+    return res.status(400).json({ error: 'New password must be at least 6 characters.' });
+  }
+  const row = db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
+  if (!row || !verifyPassword(currentPassword, row.password_hash)) {
+    return res.status(401).json({ error: 'Current password is incorrect.' });
+  }
+
+  db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(newPassword), req.user.id);
+  res.json({ ok: true, message: 'Password updated successfully.' });
+});
+
+app.post('/api/auth/forgot-password', (req, res) => {
+  const normalizedEmail = String(req.body?.email || '').trim().toLowerCase();
+  if (!normalizedEmail) {
+    return res.status(400).json({ error: 'Email address is required.' });
+  }
+  const user = db.prepare("SELECT id, name, email, status FROM users WHERE email = ? AND status = 'APPROVED'").get(normalizedEmail);
+  if (user) {
+    notifyAdmins(db, {
+      type: 'ACCOUNT_STATUS',
+      title: 'Password Reset Requested',
+      message: `${user.name} (${user.email}) requested a password reset token.`,
+      link: '/admin?tab=users',
+    });
+  }
+  res.json({
+    ok: true,
+    message:
+      'If an approved account matches that email, a password reset request has been sent to Platform Admin for verification.',
+  });
+});
+
+app.post('/api/auth/reset-password', (req, res) => {
+  const { email, token, newPassword } = req.body || {};
+  const normalizedEmail = String(email || '').trim().toLowerCase();
+  const rawToken = String(token || '').trim();
+  if (!normalizedEmail || !rawToken || !newPassword) {
+    return res.status(400).json({ error: 'Email, reset token, and new password are required.' });
+  }
+  if (String(newPassword).length < 6) {
+    return res.status(400).json({ error: 'New password must be at least 6 characters.' });
+  }
+
+  const user = db.prepare("SELECT id, name, email FROM users WHERE email = ? AND status = 'APPROVED'").get(normalizedEmail);
+  if (!user) {
+    return res.status(400).json({ error: 'Invalid or expired password reset token.' });
+  }
+
+  const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+  const tokenRow = db
+    .prepare(`
+      SELECT * FROM password_reset_tokens
+      WHERE user_id = ? AND token_hash = ? AND used_at IS NULL AND expires_at > datetime('now')
+      ORDER BY id DESC LIMIT 1
+    `)
+    .get(user.id, tokenHash);
+
+  if (!tokenRow) {
+    return res.status(400).json({ error: 'Invalid or expired password reset token.' });
+  }
+
+  db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(newPassword), user.id);
+  db.prepare("UPDATE password_reset_tokens SET used_at = datetime('now') WHERE id = ?").run(tokenRow.id);
+  createNotification(db, {
+    userId: user.id,
+    type: 'ACCOUNT_STATUS',
+    title: 'Password Reset Completed',
+    message: 'Your password was successfully reset. You can now sign in with your new password.',
+    link: '/login',
+  });
+  res.json({ ok: true, message: 'Password reset successfully. You may now log in.' });
 });
 
 app.post('/api/upload', requireAuth, upload.array('photos', 6), (req, res) => {
@@ -335,7 +452,7 @@ app.get('/api/listings/:id', (req, res) => {
   }
 
   const reviews = db
-    .prepare('SELECT * FROM reviews WHERE listing_id = ? ORDER BY id DESC')
+    .prepare('SELECT * FROM reviews WHERE listing_id = ? AND IFNULL(is_hidden, 0) = 0 ORDER BY id DESC')
     .all(id);
   const ads = db
     .prepare("SELECT * FROM advertisements WHERE listing_id = ? AND status = 'APPROVED' ORDER BY id DESC")
@@ -350,7 +467,7 @@ app.get('/api/listings/:id', (req, res) => {
 
 app.post('/api/listings/:id/reviews', requireAuth, (req, res) => {
   const id = Number(req.params.id);
-  const listing = db.prepare("SELECT id FROM listings WHERE id = ? AND status = 'APPROVED'").get(id);
+  const listing = db.prepare("SELECT id, owner_id, name FROM listings WHERE id = ? AND status = 'APPROVED'").get(id);
   if (!listing) {
     return res.status(404).json({ error: 'Approved listing not found.' });
   }
@@ -365,13 +482,23 @@ app.post('/api/listings/:id/reviews', requireAuth, (req, res) => {
     .run(id, req.user.id, req.user.name, rating, comment);
 
   const stats = db
-    .prepare('SELECT AVG(rating) as avg_r, COUNT(*) as cnt FROM reviews WHERE listing_id = ?')
+    .prepare('SELECT AVG(rating) as avg_r, COUNT(*) as cnt FROM reviews WHERE listing_id = ? AND IFNULL(is_hidden, 0) = 0')
     .get(id);
   db.prepare('UPDATE listings SET rating_avg = ?, review_count = ? WHERE id = ?').run(
     Number((stats.avg_r || 5).toFixed(1)),
     stats.cnt,
     id
   );
+
+  if (listing.owner_id !== req.user.id) {
+    createNotification(db, {
+      userId: listing.owner_id,
+      type: 'REVIEW',
+      title: `New ${rating}★ Review on ${listing.name}`,
+      message: `${req.user.name} left a review: "${comment.slice(0, 90)}"`,
+      link: `/listing/${id}`,
+    });
+  }
 
   const review = db.prepare('SELECT * FROM reviews WHERE id = ?').get(info.lastInsertRowid);
   res.status(201).json({ review });
@@ -392,7 +519,7 @@ app.post('/api/enquiries', (req, res) => {
   } = req.body || {};
 
   const listing = db
-    .prepare("SELECT id, name FROM listings WHERE id = ? AND status = 'APPROVED'")
+    .prepare("SELECT id, owner_id, name FROM listings WHERE id = ? AND status = 'APPROVED'")
     .get(Number(listing_id));
   if (!listing) {
     return res.status(404).json({ error: 'Approved listing not found for enquiry.' });
@@ -401,7 +528,8 @@ app.post('/api/enquiries', (req, res) => {
   const name = String(customer_name || req.user?.name || '').trim();
   const email = String(customer_email || req.user?.email || '').trim();
   const phone = String(customer_phone || req.user?.phone || '').trim();
-  const whatsapp = String(customer_whatsapp || req.user?.whatsapp || phone).trim();
+  const consent = whatsapp_consent ? 1 : 0;
+  const whatsapp = consent ? String(customer_whatsapp || req.user?.whatsapp || phone).trim() : '';
 
   if (!name || !email || !phone || !String(message || '').trim()) {
     return res.status(400).json({ error: 'Name, email, phone, and enquiry message are required.' });
@@ -421,12 +549,26 @@ app.post('/api/enquiries', (req, res) => {
       email,
       phone,
       whatsapp,
-      whatsapp_consent ? 1 : 0,
+      consent,
       String(subject || `Enquiry: ${listing.name}`).trim(),
       String(message).trim(),
       String(preferred_date || '').trim(),
       Number(guests || 1)
     );
+
+  createNotification(db, {
+    userId: listing.owner_id,
+    type: 'ENQUIRY',
+    title: `New Enquiry for ${listing.name}`,
+    message: `${name} sent an enquiry${preferred_date ? ` for ${preferred_date}` : ''}.`,
+    link: '/dashboard/owner?tab=enquiries',
+  });
+  notifyAdmins(db, {
+    type: 'ENQUIRY',
+    title: `New Customer Enquiry (#${info.lastInsertRowid})`,
+    message: `${name} enquired about ${listing.name}.`,
+    link: '/admin?tab=enquiries',
+  });
 
   const saved = db.prepare('SELECT * FROM enquiries WHERE id = ?').get(info.lastInsertRowid);
   res.status(201).json({ enquiry: saved });
@@ -459,11 +601,29 @@ app.post('/api/bookings', requireAuth, (req, res) => {
     return res.status(400).json({ error: 'Check-in / start date is required.' });
   }
 
+  const checkInStr = String(check_in_date).trim();
+  const checkOutStr = String(check_out_date || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(checkInStr) || Number.isNaN(new Date(`${checkInStr}T00:00:00Z`).getTime())) {
+    return res.status(400).json({ error: 'Check-in / start date must be a valid YYYY-MM-DD date.' });
+  }
+  const todayStr = new Date().toISOString().slice(0, 10);
+  if (checkInStr < todayStr) {
+    return res.status(400).json({ error: 'Check-in / start date cannot be in the past.' });
+  }
+  if (checkOutStr) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(checkOutStr) || Number.isNaN(new Date(`${checkOutStr}T00:00:00Z`).getTime())) {
+      return res.status(400).json({ error: 'Check-out / end date must be a valid YYYY-MM-DD date.' });
+    }
+    if (checkOutStr < checkInStr) {
+      return res.status(400).json({ error: 'Check-out / end date cannot be earlier than check-in date.' });
+    }
+  }
+
   const guestCount = Math.max(1, Number(guests || 1));
   let nights = 1;
-  if (check_out_date) {
-    const d1 = new Date(check_in_date);
-    const d2 = new Date(check_out_date);
+  if (checkOutStr) {
+    const d1 = new Date(`${checkInStr}T00:00:00Z`);
+    const d2 = new Date(`${checkOutStr}T00:00:00Z`);
     const diff = Math.round((d2 - d1) / (1000 * 60 * 60 * 24));
     if (diff > 0) nights = diff;
   }
@@ -474,6 +634,9 @@ app.post('/api/bookings', requireAuth, (req, res) => {
     ? 1 - listing.deal_discount_percent / 100
     : 1;
   const totalPrice = Math.round(baseUnit * multiplier * discountFactor);
+
+  const consent = whatsapp_consent ? 1 : 0;
+  const bookingWhatsapp = consent ? String(customer_whatsapp || req.user.whatsapp || customer_phone || '').trim() : '';
 
   const info = db
     .prepare(`
@@ -489,8 +652,8 @@ app.post('/api/bookings', requireAuth, (req, res) => {
       String(customer_name || req.user.name).trim(),
       String(customer_email || req.user.email).trim(),
       String(customer_phone || req.user.phone || '').trim(),
-      String(customer_whatsapp || req.user.whatsapp || customer_phone || '').trim(),
-      whatsapp_consent ? 1 : 0,
+      bookingWhatsapp,
+      consent,
       String(check_in_date).trim(),
       String(check_out_date || '').trim(),
       guestCount,
@@ -499,7 +662,95 @@ app.post('/api/bookings', requireAuth, (req, res) => {
     );
 
   const saved = db.prepare('SELECT * FROM bookings WHERE id = ?').get(info.lastInsertRowid);
+  createNotification(db, {
+    userId: listing.owner_id,
+    type: 'BOOKING',
+    title: `New Booking #${saved.id} — ${listing.name}`,
+    message: `${saved.customer_name} booked for ${saved.check_in_date} (${saved.guests} guest(s)).`,
+    link: '/dashboard/owner?tab=bookings',
+  });
+  notifyAdmins(db, {
+    type: 'BOOKING',
+    title: `New Booking #${saved.id}`,
+    message: `${saved.customer_name} booked ${listing.name} for ${saved.check_in_date}.`,
+    link: '/admin?tab=bookings',
+  });
+  createNotification(db, {
+    userId: req.user.id,
+    type: 'BOOKING',
+    title: `Booking #${saved.id} Confirmed`,
+    message: `Your reservation at ${listing.name} (${saved.check_in_date}) has been saved.`,
+    link: '/dashboard/customer',
+  });
   res.status(201).json({ booking: saved });
+});
+
+app.patch('/api/bookings/:id/status', requireAuth, (req, res) => {
+  const id = Number(req.params.id);
+  const { status, owner_notes, admin_notes } = req.body || {};
+  const allowed = ['CONFIRMED', 'PENDING', 'CANCELLED'];
+  if (!allowed.includes(status)) {
+    return res.status(400).json({ error: 'Invalid booking status.' });
+  }
+
+  const existing = db
+    .prepare(`
+      SELECT b.*, l.owner_id as listing_owner_id, l.name as listing_name
+      FROM bookings b
+      JOIN listings l ON l.id = b.listing_id
+      WHERE b.id = ?
+    `)
+    .get(id);
+
+  if (!existing) {
+    return res.status(404).json({ error: 'Booking not found.' });
+  }
+
+  const isAdmin = req.user.role === 'admin';
+  const isOwner = existing.listing_owner_id === req.user.id;
+  const isCustomer = existing.customer_id === req.user.id;
+
+  if (!isAdmin && !isOwner && !isCustomer) {
+    return res.status(403).json({ error: 'Access denied for this booking.' });
+  }
+  if (!isAdmin && !isOwner && isCustomer && status !== 'CANCELLED') {
+    return res.status(403).json({ error: 'Customers may only cancel their own bookings.' });
+  }
+
+  const nextOwnerNotes =
+    (isOwner || isAdmin) && owner_notes !== undefined
+      ? String(owner_notes || '').trim()
+      : existing.owner_notes || '';
+  const nextAdminNotes =
+    isAdmin && admin_notes !== undefined
+      ? String(admin_notes || '').trim()
+      : existing.admin_notes || '';
+
+  db.prepare(`
+    UPDATE bookings
+    SET status = ?, owner_notes = ?, admin_notes = ?, updated_at = datetime('now')
+    WHERE id = ?
+  `).run(status, nextOwnerNotes, nextAdminNotes, id);
+
+  const updated = db.prepare('SELECT * FROM bookings WHERE id = ?').get(id);
+  if (req.user.id !== existing.customer_id) {
+    createNotification(db, {
+      userId: existing.customer_id,
+      type: 'BOOKING',
+      title: `Booking #${id} ${status}`,
+      message: `Your booking for ${existing.listing_name} is now ${status}.${nextOwnerNotes || nextAdminNotes ? ` Note: ${nextOwnerNotes || nextAdminNotes}` : ''}`,
+      link: '/dashboard/customer',
+    });
+  } else if (status === 'CANCELLED') {
+    createNotification(db, {
+      userId: existing.listing_owner_id,
+      type: 'BOOKING',
+      title: `Booking #${id} Cancelled by Guest`,
+      message: `${existing.customer_name} cancelled their booking for ${existing.listing_name}.`,
+      link: '/dashboard/owner?tab=bookings',
+    });
+  }
+  res.json({ booking: updated });
 });
 
 app.get('/api/customer/activity', requireAuth, (req, res) => {
@@ -523,7 +774,85 @@ app.get('/api/customer/activity', requireAuth, (req, res) => {
     `)
     .all(req.user.id, req.user.email);
 
-  res.json({ bookings, enquiries });
+  const productEnquiries = db
+    .prepare(`
+      SELECT pe.*, p.name as product_name, p.price_lkr, p.whatsapp_number as product_whatsapp,
+             s.name as shop_name, s.whatsapp_number as shop_whatsapp
+      FROM product_enquiries pe
+      JOIN products p ON p.id = pe.product_id
+      JOIN shops s ON s.id = pe.shop_id
+      WHERE pe.customer_id = ? OR LOWER(pe.customer_email) = LOWER(?)
+      ORDER BY pe.id DESC
+    `)
+    .all(req.user.id, req.user.email);
+
+  res.json({ bookings, enquiries, productEnquiries });
+});
+
+app.get('/api/customer/favorites', requireAuth, (req, res) => {
+  const listings = db
+    .prepare(`
+      SELECT l.*, f.created_at as favorited_at
+      FROM favorites f
+      JOIN listings l ON l.id = f.listing_id
+      WHERE f.user_id = ? AND f.listing_id IS NOT NULL AND l.status = 'APPROVED'
+      ORDER BY f.id DESC
+    `)
+    .all(req.user.id)
+    .map(hydrateListing);
+
+  const products = db
+    .prepare(`
+      SELECT p.*, s.name as shop_name, s.town as shop_town, s.district as shop_district, f.created_at as favorited_at
+      FROM favorites f
+      JOIN products p ON p.id = f.product_id
+      JOIN shops s ON s.id = p.shop_id
+      WHERE f.user_id = ? AND f.product_id IS NOT NULL AND p.status = 'APPROVED' AND s.status = 'APPROVED'
+      ORDER BY f.id DESC
+    `)
+    .all(req.user.id)
+    .map(hydrateProduct);
+
+  res.json({
+    listings,
+    products,
+    listingIds: listings.map((l) => l.id),
+    productIds: products.map((p) => p.id),
+  });
+});
+
+app.post('/api/customer/favorites/listing/:id', requireAuth, (req, res) => {
+  const listingId = Number(req.params.id);
+  const listing = db.prepare("SELECT id FROM listings WHERE id = ? AND status = 'APPROVED'").get(listingId);
+  if (!listing) {
+    return res.status(404).json({ error: 'Approved listing not found.' });
+  }
+  db.prepare('INSERT OR IGNORE INTO favorites (user_id, listing_id) VALUES (?, ?)').run(req.user.id, listingId);
+  res.status(201).json({ ok: true, listing_id: listingId });
+});
+
+app.delete('/api/customer/favorites/listing/:id', requireAuth, (req, res) => {
+  const listingId = Number(req.params.id);
+  db.prepare('DELETE FROM favorites WHERE user_id = ? AND listing_id = ?').run(req.user.id, listingId);
+  res.json({ ok: true, listing_id: listingId });
+});
+
+app.post('/api/customer/favorites/product/:id', requireAuth, (req, res) => {
+  const productId = Number(req.params.id);
+  const product = db
+    .prepare("SELECT p.id FROM products p JOIN shops s ON s.id = p.shop_id WHERE p.id = ? AND p.status = 'APPROVED' AND s.status = 'APPROVED'")
+    .get(productId);
+  if (!product) {
+    return res.status(404).json({ error: 'Approved product not found.' });
+  }
+  db.prepare('INSERT OR IGNORE INTO favorites (user_id, product_id) VALUES (?, ?)').run(req.user.id, productId);
+  res.status(201).json({ ok: true, product_id: productId });
+});
+
+app.delete('/api/customer/favorites/product/:id', requireAuth, (req, res) => {
+  const productId = Number(req.params.id);
+  db.prepare('DELETE FROM favorites WHERE user_id = ? AND product_id = ?').run(req.user.id, productId);
+  res.json({ ok: true, product_id: productId });
 });
 
 app.get('/api/ads/public', (_req, res) => {
@@ -612,7 +941,183 @@ app.post('/api/owner/listings', requireRole('business_owner', 'admin'), (req, re
     );
 
   const created = db.prepare('SELECT * FROM listings WHERE id = ?').get(info.lastInsertRowid);
+  notifyAdmins(db, {
+    type: 'LISTING_STATUS',
+    title: 'New Business Listing Submitted',
+    message: `"${created.name}" (${created.category}) is awaiting Admin approval.`,
+    link: '/admin?tab=pending-listings',
+  });
   res.status(201).json({ listing: hydrateListing(created) });
+});
+
+app.patch('/api/owner/listings/:id', requireRole('business_owner', 'admin'), (req, res) => {
+  const id = Number(req.params.id);
+  const existing = db.prepare('SELECT * FROM listings WHERE id = ?').get(id);
+  if (!existing) {
+    return res.status(404).json({ error: 'Listing not found.' });
+  }
+  if (req.user.role !== 'admin' && existing.owner_id !== req.user.id) {
+    return res.status(403).json({ error: 'You can only edit your own listings.' });
+  }
+
+  const body = req.body || {};
+  const required = ['name', 'category', 'short_description', 'description', 'province', 'district', 'ds_division', 'town', 'contact_phone', 'whatsapp_number'];
+  for (const field of required) {
+    if (!String(body[field] || '').trim()) {
+      return res.status(400).json({ error: `Field "${field}" is required.` });
+    }
+  }
+  if (body.category === 'transport' && !String(body.transport_type || '').trim()) {
+    return res.status(400).json({ error: 'Transport sub-type is required for Transport listings.' });
+  }
+
+  let existingImages = [];
+  try {
+    existingImages = JSON.parse(existing.images_json || '[]');
+  } catch {
+    existingImages = [];
+  }
+  const images = Array.isArray(body.images) && body.images.length > 0
+    ? body.images
+    : existingImages.length > 0
+      ? existingImages
+      : ['/seed-images/hotel-colombo.svg'];
+
+  const facilities = Array.isArray(body.facilities)
+    ? body.facilities
+    : String(body.facilities || '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+  let websiteUrl = '';
+  try {
+    websiteUrl = normalizeWebsiteUrl(body.website_url);
+  } catch (err) {
+    return res.status(400).json({ error: err.message });
+  }
+
+  db.prepare(`
+    UPDATE listings
+    SET name = ?, category = ?, transport_type = ?, short_description = ?, description = ?,
+        province = ?, district = ?, ds_division = ?, town = ?, address = ?,
+        facilities_json = ?, price_lkr = ?, price_unit = ?, bookable = ?,
+        availability = ?, contact_phone = ?, contact_email = ?, whatsapp_number = ?,
+        website_url = ?, images_json = ?, status = 'PENDING', updated_at = datetime('now')
+    WHERE id = ?
+  `).run(
+    String(body.name).trim(),
+    String(body.category).trim(),
+    body.category === 'transport' ? String(body.transport_type).trim() : null,
+    String(body.short_description).trim(),
+    String(body.description).trim(),
+    String(body.province).trim(),
+    String(body.district).trim(),
+    String(body.ds_division).trim(),
+    String(body.town).trim(),
+    String(body.address || '').trim(),
+    JSON.stringify(facilities),
+    Number(body.price_lkr || 0),
+    String(body.price_unit || 'per night').trim(),
+    body.bookable === false ? 0 : 1,
+    String(body.availability || 'Available Daily').trim(),
+    String(body.contact_phone).trim(),
+    String(body.contact_email || req.user.email).trim(),
+    String(body.whatsapp_number).trim(),
+    websiteUrl,
+    JSON.stringify(images),
+    id
+  );
+
+  const updated = db.prepare('SELECT * FROM listings WHERE id = ?').get(id);
+  notifyAdmins(db, {
+    type: 'LISTING_STATUS',
+    title: 'Listing Resubmitted for Review',
+    message: `"${updated.name}" was edited by ${req.user.name} and requires re-approval.`,
+    link: '/admin?tab=pending-listings',
+  });
+  res.json({ listing: hydrateListing(updated) });
+});
+
+app.get('/api/owner/bookings', requireRole('business_owner', 'admin'), (req, res) => {
+  const bookings = db
+    .prepare(`
+      SELECT b.*, l.name as listing_name, l.category as listing_category, l.town as listing_town, l.district as listing_district
+      FROM bookings b
+      JOIN listings l ON l.id = b.listing_id
+      WHERE l.owner_id = ?
+      ORDER BY b.id DESC
+    `)
+    .all(req.user.id)
+    .map(maskWhatsAppByConsent);
+  res.json({ bookings });
+});
+
+app.get('/api/owner/enquiries', requireRole('business_owner', 'admin'), (req, res) => {
+  const enquiries = db
+    .prepare(`
+      SELECT e.*, l.name as listing_name, l.category as listing_category, l.town as listing_town
+      FROM enquiries e
+      JOIN listings l ON l.id = e.listing_id
+      WHERE l.owner_id = ?
+      ORDER BY e.id DESC
+    `)
+    .all(req.user.id)
+    .map(maskWhatsAppByConsent);
+  res.json({ enquiries });
+});
+
+app.patch('/api/owner/enquiries/:id/status', requireRole('business_owner', 'admin'), (req, res) => {
+  const id = Number(req.params.id);
+  const { status, admin_notes } = req.body || {};
+  const allowed = ['NEW', 'CONTACTED', 'RESOLVED'];
+  if (!allowed.includes(status)) {
+    return res.status(400).json({ error: 'Invalid enquiry status.' });
+  }
+  const existing = db
+    .prepare(`
+      SELECT e.*, l.owner_id as listing_owner_id
+      FROM enquiries e
+      JOIN listings l ON l.id = e.listing_id
+      WHERE e.id = ?
+    `)
+    .get(id);
+  if (!existing) {
+    return res.status(404).json({ error: 'Enquiry not found.' });
+  }
+  if (req.user.role !== 'admin' && existing.listing_owner_id !== req.user.id) {
+    return res.status(403).json({ error: 'You can only update enquiries for your own listings.' });
+  }
+
+  db.prepare('UPDATE enquiries SET status = ?, admin_notes = ? WHERE id = ?').run(
+    status,
+    String(admin_notes ?? existing.admin_notes ?? '').trim(),
+    id
+  );
+  const updated = db.prepare('SELECT * FROM enquiries WHERE id = ?').get(id);
+  res.json({ enquiry: maskWhatsAppByConsent(updated) });
+});
+
+app.patch('/api/admin/reviews/:id/visibility', requireRole('admin'), (req, res) => {
+  const id = Number(req.params.id);
+  const existing = db.prepare('SELECT * FROM reviews WHERE id = ?').get(id);
+  if (!existing) {
+    return res.status(404).json({ error: 'Review not found.' });
+  }
+  const nextHidden = req.body?.is_hidden ? 1 : 0;
+  db.prepare('UPDATE reviews SET is_hidden = ? WHERE id = ?').run(nextHidden, id);
+
+  const stats = db
+    .prepare('SELECT AVG(rating) as avg_r, COUNT(*) as cnt FROM reviews WHERE listing_id = ? AND IFNULL(is_hidden, 0) = 0')
+    .get(existing.listing_id);
+  db.prepare('UPDATE listings SET rating_avg = ?, review_count = ? WHERE id = ?').run(
+    stats.cnt > 0 ? Number((stats.avg_r || 5).toFixed(1)) : 4.8,
+    stats.cnt,
+    existing.listing_id
+  );
+
+  const updated = db.prepare('SELECT * FROM reviews WHERE id = ?').get(id);
+  res.json({ review: updated });
 });
 
 app.patch('/api/listings/:id/website', requireAuth, (req, res) => {
@@ -680,6 +1185,12 @@ app.post('/api/owner/advertisements', requireRole('business_owner', 'admin'), (r
     );
 
   const created = db.prepare('SELECT * FROM advertisements WHERE id = ?').get(info.lastInsertRowid);
+  notifyAdmins(db, {
+    type: 'AD_STATUS',
+    title: 'New Advertisement Request',
+    message: `"${created.title}" (${created.ad_type}) is awaiting Admin approval.`,
+    link: '/admin?tab=ads',
+  });
   res.status(201).json({ advertisement: created });
 });
 
@@ -711,7 +1222,8 @@ app.get('/api/admin/overview', requireRole('admin'), (_req, res) => {
       JOIN listings l ON l.id = e.listing_id
       ORDER BY e.id DESC
     `)
-    .all();
+    .all()
+    .map(maskWhatsAppByConsent);
 
   const bookings = db
     .prepare(`
@@ -720,7 +1232,8 @@ app.get('/api/admin/overview', requireRole('admin'), (_req, res) => {
       JOIN listings l ON l.id = b.listing_id
       ORDER BY b.id DESC
     `)
-    .all();
+    .all()
+    .map(maskWhatsAppByConsent);
 
   const users = db
     .prepare(
@@ -728,7 +1241,70 @@ app.get('/api/admin/overview', requireRole('admin'), (_req, res) => {
     )
     .all();
 
-  res.json({ listings, advertisements, enquiries, bookings, users });
+  const shops = db
+    .prepare(`
+      SELECT s.*, u.name as owner_name, u.email as owner_email,
+             (SELECT COUNT(*) FROM products p WHERE p.shop_id = s.id) as product_count
+      FROM shops s
+      JOIN users u ON u.id = s.owner_id
+      ORDER BY CASE WHEN s.status = 'PENDING' THEN 0 ELSE 1 END, s.id DESC
+    `)
+    .all()
+    .map(hydrateShop);
+
+  const products = db
+    .prepare(`
+      SELECT p.*, s.name as shop_name, s.status as shop_status, u.name as owner_name, u.email as owner_email
+      FROM products p
+      JOIN shops s ON s.id = p.shop_id
+      JOIN users u ON u.id = p.owner_id
+      ORDER BY CASE WHEN p.status = 'PENDING' THEN 0 ELSE 1 END, p.id DESC
+    `)
+    .all()
+    .map(hydrateProduct);
+
+  const productEnquiries = db
+    .prepare(`
+      SELECT pe.*, p.name as product_name, s.name as shop_name
+      FROM product_enquiries pe
+      JOIN products p ON p.id = pe.product_id
+      JOIN shops s ON s.id = pe.shop_id
+      ORDER BY pe.id DESC
+    `)
+    .all()
+    .map(maskWhatsAppByConsent);
+
+  const reviews = db
+    .prepare(`
+      SELECT r.*, l.name as listing_name
+      FROM reviews r
+      JOIN listings l ON l.id = r.listing_id
+      ORDER BY r.id DESC
+      LIMIT 100
+    `)
+    .all();
+
+  res.json({ listings, advertisements, enquiries, bookings, users, shops, products, productEnquiries, reviews });
+});
+
+app.post('/api/admin/users/:id/reset-token', requireRole('admin'), (req, res) => {
+  const id = Number(req.params.id);
+  const targetUser = db.prepare("SELECT id, name, email, status FROM users WHERE id = ? AND status = 'APPROVED'").get(id);
+  if (!targetUser) {
+    return res.status(404).json({ error: 'Approved user not found.' });
+  }
+  const rawToken = crypto.randomBytes(16).toString('hex');
+  const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+  db.prepare(`
+    INSERT INTO password_reset_tokens (user_id, token_hash, expires_at)
+    VALUES (?, ?, datetime('now', '+60 minutes'))
+  `).run(targetUser.id, tokenHash);
+
+  res.status(201).json({
+    resetToken: rawToken,
+    expiresInMinutes: 60,
+    user: targetUser,
+  });
 });
 
 app.patch('/api/admin/users/:id/status', requireRole('admin'), (req, res) => {
@@ -754,12 +1330,19 @@ app.patch('/api/admin/users/:id/status', requireRole('admin'), (req, res) => {
   const updated = db
     .prepare('SELECT id, name, email, role, phone, whatsapp, status, approval_notes, approved_by, created_at FROM users WHERE id = ?')
     .get(id);
+  createNotification(db, {
+    userId: id,
+    type: 'ACCOUNT_STATUS',
+    title: `Account ${status}`,
+    message: `Your account registration has been ${status.toLowerCase()} by ${req.user.name}.${updated.approval_notes ? ` Note: ${updated.approval_notes}` : ''}`,
+    link: updated.role === 'business_owner' ? '/dashboard/owner' : '/dashboard/customer',
+  });
   res.json({ user: updated });
 });
 
 app.patch('/api/admin/listings/:id/status', requireRole('admin'), (req, res) => {
   const id = Number(req.params.id);
-  const { status, admin_notes, is_featured } = req.body || {};
+  const { status, admin_notes, is_featured, is_deal, deal_title, deal_discount_percent } = req.body || {};
   const allowed = ['APPROVED', 'REJECTED', 'CHANGES_REQUESTED', 'PENDING'];
   if (!allowed.includes(status)) {
     return res.status(400).json({ error: 'Invalid status.' });
@@ -769,16 +1352,32 @@ app.patch('/api/admin/listings/:id/status', requireRole('admin'), (req, res) => 
 
   db.prepare(`
     UPDATE listings
-    SET status = ?, admin_notes = ?, is_featured = COALESCE(?, is_featured), updated_at = datetime('now')
+    SET status = ?,
+        admin_notes = ?,
+        is_featured = COALESCE(?, is_featured),
+        is_deal = COALESCE(?, is_deal),
+        deal_title = COALESCE(?, deal_title),
+        deal_discount_percent = COALESCE(?, deal_discount_percent),
+        updated_at = datetime('now')
     WHERE id = ?
   `).run(
     status,
     String(admin_notes ?? existing.admin_notes ?? '').trim(),
     typeof is_featured === 'boolean' ? (is_featured ? 1 : 0) : null,
+    typeof is_deal === 'boolean' ? (is_deal ? 1 : 0) : null,
+    deal_title !== undefined ? String(deal_title || '').trim() : null,
+    deal_discount_percent !== undefined ? Math.max(0, Math.min(95, Number(deal_discount_percent || 0))) : null,
     id
   );
 
   const updated = db.prepare('SELECT * FROM listings WHERE id = ?').get(id);
+  createNotification(db, {
+    userId: existing.owner_id,
+    type: 'LISTING_STATUS',
+    title: `Listing "${existing.name}" — ${status}`,
+    message: `Admin ${req.user.name} updated your listing status to ${status}.${updated.admin_notes ? ` Note: ${updated.admin_notes}` : ''}`,
+    link: '/dashboard/owner',
+  });
   res.json({ listing: hydrateListing(updated) });
 });
 
@@ -811,6 +1410,13 @@ app.patch('/api/admin/advertisements/:id/status', requireRole('admin'), (req, re
   }
 
   const updated = db.prepare('SELECT * FROM advertisements WHERE id = ?').get(id);
+  createNotification(db, {
+    userId: existing.owner_id,
+    type: 'AD_STATUS',
+    title: `Advertisement "${existing.title}" — ${status}`,
+    message: `Admin ${req.user.name} updated your advertisement status to ${status}.${updated.admin_notes ? ` Note: ${updated.admin_notes}` : ''}`,
+    link: '/dashboard/owner?tab=ads',
+  });
   res.json({ advertisement: updated });
 });
 
@@ -830,8 +1436,47 @@ app.patch('/api/admin/enquiries/:id/status', requireRole('admin'), (req, res) =>
     id
   );
   const updated = db.prepare('SELECT * FROM enquiries WHERE id = ?').get(id);
-  res.json({ enquiry: updated });
+  res.json({ enquiry: maskWhatsAppByConsent(updated) });
 });
+
+app.patch('/api/admin/reviews/:id/visibility', requireRole('admin'), (req, res) => {
+  const id = Number(req.params.id);
+  const existing = db.prepare('SELECT * FROM reviews WHERE id = ?').get(id);
+  if (!existing) {
+    return res.status(404).json({ error: 'Review not found.' });
+  }
+  const nextHidden = req.body?.is_hidden ? 1 : 0;
+  db.prepare('UPDATE reviews SET is_hidden = ? WHERE id = ?').run(nextHidden, id);
+
+  const stats = db
+    .prepare('SELECT AVG(rating) as avg_r, COUNT(*) as cnt FROM reviews WHERE listing_id = ? AND IFNULL(is_hidden, 0) = 0')
+    .get(existing.listing_id);
+  db.prepare('UPDATE listings SET rating_avg = ?, review_count = ? WHERE id = ?').run(
+    stats.cnt > 0 ? Number((stats.avg_r || 5).toFixed(1)) : 4.8,
+    stats.cnt,
+    existing.listing_id
+  );
+
+  const updated = db.prepare('SELECT * FROM reviews WHERE id = ?').get(id);
+  res.json({ review: updated });
+});
+
+app.use('/api', createNotificationsRouter({ db, requireAuth }));
+
+app.use(
+  '/api',
+  createMarketplaceRouter({
+    db,
+    hydrateShop,
+    hydrateProduct,
+    requireAuth,
+    requireRole,
+    normalizeWebsiteUrl,
+    createNotification,
+    notifyAdmins,
+    maskWhatsAppByConsent,
+  })
+);
 
 if (fs.existsSync(DIST_DIR)) {
   app.use('/Tripadvisor2u', express.static(DIST_DIR));

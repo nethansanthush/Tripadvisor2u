@@ -20,6 +20,24 @@ export const ADVERTISEMENT_TYPES = [
   'Category-based Promotion',
 ];
 
+export const PRODUCT_CATEGORIES = [
+  'Ceylon Tea & Spices',
+  'Handicrafts & Batik',
+  'Travel Gear & Essentials',
+  'Ayurveda & Wellness',
+  'Gems & Jewellery',
+  'Artisan Food & Sweets',
+  'Souvenirs & Gifts',
+  'Local Experiences & Vouchers',
+];
+
+export const PRODUCT_AVAILABILITY = [
+  'In Stock',
+  'Limited Stock',
+  'Made to Order',
+  'Out of Stock',
+];
+
 export const CATEGORY_META = {
   hotels: {
     label: 'Hotels',
@@ -58,13 +76,23 @@ export const CATEGORY_META = {
   },
 };
 
+export const API_BASE_URL = String(import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
+
+export function resolveApiUrl(url) {
+  if (!url) return '';
+  if (/^https?:\/\//i.test(url)) return url;
+  if (!API_BASE_URL) return url;
+  const cleanPath = url.startsWith('/') ? url : `/${url}`;
+  return `${API_BASE_URL}${cleanPath}`;
+}
+
 export async function apiRequest(url, options = {}) {
   const isFormData = options.body instanceof FormData;
   const headers = isFormData
     ? { ...(options.headers || {}) }
     : { 'Content-Type': 'application/json', ...(options.headers || {}) };
 
-  const res = await fetch(url, {
+  const res = await fetch(resolveApiUrl(url), {
     credentials: 'include',
     ...options,
     headers,
@@ -94,15 +122,26 @@ export function formatLkr(amount, unit = '') {
 export function assetUrl(path) {
   if (!path) return '';
   if (/^https?:\/\//i.test(path)) return path;
+  const raw = String(path);
+  if (API_BASE_URL && raw.startsWith('/uploads/')) {
+    return `${API_BASE_URL}${raw}`;
+  }
   const base = import.meta.env.BASE_URL || '/';
   const cleanBase = base.endsWith('/') ? base : `${base}/`;
-  const cleanPath = String(path).replace(/^\/+/, '');
+  const cleanPath = raw.replace(/^\/+/, '');
   return `${cleanBase}${cleanPath}`;
 }
 
 export function buildWhatsAppUrl(phone, prefilledMessage) {
-  const digits = String(phone || '+94774502211').replace(/[^0-9]/g, '');
-  const normalized = digits.startsWith('0') ? `94${digits.slice(1)}` : digits;
+  let digits = String(phone || '+94774502211').replace(/[^0-9]/g, '');
+  if (digits.startsWith('00')) {
+    digits = digits.slice(2);
+  }
+  const normalized = digits.startsWith('0')
+    ? `94${digits.slice(1)}`
+    : digits.length === 9 && /^[1-9]/.test(digits)
+      ? `94${digits}`
+      : digits;
   const text = encodeURIComponent(prefilledMessage || 'Hello, I found your listing on Tripadvisor 2U.');
   return `https://wa.me/${normalized}?text=${text}`;
 }

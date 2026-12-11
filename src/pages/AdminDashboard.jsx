@@ -1,19 +1,70 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { Link } from 'react-router-dom';
-import { ShieldCheck, CheckCircle, XCircle, AlertTriangle, MessageCircle, Server } from 'lucide-react';
-import { apiRequest, buildWhatsAppUrl, formatLkr } from '../lib/api';
+import { Link, useSearchParams } from 'react-router-dom';
+import {
+  ShieldCheck,
+  CheckCircle,
+  XCircle,
+  AlertTriangle,
+  MessageCircle,
+  Server,
+  Store,
+  ShoppingBag,
+  CalendarCheck,
+  KeyRound,
+  Pencil,
+  Trash2,
+  Eye,
+  EyeOff,
+} from 'lucide-react';
+import {
+  apiRequest,
+  assetUrl,
+  buildWhatsAppUrl,
+  formatLkr,
+  PRODUCT_CATEGORIES,
+  PRODUCT_AVAILABILITY,
+} from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { BrandLogo } from '../components/BrandLogo';
 
 export function AdminDashboard() {
   const { user, loading: authLoading } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [data, setData] = useState(null);
   const [integrations, setIntegrations] = useState(null);
-  const [tab, setTab] = useState('pending-listings');
+  const [tab, setTab] = useState(searchParams.get('tab') || 'pending-listings');
   const [selectedListing, setSelectedListing] = useState(null);
   const [notesById, setNotesById] = useState({});
   const [feedback, setFeedback] = useState('');
   const [error, setError] = useState('');
+
+  // Search & status filters
+  const [userSearch, setUserSearch] = useState('');
+  const [userStatusFilter, setUserStatusFilter] = useState('ALL');
+  const [listingSearch, setListingSearch] = useState('');
+  const [listingStatusFilter, setListingStatusFilter] = useState('ALL');
+  const [shopSearch, setShopSearch] = useState('');
+  const [shopStatusFilter, setShopStatusFilter] = useState('ALL');
+  const [productSearch, setProductSearch] = useState('');
+  const [productStatusFilter, setProductStatusFilter] = useState('ALL');
+  const [productCatFilter, setProductCatFilter] = useState('ALL');
+
+  // Inline Admin Edit modals/panels
+  const [editingShop, setEditingShop] = useState(null);
+  const [editingProduct, setEditingProduct] = useState(null);
+  const [issuedResetInfo, setIssuedResetInfo] = useState(null);
+
+  const switchTab = (nextTab) => {
+    setTab(nextTab);
+    setSearchParams({ tab: nextTab }, { replace: true });
+  };
+
+  useEffect(() => {
+    const paramTab = searchParams.get('tab');
+    if (paramTab && paramTab !== tab) {
+      setTab(paramTab);
+    }
+  }, [searchParams, tab]);
 
   const loadAdmin = useCallback(async () => {
     try {
@@ -57,14 +108,15 @@ export function AdminDashboard() {
     );
   }
 
-  const updateListingStatus = async (id, status) => {
+  const updateListingStatus = async (id, status, extra = {}) => {
     setFeedback('');
+    setError('');
     try {
       await apiRequest(`/api/admin/listings/${id}/status`, {
         method: 'PATCH',
-        body: { status, admin_notes: notesById[`l_${id}`] || '' },
+        body: { status, admin_notes: notesById[`l_${id}`] ?? undefined, ...extra },
       });
-      setFeedback(`Listing #${id} updated to ${status}.`);
+      setFeedback(`Listing #${id} updated.`);
       setSelectedListing(null);
       await loadAdmin();
     } catch (err) {
@@ -74,6 +126,7 @@ export function AdminDashboard() {
 
   const updateAdStatus = async (id, status) => {
     setFeedback('');
+    setError('');
     try {
       await apiRequest(`/api/admin/advertisements/${id}/status`, {
         method: 'PATCH',
@@ -87,6 +140,7 @@ export function AdminDashboard() {
   };
 
   const updateEnquiryStatus = async (id, status) => {
+    setError('');
     try {
       await apiRequest(`/api/admin/enquiries/${id}/status`, {
         method: 'PATCH',
@@ -98,8 +152,24 @@ export function AdminDashboard() {
     }
   };
 
+  const updateBookingStatus = async (id, status) => {
+    setFeedback('');
+    setError('');
+    try {
+      await apiRequest(`/api/bookings/${id}/status`, {
+        method: 'PATCH',
+        body: { status, admin_notes: notesById[`b_${id}`] ?? undefined },
+      });
+      setFeedback(`Booking #${id} updated to ${status}.`);
+      await loadAdmin();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
   const updateUserStatus = async (id, status) => {
     setFeedback('');
+    setError('');
     try {
       const res = await apiRequest(`/api/admin/users/${id}/status`, {
         method: 'PATCH',
@@ -112,9 +182,182 @@ export function AdminDashboard() {
     }
   };
 
+  const issuePasswordResetToken = async (targetUser) => {
+    setFeedback('');
+    setError('');
+    try {
+      const res = await apiRequest(`/api/admin/users/${targetUser.id}/reset-token`, { method: 'POST' });
+      setIssuedResetInfo(res);
+      setFeedback(`One-time password reset token issued for ${targetUser.email} (valid ${res.expiresInMinutes} mins).`);
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const updateShopStatus = async (id, status, extra = {}) => {
+    setFeedback('');
+    setError('');
+    try {
+      await apiRequest(`/api/admin/shops/${id}/status`, {
+        method: 'PATCH',
+        body: { status, admin_notes: notesById[`s_${id}`] ?? undefined, ...extra },
+      });
+      setFeedback(`Shop #${id} updated to ${status}.`);
+      await loadAdmin();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const handleSaveShopEdit = async (e) => {
+    e.preventDefault();
+    if (!editingShop) return;
+    setFeedback('');
+    setError('');
+    try {
+      await apiRequest(`/api/admin/shops/${editingShop.id}`, {
+        method: 'PATCH',
+        body: editingShop,
+      });
+      setFeedback(`Shop "${editingShop.name}" updated.`);
+      setEditingShop(null);
+      await loadAdmin();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const updateProductStatus = async (id, status, extra = {}) => {
+    setFeedback('');
+    setError('');
+    try {
+      await apiRequest(`/api/admin/products/${id}/status`, {
+        method: 'PATCH',
+        body: { status, admin_notes: notesById[`p_${id}`] ?? undefined, ...extra },
+      });
+      setFeedback(`Product #${id} updated to ${status}.`);
+      await loadAdmin();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const handleSaveProductEdit = async (e) => {
+    e.preventDefault();
+    if (!editingProduct) return;
+    setFeedback('');
+    setError('');
+    try {
+      await apiRequest(`/api/admin/products/${editingProduct.id}`, {
+        method: 'PATCH',
+        body: editingProduct,
+      });
+      setFeedback(`Product "${editingProduct.name}" updated.`);
+      setEditingProduct(null);
+      await loadAdmin();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const deleteProduct = async (id) => {
+    setFeedback('');
+    setError('');
+    try {
+      await apiRequest(`/api/admin/products/${id}`, { method: 'DELETE' });
+      setFeedback(`Product #${id} deleted.`);
+      if (editingProduct?.id === id) setEditingProduct(null);
+      await loadAdmin();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const updateMarketEnquiryStatus = async (id, status) => {
+    setFeedback('');
+    setError('');
+    try {
+      await apiRequest(`/api/admin/marketplace-enquiries/${id}/status`, {
+        method: 'PATCH',
+        body: { status, admin_notes: notesById[`pe_${id}`] ?? undefined },
+      });
+      setFeedback(`Marketplace enquiry #${id} marked ${status}.`);
+      await loadAdmin();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const toggleReviewVisibility = async (review) => {
+    setFeedback('');
+    setError('');
+    try {
+      await apiRequest(`/api/admin/reviews/${review.id}/visibility`, {
+        method: 'PATCH',
+        body: { is_hidden: !review.is_hidden },
+      });
+      setFeedback(`Review #${review.id} ${review.is_hidden ? 'restored' : 'hidden'}.`);
+      await loadAdmin();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
   const pendingListings = (data?.listings || []).filter((l) => l.status === 'PENDING' || l.status === 'CHANGES_REQUESTED');
   const pendingAds = (data?.advertisements || []).filter((a) => a.status === 'PENDING' || a.status === 'CHANGES_REQUESTED');
   const pendingUsers = (data?.users || []).filter((u) => u.status === 'PENDING');
+  const pendingShops = (data?.shops || []).filter((s) => s.status === 'PENDING' || s.status === 'CHANGES_REQUESTED');
+  const pendingProducts = (data?.products || []).filter((p) => p.status === 'PENDING' || p.status === 'CHANGES_REQUESTED');
+
+  const filteredUsers = (data?.users || []).filter((u) => {
+    if (userStatusFilter !== 'ALL' && u.status !== userStatusFilter) return false;
+    if (!userSearch.trim()) return true;
+    const needle = userSearch.trim().toLowerCase();
+    return u.name.toLowerCase().includes(needle) || u.email.toLowerCase().includes(needle) || u.role.toLowerCase().includes(needle);
+  });
+
+  const filteredListings = (data?.listings || []).filter((l) => {
+    if (listingStatusFilter !== 'ALL' && l.status !== listingStatusFilter) return false;
+    if (!listingSearch.trim()) return true;
+    const needle = listingSearch.trim().toLowerCase();
+    return (
+      l.name.toLowerCase().includes(needle) ||
+      l.category.toLowerCase().includes(needle) ||
+      l.town.toLowerCase().includes(needle) ||
+      l.district.toLowerCase().includes(needle)
+    );
+  });
+
+  const filteredShops = (data?.shops || []).filter((s) => {
+    if (shopStatusFilter !== 'ALL' && s.status !== shopStatusFilter) return false;
+    if (!shopSearch.trim()) return true;
+    const needle = shopSearch.trim().toLowerCase();
+    return (
+      s.name.toLowerCase().includes(needle) ||
+      (s.owner_name || '').toLowerCase().includes(needle) ||
+      (s.district || '').toLowerCase().includes(needle) ||
+      (s.province || '').toLowerCase().includes(needle)
+    );
+  });
+
+  const filteredProducts = (data?.products || []).filter((p) => {
+    if (productStatusFilter !== 'ALL' && p.status !== productStatusFilter) return false;
+    if (productCatFilter !== 'ALL' && p.category !== productCatFilter) return false;
+    if (!productSearch.trim()) return true;
+    const needle = productSearch.trim().toLowerCase();
+    return (
+      p.name.toLowerCase().includes(needle) ||
+      (p.shop_name || '').toLowerCase().includes(needle) ||
+      (p.owner_name || '').toLowerCase().includes(needle) ||
+      (p.category || '').toLowerCase().includes(needle)
+    );
+  });
+
+  const statusBadge = (status) => {
+    if (status === 'APPROVED' || status === 'CONFIRMED') return 'badge-green';
+    if (status === 'REJECTED' || status === 'CANCELLED') return 'badge-rose';
+    return 'badge-amber';
+  };
 
   return (
     <div className="container section">
@@ -136,65 +379,112 @@ export function AdminDashboard() {
       {error && <div className="alert alert-error">{error}</div>}
 
       {data && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: 12, marginBottom: 20 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(155px, 1fr))', gap: 12, marginBottom: 20 }}>
           <div className="panel" style={{ padding: 14 }}>
-            <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Pending Registrations</div>
-            <strong style={{ fontSize: '1.5rem', color: '#fcd34d' }}>{pendingUsers.length}</strong>
+            <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>Pending Users</div>
+            <strong style={{ fontSize: '1.45rem', color: '#fcd34d' }}>{pendingUsers.length}</strong>
           </div>
           <div className="panel" style={{ padding: 14 }}>
-            <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Pending Listings</div>
-            <strong style={{ fontSize: '1.5rem', color: '#fcd34d' }}>{pendingListings.length}</strong>
+            <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>Pending Listings</div>
+            <strong style={{ fontSize: '1.45rem', color: '#fcd34d' }}>{pendingListings.length}</strong>
           </div>
           <div className="panel" style={{ padding: 14 }}>
-            <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Pending Ads</div>
-            <strong style={{ fontSize: '1.5rem', color: '#fcd34d' }}>{pendingAds.length}</strong>
+            <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>Pending Ads</div>
+            <strong style={{ fontSize: '1.45rem', color: '#fcd34d' }}>{pendingAds.length}</strong>
           </div>
           <div className="panel" style={{ padding: 14 }}>
-            <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Customer Enquiries</div>
-            <strong style={{ fontSize: '1.5rem', color: '#34d399' }}>{data.enquiries.length}</strong>
+            <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>Pending Shops</div>
+            <strong style={{ fontSize: '1.45rem', color: '#fcd34d' }}>{pendingShops.length}</strong>
           </div>
           <div className="panel" style={{ padding: 14 }}>
-            <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Saved Bookings</div>
-            <strong style={{ fontSize: '1.5rem', color: '#34d399' }}>{data.bookings.length}</strong>
+            <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>Pending Products</div>
+            <strong style={{ fontSize: '1.45rem', color: '#fcd34d' }}>{pendingProducts.length}</strong>
+          </div>
+          <div className="panel" style={{ padding: 14 }}>
+            <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>Saved Bookings</div>
+            <strong style={{ fontSize: '1.45rem', color: '#34d399' }}>{data.bookings.length}</strong>
+          </div>
+          <div className="panel" style={{ padding: 14 }}>
+            <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>Enquiries (All)</div>
+            <strong style={{ fontSize: '1.45rem', color: '#34d399' }}>
+              {data.enquiries.length + (data.productEnquiries?.length || 0)}
+            </strong>
           </div>
         </div>
       )}
 
       <div className="pill-tabs" style={{ marginBottom: 20 }}>
-        <button type="button" className={`pill-tab ${tab === 'users' ? 'active' : ''}`} onClick={() => setTab('users')}>
-          User Registrations ({pendingUsers.length} pending)
+        <button type="button" className={`pill-tab ${tab === 'users' ? 'active' : ''}`} onClick={() => switchTab('users')}>
+          Users ({pendingUsers.length} pending)
         </button>
-        <button type="button" className={`pill-tab ${tab === 'pending-listings' ? 'active' : ''}`} onClick={() => setTab('pending-listings')}>
-          Pending Approvals ({pendingListings.length})
+        <button type="button" className={`pill-tab ${tab === 'pending-listings' ? 'active' : ''}`} onClick={() => switchTab('pending-listings')}>
+          Listing Approvals ({pendingListings.length})
         </button>
-        <button type="button" className={`pill-tab ${tab === 'ads' ? 'active' : ''}`} onClick={() => setTab('ads')}>
-          Advertisement Approvals ({pendingAds.length} pending)
+        <button type="button" className={`pill-tab ${tab === 'ads' ? 'active' : ''}`} onClick={() => switchTab('ads')}>
+          Ad Approvals ({pendingAds.length} pending)
         </button>
-        <button type="button" className={`pill-tab ${tab === 'enquiries' ? 'active' : ''}`} onClick={() => setTab('enquiries')}>
-          Customer Enquiries & WhatsApp ({data?.enquiries?.length || 0})
+        <button type="button" className={`pill-tab ${tab === 'shops' ? 'active' : ''}`} onClick={() => switchTab('shops')}>
+          <Store size={13} style={{ verticalAlign: 'middle', marginRight: 4 }} /> Shops ({pendingShops.length} pending)
         </button>
-        <button type="button" className={`pill-tab ${tab === 'all-listings' ? 'active' : ''}`} onClick={() => setTab('all-listings')}>
+        <button type="button" className={`pill-tab ${tab === 'products' ? 'active' : ''}`} onClick={() => switchTab('products')}>
+          <ShoppingBag size={13} style={{ verticalAlign: 'middle', marginRight: 4 }} /> Products ({pendingProducts.length} pending)
+        </button>
+        <button type="button" className={`pill-tab ${tab === 'marketplace-enquiries' ? 'active' : ''}`} onClick={() => switchTab('marketplace-enquiries')}>
+          Marketplace Enquiries ({data?.productEnquiries?.length || 0})
+        </button>
+        <button type="button" className={`pill-tab ${tab === 'bookings' ? 'active' : ''}`} onClick={() => switchTab('bookings')}>
+          <CalendarCheck size={13} style={{ verticalAlign: 'middle', marginRight: 4 }} /> Bookings ({data?.bookings?.length || 0})
+        </button>
+        <button type="button" className={`pill-tab ${tab === 'enquiries' ? 'active' : ''}`} onClick={() => switchTab('enquiries')}>
+          Listing Enquiries ({data?.enquiries?.length || 0})
+        </button>
+        <button type="button" className={`pill-tab ${tab === 'all-listings' ? 'active' : ''}`} onClick={() => switchTab('all-listings')}>
           All Listings ({data?.listings?.length || 0})
         </button>
-        <button type="button" className={`pill-tab ${tab === 'integrations' ? 'active' : ''}`} onClick={() => setTab('integrations')}>
+        <button type="button" className={`pill-tab ${tab === 'reviews' ? 'active' : ''}`} onClick={() => switchTab('reviews')}>
+          Reviews ({data?.reviews?.length || 0})
+        </button>
+        <button type="button" className={`pill-tab ${tab === 'integrations' ? 'active' : ''}`} onClick={() => switchTab('integrations')}>
           <Server size={13} style={{ verticalAlign: 'middle', marginRight: 4 }} /> API & Integrations
         </button>
       </div>
 
       {tab === 'users' && (
         <div className="panel">
-          <h2 style={{ marginTop: 0 }}>Mandatory Registration Approvals (Admin: {user.name})</h2>
+          <h2 style={{ marginTop: 0 }}>Mandatory Registration Approvals & Account Recovery</h2>
           <p style={{ color: 'var(--text-muted)', fontSize: '0.88rem' }}>
-            Every new Customer and Business Owner registration remains PENDING and cannot log in until approved here.
+            Every new Customer and Business Owner registration remains PENDING until approved here. Admins can also issue a one-time password reset token when requested.
           </p>
+
+          {issuedResetInfo && (
+            <div className="alert alert-info">
+              <strong>One-Time Reset Token for {issuedResetInfo.user?.email}:</strong>{' '}
+              <code>{issuedResetInfo.resetToken}</code> (expires in {issuedResetInfo.expiresInMinutes} minutes). Share securely with the account holder.
+            </div>
+          )}
+
+          <div className="form-grid" style={{ marginBottom: 14 }}>
+            <div className="field">
+              <label>Search Users</label>
+              <input className="input" placeholder="Search name, email, role..." value={userSearch} onChange={(e) => setUserSearch(e.target.value)} />
+            </div>
+            <div className="field">
+              <label>Filter by Status</label>
+              <select className="select" value={userStatusFilter} onChange={(e) => setUserStatusFilter(e.target.value)}>
+                <option value="ALL">All Statuses</option>
+                <option value="PENDING">PENDING</option>
+                <option value="APPROVED">APPROVED</option>
+                <option value="REJECTED">REJECTED</option>
+              </select>
+            </div>
+          </div>
+
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            {(data?.users || []).map((u) => (
+            {filteredUsers.map((u) => (
               <div key={u.id} style={{ padding: 14, borderRadius: 12, background: '#06140c', border: '1px solid var(--border-subtle)' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
                   <div>
-                    <span className={`badge ${u.status === 'APPROVED' ? 'badge-green' : u.status === 'REJECTED' ? 'badge-rose' : 'badge-amber'}`}>
-                      {u.status}
-                    </span>{' '}
+                    <span className={`badge ${statusBadge(u.status)}`}>{u.status}</span>{' '}
                     <span className="badge badge-green">{u.role.replace('_', ' ')}</span>
                     <h3 style={{ margin: '8px 0 4px' }}>{u.name}</h3>
                     <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
@@ -224,6 +514,11 @@ export function AdminDashboard() {
                     {u.status !== 'REJECTED' && (
                       <button type="button" className="btn btn-danger btn-sm" onClick={() => updateUserStatus(u.id, 'REJECTED')}>
                         <XCircle size={14} /> Reject Account
+                      </button>
+                    )}
+                    {u.status === 'APPROVED' && (
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => issuePasswordResetToken(u)}>
+                        <KeyRound size={14} /> Issue Reset Token
                       </button>
                     )}
                   </div>
@@ -273,7 +568,7 @@ export function AdminDashboard() {
                       </p>
                       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
                         {(l.images || []).map((img) => (
-                          <img key={img} src={img} alt={l.name} style={{ width: 120, height: 76, objectFit: 'cover', borderRadius: 8 }} />
+                          <img key={img} src={assetUrl(img)} alt={l.name} style={{ width: 120, height: 76, objectFit: 'cover', borderRadius: 8 }} />
                         ))}
                       </div>
                     </div>
@@ -312,15 +607,13 @@ export function AdminDashboard() {
               <div key={a.id} style={{ padding: 16, borderRadius: 14, background: '#06140c', border: '1px solid var(--border-subtle)' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
                   <div>
-                    <span className={`badge ${a.status === 'APPROVED' ? 'badge-green' : a.status === 'REJECTED' ? 'badge-rose' : 'badge-amber'}`}>
-                      {a.status}
-                    </span>{' '}
+                    <span className={`badge ${statusBadge(a.status)}`}>{a.status}</span>{' '}
                     <span className="badge badge-green">{a.ad_type}</span>
                     {a.discount_text && <span className="badge badge-amber" style={{ marginLeft: 6 }}>{a.discount_text}</span>}
                     <h3 style={{ margin: '8px 0 4px' }}>{a.title}</h3>
                     <p style={{ margin: 0, fontSize: '0.86rem', color: 'var(--text-secondary)' }}>{a.description}</p>
                     <p style={{ margin: '6px 0 0', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                      Owner: {a.owner_name} • Target: {a.target_province || 'All'} {a.target_category ? `• ${a.target_category}` : ''}
+                      Owner: {a.owner_name} • Target: {a.target_province || 'All'} {a.target_district ? `• ${a.target_district}` : ''} {a.target_category ? `• ${a.target_category}` : ''}
                     </p>
                   </div>
                 </div>
@@ -348,6 +641,415 @@ export function AdminDashboard() {
         </div>
       )}
 
+      {tab === 'shops' && (
+        <div className="panel">
+          <h2 style={{ marginTop: 0 }}>Marketplace Shop Approvals & Management</h2>
+          <div className="form-grid" style={{ marginBottom: 16 }}>
+            <div className="field">
+              <label>Search Shops</label>
+              <input className="input" placeholder="Shop name, owner, district..." value={shopSearch} onChange={(e) => setShopSearch(e.target.value)} />
+            </div>
+            <div className="field">
+              <label>Status Filter</label>
+              <select className="select" value={shopStatusFilter} onChange={(e) => setShopStatusFilter(e.target.value)}>
+                <option value="ALL">All Statuses</option>
+                <option value="PENDING">PENDING</option>
+                <option value="APPROVED">APPROVED</option>
+                <option value="CHANGES_REQUESTED">CHANGES_REQUESTED</option>
+                <option value="REJECTED">REJECTED</option>
+              </select>
+            </div>
+          </div>
+
+          {editingShop && (
+            <form onSubmit={handleSaveShopEdit} className="panel" style={{ marginBottom: 16, background: '#040c08', borderColor: 'var(--border-strong)', display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <h3 style={{ margin: 0 }}>Edit Shop #{editingShop.id}</h3>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEditingShop(null)}>Cancel</button>
+              </div>
+              <div className="form-grid">
+                <div className="field">
+                  <label>Shop Name *</label>
+                  <input className="input" value={editingShop.name} onChange={(e) => setEditingShop({ ...editingShop, name: e.target.value })} required />
+                </div>
+                <div className="field">
+                  <label>Category</label>
+                  <input className="input" value={editingShop.category || ''} onChange={(e) => setEditingShop({ ...editingShop, category: e.target.value })} />
+                </div>
+                <div className="field">
+                  <label>WhatsApp Number *</label>
+                  <input className="input" value={editingShop.whatsapp_number} onChange={(e) => setEditingShop({ ...editingShop, whatsapp_number: e.target.value })} required />
+                </div>
+                <div className="field">
+                  <label>Status</label>
+                  <select className="select" value={editingShop.status} onChange={(e) => setEditingShop({ ...editingShop, status: e.target.value })}>
+                    <option value="PENDING">PENDING</option>
+                    <option value="APPROVED">APPROVED</option>
+                    <option value="CHANGES_REQUESTED">CHANGES_REQUESTED</option>
+                    <option value="REJECTED">REJECTED</option>
+                  </select>
+                </div>
+              </div>
+              <div className="field">
+                <label>Description *</label>
+                <textarea className="textarea" value={editingShop.description} onChange={(e) => setEditingShop({ ...editingShop, description: e.target.value })} required />
+              </div>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: '0.86rem' }}>
+                <input type="checkbox" checked={Boolean(editingShop.is_featured)} onChange={(e) => setEditingShop({ ...editingShop, is_featured: e.target.checked })} />
+                Featured Shop
+              </label>
+              <button type="submit" className="btn btn-primary btn-sm" style={{ alignSelf: 'flex-start' }}>Save Shop Changes</button>
+            </form>
+          )}
+
+          {filteredShops.length === 0 ? (
+            <p style={{ color: 'var(--text-muted)' }}>No marketplace shops match those filters.</p>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              {filteredShops.map((s) => (
+                <div key={s.id} style={{ padding: 16, borderRadius: 14, background: '#06140c', border: '1px solid var(--border-subtle)' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+                    <div>
+                      <span className={`badge ${statusBadge(s.status)}`}>{s.status}</span>{' '}
+                      <span className="badge badge-green">{s.category}</span>{' '}
+                      {s.is_featured && <span className="badge badge-amber">Featured</span>}
+                      <h3 style={{ margin: '8px 0 4px' }}>{s.name}</h3>
+                      <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--text-muted)' }}>
+                        Owner: {s.owner_name} ({s.owner_email}) • Products: {s.product_count ?? 0} • WhatsApp: {s.whatsapp_number}
+                      </p>
+                      <p style={{ margin: '6px 0 0', fontSize: '0.86rem', color: 'var(--text-secondary)' }}>{s.description}</p>
+                    </div>
+                    <div style={{ display: 'flex', gap: 6, alignItems: 'flex-start', flexWrap: 'wrap' }}>
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEditingShop({ ...s })}>
+                        <Pencil size={13} /> Edit
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => updateShopStatus(s.id, s.status, { is_featured: !s.is_featured })}
+                      >
+                        {s.is_featured ? 'Unfeature' : 'Feature'}
+                      </button>
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 12 }}>
+                    <input
+                      className="input"
+                      style={{ maxWidth: 300 }}
+                      placeholder="Admin notes for seller..."
+                      value={notesById[`s_${s.id}`] ?? s.admin_notes ?? ''}
+                      onChange={(e) => setNotesById({ ...notesById, [`s_${s.id}`]: e.target.value })}
+                    />
+                    <button type="button" className="btn btn-primary btn-sm" onClick={() => updateShopStatus(s.id, 'APPROVED')}>
+                      <CheckCircle size={14} /> Approve Shop
+                    </button>
+                    <button type="button" className="btn btn-amber btn-sm" onClick={() => updateShopStatus(s.id, 'CHANGES_REQUESTED')}>
+                      <AlertTriangle size={14} /> Request Changes
+                    </button>
+                    <button type="button" className="btn btn-danger btn-sm" onClick={() => updateShopStatus(s.id, 'REJECTED')}>
+                      <XCircle size={14} /> Reject
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {tab === 'products' && (
+        <div className="panel">
+          <h2 style={{ marginTop: 0 }}>Marketplace Product Approvals & Management</h2>
+          <div className="form-grid" style={{ marginBottom: 16 }}>
+            <div className="field">
+              <label>Search Products</label>
+              <input className="input" placeholder="Product name, shop, seller..." value={productSearch} onChange={(e) => setProductSearch(e.target.value)} />
+            </div>
+            <div className="field">
+              <label>Status Filter</label>
+              <select className="select" value={productStatusFilter} onChange={(e) => setProductStatusFilter(e.target.value)}>
+                <option value="ALL">All Statuses</option>
+                <option value="PENDING">PENDING</option>
+                <option value="APPROVED">APPROVED</option>
+                <option value="CHANGES_REQUESTED">CHANGES_REQUESTED</option>
+                <option value="REJECTED">REJECTED</option>
+              </select>
+            </div>
+            <div className="field">
+              <label>Category Filter</label>
+              <select className="select" value={productCatFilter} onChange={(e) => setProductCatFilter(e.target.value)}>
+                <option value="ALL">All Categories</option>
+                {PRODUCT_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+            </div>
+          </div>
+
+          {editingProduct && (
+            <form onSubmit={handleSaveProductEdit} className="panel" style={{ marginBottom: 16, background: '#040c08', borderColor: 'var(--border-strong)', display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <h3 style={{ margin: 0 }}>Edit Product #{editingProduct.id}</h3>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEditingProduct(null)}>Cancel</button>
+              </div>
+              <div className="form-grid">
+                <div className="field">
+                  <label>Product Name *</label>
+                  <input className="input" value={editingProduct.name} onChange={(e) => setEditingProduct({ ...editingProduct, name: e.target.value })} required />
+                </div>
+                <div className="field">
+                  <label>Category *</label>
+                  <select className="select" value={editingProduct.category} onChange={(e) => setEditingProduct({ ...editingProduct, category: e.target.value })}>
+                    {PRODUCT_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                </div>
+                <div className="field">
+                  <label>Price (LKR)</label>
+                  <input type="number" min={0} className="input" value={editingProduct.price_lkr} onChange={(e) => setEditingProduct({ ...editingProduct, price_lkr: Number(e.target.value) })} />
+                </div>
+                <div className="field">
+                  <label>Quantity</label>
+                  <input type="number" min={0} className="input" value={editingProduct.quantity} onChange={(e) => setEditingProduct({ ...editingProduct, quantity: Number(e.target.value) })} />
+                </div>
+                <div className="field">
+                  <label>Availability</label>
+                  <select className="select" value={editingProduct.availability} onChange={(e) => setEditingProduct({ ...editingProduct, availability: e.target.value })}>
+                    {PRODUCT_AVAILABILITY.map((a) => <option key={a} value={a}>{a}</option>)}
+                  </select>
+                </div>
+                <div className="field">
+                  <label>Status</label>
+                  <select className="select" value={editingProduct.status} onChange={(e) => setEditingProduct({ ...editingProduct, status: e.target.value })}>
+                    <option value="PENDING">PENDING</option>
+                    <option value="APPROVED">APPROVED</option>
+                    <option value="CHANGES_REQUESTED">CHANGES_REQUESTED</option>
+                    <option value="REJECTED">REJECTED</option>
+                  </select>
+                </div>
+              </div>
+              <div className="field">
+                <label>Description *</label>
+                <textarea className="textarea" value={editingProduct.description} onChange={(e) => setEditingProduct({ ...editingProduct, description: e.target.value })} required />
+              </div>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: '0.86rem' }}>
+                <input type="checkbox" checked={Boolean(editingProduct.is_featured)} onChange={(e) => setEditingProduct({ ...editingProduct, is_featured: e.target.checked })} />
+                Featured Product
+              </label>
+              <button type="submit" className="btn btn-primary btn-sm" style={{ alignSelf: 'flex-start' }}>Save Product Changes</button>
+            </form>
+          )}
+
+          {filteredProducts.length === 0 ? (
+            <p style={{ color: 'var(--text-muted)' }}>No marketplace products match those filters.</p>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              {filteredProducts.map((p) => (
+                <div key={p.id} style={{ padding: 16, borderRadius: 14, background: '#06140c', border: '1px solid var(--border-subtle)' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+                    <div>
+                      <span className={`badge ${statusBadge(p.status)}`}>{p.status}</span>{' '}
+                      <span className="badge badge-green">{p.category}</span>{' '}
+                      <span className="badge badge-green">Shop: {p.shop_name} ({p.shop_status})</span>{' '}
+                      {p.is_featured && <span className="badge badge-amber">Featured</span>}
+                      <h3 style={{ margin: '8px 0 4px' }}>{p.name}</h3>
+                      <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--text-muted)' }}>
+                        {formatLkr(p.price_lkr, p.price_unit)} • Qty: {p.quantity} ({p.availability}) • Seller: {p.owner_name} • WA: {p.whatsapp_number}
+                      </p>
+                      <p style={{ margin: '6px 0 0', fontSize: '0.86rem', color: 'var(--text-secondary)' }}>{p.description}</p>
+                      {p.images?.length > 0 && (
+                        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+                          {p.images.map((img, i) => (
+                            <img key={img + i} src={assetUrl(img)} alt={p.name} style={{ width: 84, height: 56, objectFit: 'cover', borderRadius: 8 }} />
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                    <div style={{ display: 'flex', gap: 6, alignItems: 'flex-start', flexWrap: 'wrap' }}>
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEditingProduct({ ...p })}>
+                        <Pencil size={13} /> Edit
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => updateProductStatus(p.id, p.status, { is_featured: !p.is_featured })}
+                      >
+                        {p.is_featured ? 'Unfeature' : 'Feature'}
+                      </button>
+                      <button type="button" className="btn btn-danger btn-sm" onClick={() => deleteProduct(p.id)}>
+                        <Trash2 size={13} /> Delete
+                      </button>
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 12 }}>
+                    <input
+                      className="input"
+                      style={{ maxWidth: 300 }}
+                      placeholder="Admin notes for seller..."
+                      value={notesById[`p_${p.id}`] ?? p.admin_notes ?? ''}
+                      onChange={(e) => setNotesById({ ...notesById, [`p_${p.id}`]: e.target.value })}
+                    />
+                    <button type="button" className="btn btn-primary btn-sm" onClick={() => updateProductStatus(p.id, 'APPROVED')}>
+                      <CheckCircle size={14} /> Approve Product
+                    </button>
+                    <button type="button" className="btn btn-amber btn-sm" onClick={() => updateProductStatus(p.id, 'CHANGES_REQUESTED')}>
+                      <AlertTriangle size={14} /> Request Changes
+                    </button>
+                    <button type="button" className="btn btn-danger btn-sm" onClick={() => updateProductStatus(p.id, 'REJECTED')}>
+                      <XCircle size={14} /> Reject
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {tab === 'marketplace-enquiries' && (
+        <div className="panel">
+          <h2 style={{ marginTop: 0 }}>Marketplace Product Enquiries</h2>
+          <div className="alert alert-info">
+            Customer WhatsApp contact is strictly gated by <strong>whatsapp_consent</strong>. Clicking WhatsApp opens a manual pre-filled link; messages are never auto-sent.
+          </div>
+          {(data?.productEnquiries || []).length === 0 ? (
+            <p style={{ color: 'var(--text-muted)' }}>No marketplace product enquiries yet.</p>
+          ) : (
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Customer</th>
+                    <th>Product & Shop</th>
+                    <th>Qty</th>
+                    <th>Message</th>
+                    <th>WhatsApp Consent</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(data?.productEnquiries || []).map((pe) => {
+                    const waAllowed = Boolean(pe.whatsapp_consent && pe.customer_whatsapp);
+                    const waUrl = waAllowed
+                      ? buildWhatsAppUrl(
+                          pe.customer_whatsapp,
+                          `Hello ${pe.customer_name}, this is Tripadvisor 2U following up on your Marketplace enquiry #${pe.id} for "${pe.product_name}".`
+                        )
+                      : '';
+                    return (
+                      <tr key={pe.id}>
+                        <td>
+                          <strong>{pe.customer_name}</strong>
+                          <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>{pe.customer_email}</div>
+                          <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
+                            {pe.customer_phone} {waAllowed ? `• WA: ${pe.customer_whatsapp}` : ''}
+                          </div>
+                        </td>
+                        <td>
+                          <Link to={`/marketplace/product/${pe.product_id}`} style={{ color: 'var(--green-bright)', fontWeight: 700 }}>
+                            {pe.product_name}
+                          </Link>
+                          <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>{pe.shop_name}</div>
+                        </td>
+                        <td>{pe.quantity_requested}</td>
+                        <td style={{ maxWidth: 260 }}>{pe.message}</td>
+                        <td>
+                          <span className={`badge ${pe.whatsapp_consent ? 'badge-green' : 'badge-rose'}`}>
+                            {pe.whatsapp_consent ? 'Consent Granted' : 'No WhatsApp Consent'}
+                          </span>
+                        </td>
+                        <td><span className="badge badge-amber">{pe.status}</span></td>
+                        <td>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                            {waAllowed ? (
+                              <a href={waUrl} target="_blank" rel="noopener noreferrer" className="btn btn-whatsapp btn-sm">
+                                <MessageCircle size={13} /> Contact Customer on WhatsApp
+                              </a>
+                            ) : (
+                              <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Use email/phone only</span>
+                            )}
+                            <div style={{ display: 'flex', gap: 6 }}>
+                              <button type="button" className="btn btn-secondary btn-sm" onClick={() => updateMarketEnquiryStatus(pe.id, 'CONTACTED')}>
+                                Contacted
+                              </button>
+                              <button type="button" className="btn btn-secondary btn-sm" onClick={() => updateMarketEnquiryStatus(pe.id, 'RESOLVED')}>
+                                Resolve
+                              </button>
+                            </div>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {tab === 'bookings' && (
+        <div className="panel">
+          <h2 style={{ marginTop: 0 }}>Platform Bookings Management</h2>
+          {(data?.bookings || []).length === 0 ? (
+            <p style={{ color: 'var(--text-muted)' }}>No bookings recorded yet.</p>
+          ) : (
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Customer</th>
+                    <th>Listing</th>
+                    <th>Dates & Guests</th>
+                    <th>Total</th>
+                    <th>Status</th>
+                    <th>Admin Controls</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(data?.bookings || []).map((b) => (
+                    <tr key={b.id}>
+                      <td>#{b.id}</td>
+                      <td>
+                        <strong>{b.customer_name}</strong>
+                        <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>{b.customer_email}</div>
+                        <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>{b.customer_phone}</div>
+                      </td>
+                      <td>
+                        <Link to={`/listing/${b.listing_id}`} style={{ color: 'var(--green-bright)', fontWeight: 700 }}>
+                          {b.listing_name}
+                        </Link>
+                      </td>
+                      <td>
+                        {b.check_in_date}{b.check_out_date ? ` → ${b.check_out_date}` : ''}
+                        <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>{b.guests} guest(s)</div>
+                      </td>
+                      <td>{formatLkr(b.total_price_lkr)}</td>
+                      <td><span className={`badge ${statusBadge(b.status)}`}>{b.status}</span></td>
+                      <td>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                          <input
+                            className="input"
+                            style={{ minWidth: 180, padding: '6px 8px', fontSize: '0.8rem' }}
+                            placeholder="Admin note..."
+                            value={notesById[`b_${b.id}`] ?? b.admin_notes ?? ''}
+                            onChange={(e) => setNotesById({ ...notesById, [`b_${b.id}`]: e.target.value })}
+                          />
+                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                            <button type="button" className="btn btn-primary btn-sm" onClick={() => updateBookingStatus(b.id, 'CONFIRMED')}>Confirm</button>
+                            <button type="button" className="btn btn-amber btn-sm" onClick={() => updateBookingStatus(b.id, 'PENDING')}>Pending</button>
+                            <button type="button" className="btn btn-danger btn-sm" onClick={() => updateBookingStatus(b.id, 'CANCELLED')}>Cancel</button>
+                          </div>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
       {tab === 'enquiries' && (
         <div className="panel">
           <h2 style={{ marginTop: 0 }}>Customer Enquiries & WhatsApp Outreach</h2>
@@ -368,10 +1070,13 @@ export function AdminDashboard() {
               </thead>
               <tbody>
                 {(data?.enquiries || []).map((e) => {
-                  const waUrl = buildWhatsAppUrl(
-                    e.customer_whatsapp || e.customer_phone,
-                    `Hello ${e.customer_name}, this is the Tripadvisor 2U concierge team following up on your enquiry #${e.id} regarding "${e.listing_name}".`
-                  );
+                  const waAllowed = Boolean(e.whatsapp_consent && (e.customer_whatsapp || e.customer_phone));
+                  const waUrl = waAllowed
+                    ? buildWhatsAppUrl(
+                        e.customer_whatsapp || e.customer_phone,
+                        `Hello ${e.customer_name}, this is the Tripadvisor 2U concierge team following up on your enquiry #${e.id} regarding "${e.listing_name}".`
+                      )
+                    : '';
                   return (
                     <tr key={e.id}>
                       <td>
@@ -393,13 +1098,8 @@ export function AdminDashboard() {
                       <td><span className="badge badge-amber">{e.status}</span></td>
                       <td>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                          {e.whatsapp_consent ? (
-                            <a
-                              href={waUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="btn btn-whatsapp btn-sm"
-                            >
+                          {waAllowed ? (
+                            <a href={waUrl} target="_blank" rel="noopener noreferrer" className="btn btn-whatsapp btn-sm">
                               <MessageCircle size={13} /> Contact Customer on WhatsApp
                             </a>
                           ) : (
@@ -427,6 +1127,23 @@ export function AdminDashboard() {
       {tab === 'all-listings' && (
         <div className="panel">
           <h2 style={{ marginTop: 0 }}>All Platform Listings</h2>
+          <div className="form-grid" style={{ marginBottom: 14 }}>
+            <div className="field">
+              <label>Search Listings</label>
+              <input className="input" placeholder="Search name, category, town, district..." value={listingSearch} onChange={(e) => setListingSearch(e.target.value)} />
+            </div>
+            <div className="field">
+              <label>Filter by Status</label>
+              <select className="select" value={listingStatusFilter} onChange={(e) => setListingStatusFilter(e.target.value)}>
+                <option value="ALL">All Statuses</option>
+                <option value="PENDING">PENDING</option>
+                <option value="APPROVED">APPROVED</option>
+                <option value="CHANGES_REQUESTED">CHANGES_REQUESTED</option>
+                <option value="REJECTED">REJECTED</option>
+              </select>
+            </div>
+          </div>
+
           <div className="table-wrap">
             <table className="data-table">
               <thead>
@@ -436,11 +1153,12 @@ export function AdminDashboard() {
                   <th>Category</th>
                   <th>Location</th>
                   <th>Status</th>
+                  <th>Flags</th>
                   <th>Quick Action</th>
                 </tr>
               </thead>
               <tbody>
-                {(data?.listings || []).map((l) => (
+                {filteredListings.map((l) => (
                   <tr key={l.id}>
                     <td>#{l.id}</td>
                     <td>
@@ -450,10 +1168,24 @@ export function AdminDashboard() {
                     </td>
                     <td>{l.transport_type || l.category}</td>
                     <td>{l.town}, {l.district}</td>
+                    <td><span className={`badge ${statusBadge(l.status)}`}>{l.status}</span></td>
                     <td>
-                      <span className={`badge ${l.status === 'APPROVED' ? 'badge-green' : l.status === 'REJECTED' ? 'badge-rose' : 'badge-amber'}`}>
-                        {l.status}
-                      </span>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          className={`btn btn-sm ${l.is_featured ? 'btn-primary' : 'btn-secondary'}`}
+                          onClick={() => updateListingStatus(l.id, l.status, { is_featured: !l.is_featured })}
+                        >
+                          {l.is_featured ? 'Featured ★' : 'Feature'}
+                        </button>
+                        <button
+                          type="button"
+                          className={`btn btn-sm ${l.is_deal ? 'btn-amber' : 'btn-secondary'}`}
+                          onClick={() => updateListingStatus(l.id, l.status, { is_deal: !l.is_deal })}
+                        >
+                          {l.is_deal ? 'Deal Active' : 'Mark Deal'}
+                        </button>
+                      </div>
                     </td>
                     <td>
                       {l.status !== 'APPROVED' ? (
@@ -471,6 +1203,56 @@ export function AdminDashboard() {
               </tbody>
             </table>
           </div>
+        </div>
+      )}
+
+      {tab === 'reviews' && (
+        <div className="panel">
+          <h2 style={{ marginTop: 0 }}>Traveler Reviews Moderation</h2>
+          {(data?.reviews || []).length === 0 ? (
+            <p style={{ color: 'var(--text-muted)' }}>No reviews submitted yet.</p>
+          ) : (
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Listing</th>
+                    <th>Author</th>
+                    <th>Rating</th>
+                    <th>Comment</th>
+                    <th>Visibility</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(data?.reviews || []).map((r) => (
+                    <tr key={r.id}>
+                      <td>#{r.id}</td>
+                      <td>
+                        <Link to={`/listing/${r.listing_id}`} style={{ color: 'var(--green-bright)', fontWeight: 700 }}>
+                          {r.listing_name}
+                        </Link>
+                      </td>
+                      <td>{r.author_name}</td>
+                      <td>{'★'.repeat(r.rating)} ({r.rating}/5)</td>
+                      <td style={{ maxWidth: 320 }}>{r.comment}</td>
+                      <td>
+                        <span className={`badge ${r.is_hidden ? 'badge-rose' : 'badge-green'}`}>
+                          {r.is_hidden ? 'Hidden' : 'Visible'}
+                        </span>
+                      </td>
+                      <td>
+                        <button type="button" className="btn btn-secondary btn-sm" onClick={() => toggleReviewVisibility(r)}>
+                          {r.is_hidden ? <><Eye size={13} /> Restore</> : <><EyeOff size={13} /> Hide</>}
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       )}
 

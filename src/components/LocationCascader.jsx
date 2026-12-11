@@ -5,6 +5,7 @@ export function LocationCascader({
   value,
   onChange,
   includeSpecificPlace = true,
+  showDsAndTown = true,
   compact = false,
   required = false,
 }) {
@@ -103,43 +104,47 @@ export function LocationCascader({
         </select>
       </div>
 
-      <div className="field">
-        <label>DS Division {required && '*'}</label>
-        <select
-          className="select"
-          value={value.ds_division || ''}
-          onChange={(e) => updateField('ds_division', e.target.value)}
-          disabled={!value.district}
-          required={required}
-          aria-label="DS Division"
-        >
-          <option value="">{value.district ? 'All DS Divisions' : 'Select District first'}</option>
-          {dsDivisions.map((ds) => (
-            <option key={ds.name} value={ds.name}>
-              {ds.name}
-            </option>
-          ))}
-        </select>
-      </div>
+      {showDsAndTown && (
+        <>
+          <div className="field">
+            <label>DS Division {required && '*'}</label>
+            <select
+              className="select"
+              value={value.ds_division || ''}
+              onChange={(e) => updateField('ds_division', e.target.value)}
+              disabled={!value.district}
+              required={required}
+              aria-label="DS Division"
+            >
+              <option value="">{value.district ? 'All DS Divisions' : 'Select District first'}</option>
+              {dsDivisions.map((ds) => (
+                <option key={ds.name} value={ds.name}>
+                  {ds.name}
+                </option>
+              ))}
+            </select>
+          </div>
 
-      <div className="field">
-        <label>Town / Area {required && '*'}</label>
-        <select
-          className="select"
-          value={value.town || ''}
-          onChange={(e) => updateField('town', e.target.value)}
-          disabled={!value.ds_division}
-          required={required}
-          aria-label="Town or Area"
-        >
-          <option value="">{value.ds_division ? 'All Towns / Areas' : 'Select DS Division first'}</option>
-          {towns.map((t) => (
-            <option key={t} value={t}>
-              {t}
-            </option>
-          ))}
-        </select>
-      </div>
+          <div className="field">
+            <label>Town / Area {required && '*'}</label>
+            <select
+              className="select"
+              value={value.town || ''}
+              onChange={(e) => updateField('town', e.target.value)}
+              disabled={!value.ds_division}
+              required={required}
+              aria-label="Town or Area"
+            >
+              <option value="">{value.ds_division ? 'All Towns / Areas' : 'Select DS Division first'}</option>
+              {towns.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </select>
+          </div>
+        </>
+      )}
 
       {includeSpecificPlace && (
         <div className="field">

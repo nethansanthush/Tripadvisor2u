@@ -214,6 +214,23 @@ export const SRI_LANKA_LOCATIONS = {
               name: 'Pottuvil',
               towns: ['Arugam Bay', 'Pottuvil', 'Panama'],
             },
+            {
+              name: 'Ampara',
+              towns: ['Ampara Town', 'Uhana', 'Gal Oya'],
+            },
+          ],
+        },
+        {
+          name: 'Batticaloa',
+          dsDivisions: [
+            {
+              name: 'Manmunai North',
+              towns: ['Batticaloa Town', 'Kallady', 'Pasikudah Road'],
+            },
+            {
+              name: 'Koralai Pattu',
+              towns: ['Pasikudah', 'Kalkudah', 'Valachchenai'],
+            },
           ],
         },
       ],
@@ -231,6 +248,42 @@ export const SRI_LANKA_LOCATIONS = {
             {
               name: 'Delft',
               towns: ['Delft Island', 'Kayts'],
+            },
+          ],
+        },
+        {
+          name: 'Kilinochchi',
+          dsDivisions: [
+            {
+              name: 'Karachchi',
+              towns: ['Kilinochchi Town', 'Iranamadu', 'Paranthan'],
+            },
+          ],
+        },
+        {
+          name: 'Mannar',
+          dsDivisions: [
+            {
+              name: 'Mannar Town',
+              towns: ['Mannar Town', 'Talaimannar', 'Pesalai'],
+            },
+          ],
+        },
+        {
+          name: 'Mullaitivu',
+          dsDivisions: [
+            {
+              name: 'Maritimepattu',
+              towns: ['Mullaitivu Town', 'Nayaru', 'Kokkilai'],
+            },
+          ],
+        },
+        {
+          name: 'Vavuniya',
+          dsDivisions: [
+            {
+              name: 'Vavuniya',
+              towns: ['Vavuniya Town', 'Omanthai', 'Madukanda'],
             },
           ],
         },

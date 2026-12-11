@@ -1,15 +1,21 @@
 import React, { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { LogIn, UserPlus } from 'lucide-react';
+import { LogIn, UserPlus, KeyRound } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { apiRequest } from '../lib/api';
 import { BrandLogo } from '../components/BrandLogo';
 
 export function LoginPage() {
   const { login } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const [mode, setMode] = useState('login'); // 'login' | 'forgot' | 'reset'
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [resetEmail, setResetEmail] = useState('');
+  const [resetToken, setResetToken] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [infoMsg, setInfoMsg] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -25,6 +31,7 @@ export function LoginPage() {
     e.preventDefault();
     setSubmitting(true);
     setError('');
+    setInfoMsg('');
     try {
       const user = await login(email, password);
       redirectByRole(user);
@@ -35,9 +42,45 @@ export function LoginPage() {
     }
   };
 
-  const fillDemo = (demoEmail, demoPass) => {
-    setEmail(demoEmail);
-    setPassword(demoPass);
+  const handleForgotSubmit = async (e) => {
+    e.preventDefault();
+    setSubmitting(true);
+    setError('');
+    setInfoMsg('');
+    try {
+      const res = await apiRequest('/api/auth/forgot-password', {
+        method: 'POST',
+        body: { email: resetEmail },
+      });
+      setInfoMsg(res.message);
+      setMode('reset');
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleResetSubmit = async (e) => {
+    e.preventDefault();
+    setSubmitting(true);
+    setError('');
+    setInfoMsg('');
+    try {
+      const res = await apiRequest('/api/auth/reset-password', {
+        method: 'POST',
+        body: { email: resetEmail, token: resetToken, newPassword },
+      });
+      setInfoMsg(res.message);
+      setEmail(resetEmail);
+      setResetToken('');
+      setNewPassword('');
+      setMode('login');
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -46,56 +89,138 @@ export function LoginPage() {
         <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 18 }}>
           <BrandLogo size="lg" subtitle="Secure Account Login" to={null} />
         </div>
-        <h1 style={{ margin: '0 0 6px', textAlign: 'center', fontSize: '1.55rem' }}>Welcome Back</h1>
+        <h1 style={{ margin: '0 0 6px', textAlign: 'center', fontSize: '1.55rem' }}>
+          {mode === 'login' ? 'Welcome Back' : mode === 'forgot' ? 'Request Password Reset' : 'Set New Password'}
+        </h1>
         <p style={{ margin: '0 0 18px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.88rem' }}>
-          Sign in to your Customer, Business Owner, or Admin account.
+          {mode === 'login'
+            ? 'Sign in to your Customer, Business Owner, or Admin account.'
+            : mode === 'forgot'
+              ? 'Request a verified password reset token via Platform Admin.'
+              : 'Enter the reset token issued by Platform Admin and choose a new password.'}
         </p>
 
+        {infoMsg && <div className="alert alert-success">{infoMsg}</div>}
         {error && <div className="alert alert-error">{error}</div>}
 
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div className="field">
-            <label>Email or Admin Username</label>
-            <input
-              type="text"
-              className="input"
-              placeholder="admin, nilan1616@gmail.com, or you@example.lk"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-            />
-          </div>
-          <div className="field">
-            <label>Password</label>
-            <input
-              type="password"
-              className="input"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-            />
-          </div>
-          <button type="submit" className="btn btn-primary" disabled={submitting}>
-            <LogIn size={16} /> {submitting ? 'Signing In...' : 'Login'}
-          </button>
-        </form>
+        {mode === 'login' && (
+          <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div className="field">
+              <label>Email or Admin Username</label>
+              <input
+                type="text"
+                className="input"
+                placeholder="you@example.lk or admin"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+              />
+            </div>
+            <div className="field">
+              <label>Password</label>
+              <input
+                type="password"
+                className="input"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+              />
+            </div>
+            <button type="submit" className="btn btn-primary" disabled={submitting}>
+              <LogIn size={16} /> {submitting ? 'Signing In...' : 'Login'}
+            </button>
+            <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => {
+                  setError('');
+                  setInfoMsg('');
+                  setMode('forgot');
+                }}
+              >
+                <KeyRound size={13} /> Forgot Password?
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => {
+                  setError('');
+                  setInfoMsg('');
+                  setMode('reset');
+                }}
+              >
+                Have a Reset Token?
+              </button>
+            </div>
+          </form>
+        )}
 
-        <div style={{ marginTop: 18, paddingTop: 16, borderTop: '1px solid var(--border-subtle)' }}>
-          <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: 8 }}>
-            Seeded Verification Accounts (click to pre-fill):
-          </div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={() => fillDemo('customer@trip2u.lk', 'Customer@2026!')}>
-              Customer Demo
+        {mode === 'forgot' && (
+          <form onSubmit={handleForgotSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div className="field">
+              <label>Registered Email Address *</label>
+              <input
+                type="email"
+                className="input"
+                placeholder="you@example.lk"
+                value={resetEmail}
+                onChange={(e) => setResetEmail(e.target.value)}
+                required
+              />
+            </div>
+            <button type="submit" className="btn btn-primary" disabled={submitting}>
+              {submitting ? 'Submitting...' : 'Request Reset Token'}
             </button>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={() => fillDemo('owner@trip2u.lk', 'Owner@2026!')}>
-              Business Owner Demo
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setMode('login')}>
+              Back to Login
             </button>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={() => fillDemo('admin', 'NSE@123nm')}>
-              Admin Demo
+          </form>
+        )}
+
+        {mode === 'reset' && (
+          <form onSubmit={handleResetSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div className="field">
+              <label>Registered Email Address *</label>
+              <input
+                type="email"
+                className="input"
+                placeholder="you@example.lk"
+                value={resetEmail}
+                onChange={(e) => setResetEmail(e.target.value)}
+                required
+              />
+            </div>
+            <div className="field">
+              <label>Reset Token *</label>
+              <input
+                type="text"
+                className="input"
+                placeholder="Paste reset token"
+                value={resetToken}
+                onChange={(e) => setResetToken(e.target.value)}
+                required
+              />
+            </div>
+            <div className="field">
+              <label>New Password (min 6 characters) *</label>
+              <input
+                type="password"
+                minLength={6}
+                className="input"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                required
+              />
+            </div>
+            <button type="submit" className="btn btn-primary" disabled={submitting}>
+              <KeyRound size={15} /> {submitting ? 'Updating...' : 'Reset Password'}
             </button>
-          </div>
-        </div>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setMode('login')}>
+              Back to Login
+            </button>
+          </form>
+        )}
 
         <p style={{ margin: '18px 0 0', textAlign: 'center', fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
           New to Tripadvisor 2U?{' '}

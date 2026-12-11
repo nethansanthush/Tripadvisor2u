@@ -31,6 +31,7 @@ export function Footer() {
               <Link to="/transport">Transport & Fleet</Link>
               <Link to="/tours">Curated Tours</Link>
               <Link to="/deals">Special Deals</Link>
+              <Link to="/marketplace">Marketplace & Shops</Link>
             </div>
           </div>
           <div>

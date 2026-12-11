@@ -1,6 +1,10 @@
 import crypto from 'node:crypto';
 
-const SESSION_SECRET = process.env.SESSION_SECRET || 'trip2u-srilanka-dev-session-secret-change-in-prod';
+const ENV_SESSION_SECRET = process.env.SESSION_SECRET?.trim();
+if (!ENV_SESSION_SECRET) {
+  console.warn('[auth] SESSION_SECRET is not set; using an ephemeral secret for this process.');
+}
+const SESSION_SECRET = ENV_SESSION_SECRET || crypto.randomBytes(32).toString('hex');
 const COOKIE_NAME = 'trip2u_session';
 
 export function hashPassword(password) {
@@ -55,7 +59,15 @@ export function parseCookies(cookieHeader = '') {
   return result;
 }
 
-export function setSessionCookie(res, user) {
+export function isSecureRequest(req) {
+  if (process.env.COOKIE_SECURE === 'true') return true;
+  if (!req) return false;
+  if (req.secure) return true;
+  const proto = String(req.headers?.['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+  return proto === 'https';
+}
+
+export function setSessionCookie(res, user, req = null) {
   const token = signToken({
     id: user.id,
     role: user.role,
@@ -65,13 +77,19 @@ export function setSessionCookie(res, user) {
   res.cookie(COOKIE_NAME, token, {
     httpOnly: true,
     sameSite: 'lax',
+    secure: isSecureRequest(req),
     path: '/',
     maxAge: 7 * 24 * 60 * 60 * 1000,
   });
 }
 
-export function clearSessionCookie(res) {
-  res.clearCookie(COOKIE_NAME, { path: '/' });
+export function clearSessionCookie(res, req = null) {
+  res.clearCookie(COOKIE_NAME, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: isSecureRequest(req),
+    path: '/',
+  });
 }
 
 export function getTokenFromRequest(req) {

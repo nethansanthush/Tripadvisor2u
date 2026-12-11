@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { MapPin, Star, Phone, Mail, Globe, MessageCircle, CalendarCheck, Send, CheckCircle2, ArrowLeft } from 'lucide-react';
+import { MapPin, Star, Phone, Mail, Globe, MessageCircle, CalendarCheck, Send, CheckCircle2, ArrowLeft, Heart } from 'lucide-react';
 import { apiRequest, assetUrl, buildWhatsAppUrl, formatLkr } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { BrandLogo } from '../components/BrandLogo';
@@ -20,6 +20,7 @@ export function ListingDetailPage({ onEnquire, onBook }) {
   const [editingWebsite, setEditingWebsite] = useState(false);
   const [websiteDraft, setWebsiteDraft] = useState('');
   const [websiteMsg, setWebsiteMsg] = useState('');
+  const [isFavorite, setIsFavorite] = useState(false);
 
   const loadDetail = useCallback(() => {
     setLoading(true);
@@ -36,6 +37,26 @@ export function ListingDetailPage({ onEnquire, onBook }) {
   useEffect(() => {
     loadDetail();
   }, [loadDetail]);
+
+  useEffect(() => {
+    if (!user) {
+      setIsFavorite(false);
+      return;
+    }
+    apiRequest('/api/customer/favorites')
+      .then((d) => setIsFavorite((d.listingIds || []).includes(Number(id))))
+      .catch(() => {});
+  }, [user, id]);
+
+  const toggleFavorite = async () => {
+    if (!user) return;
+    try {
+      await apiRequest(`/api/customer/favorites/listing/${id}`, {
+        method: isFavorite ? 'DELETE' : 'POST',
+      });
+      setIsFavorite((v) => !v);
+    } catch {}
+  };
 
   const handleReviewSubmit = async (e) => {
     e.preventDefault();
@@ -190,6 +211,16 @@ export function ListingDetailPage({ onEnquire, onBook }) {
             <a href={waHref} target="_blank" rel="noopener noreferrer" className="btn btn-whatsapp">
               <MessageCircle size={16} /> WhatsApp ({listing.whatsapp_number})
             </a>
+            {user && (
+              <button
+                type="button"
+                className={`btn ${isFavorite ? 'btn-primary' : 'btn-secondary'}`}
+                onClick={toggleFavorite}
+              >
+                <Heart size={15} fill={isFavorite ? 'currentColor' : 'none'} />
+                {isFavorite ? 'Saved' : 'Save Place'}
+              </button>
+            )}
           </div>
         </div>
       </div>

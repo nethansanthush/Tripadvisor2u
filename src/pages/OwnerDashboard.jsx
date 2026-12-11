@@ -1,20 +1,41 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { Link } from 'react-router-dom';
-import { PlusCircle, Megaphone, UploadCloud, Building2 } from 'lucide-react';
-import { apiRequest, ADVERTISEMENT_TYPES, TRANSPORT_TYPES, formatLkr } from '../lib/api';
+import { Link, useSearchParams } from 'react-router-dom';
+import { PlusCircle, Megaphone, UploadCloud, Building2, CalendarCheck, Send, MessageCircle, Pencil, Store, ShoppingBag, Trash2 } from 'lucide-react';
+import {
+  apiRequest,
+  assetUrl,
+  buildWhatsAppUrl,
+  ADVERTISEMENT_TYPES,
+  TRANSPORT_TYPES,
+  PRODUCT_CATEGORIES,
+  PRODUCT_AVAILABILITY,
+  formatLkr,
+} from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { BrandLogo } from '../components/BrandLogo';
 import { LocationCascader } from '../components/LocationCascader';
 
 export function OwnerDashboard() {
   const { user, loading: authLoading } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [listings, setListings] = useState([]);
   const [ads, setAds] = useState([]);
-  const [tab, setTab] = useState('listings');
+  const [bookings, setBookings] = useState([]);
+  const [enquiries, setEnquiries] = useState([]);
+  const [shop, setShop] = useState(null);
+  const [products, setProducts] = useState([]);
+  const [marketEnquiries, setMarketEnquiries] = useState([]);
+  const [bookingNotes, setBookingNotes] = useState({});
+  const [sellerEnqNotes, setSellerEnqNotes] = useState({});
+  const [editingListingId, setEditingListingId] = useState(null);
+  const [editingProductId, setEditingProductId] = useState(null);
+  const [tab, setTab] = useState(searchParams.get('tab') || 'listings');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
   const [loc, setLoc] = useState({ province: '', district: '', ds_division: '', town: '' });
+  const [shopLoc, setShopLoc] = useState({ province: '', district: '', ds_division: '', town: '' });
+  const [adLoc, setAdLoc] = useState({ province: 'Western Province', district: 'Colombo', ds_division: '', town: '' });
   const [listingForm, setListingForm] = useState({
     name: '',
     category: 'hotels',
@@ -47,14 +68,87 @@ export function OwnerDashboard() {
     end_date: '',
   });
 
+  const [shopForm, setShopForm] = useState({
+    name: '',
+    tagline: '',
+    description: '',
+    category: PRODUCT_CATEGORIES[0],
+    address: '',
+    contact_phone: '',
+    contact_email: '',
+    whatsapp_number: '',
+    website_url: '',
+    logo_image: '',
+    banner_image: '',
+  });
+
+  const [productForm, setProductForm] = useState({
+    name: '',
+    short_description: '',
+    description: '',
+    category: PRODUCT_CATEGORIES[0],
+    price_lkr: 2500,
+    price_unit: 'per item',
+    quantity: 10,
+    availability: PRODUCT_AVAILABILITY[0],
+    whatsapp_number: '',
+    contact_phone: '',
+    pickup_or_delivery: 'Islandwide Delivery & Shop Pickup',
+    images: [],
+  });
+
+  const switchTab = (nextTab) => {
+    setTab(nextTab);
+    setSearchParams({ tab: nextTab }, { replace: true });
+  };
+
+  useEffect(() => {
+    const paramTab = searchParams.get('tab');
+    if (paramTab && paramTab !== tab) {
+      setTab(paramTab);
+    }
+  }, [searchParams, tab]);
+
   const loadOwnerData = useCallback(async () => {
     try {
-      const [lRes, aRes] = await Promise.all([
+      const [lRes, aRes, bRes, eRes, sRes, pRes, meRes] = await Promise.all([
         apiRequest('/api/owner/listings'),
         apiRequest('/api/owner/advertisements'),
+        apiRequest('/api/owner/bookings'),
+        apiRequest('/api/owner/enquiries'),
+        apiRequest('/api/owner/shop'),
+        apiRequest('/api/owner/products'),
+        apiRequest('/api/owner/marketplace-enquiries'),
       ]);
       setListings(lRes.listings || []);
       setAds(aRes.advertisements || []);
+      setBookings(bRes.bookings || []);
+      setEnquiries(eRes.enquiries || []);
+      setProducts(pRes.products || []);
+      setMarketEnquiries(meRes.enquiries || []);
+      const activeShop = sRes.shop || null;
+      setShop(activeShop);
+      if (activeShop) {
+        setShopForm({
+          name: activeShop.name || '',
+          tagline: activeShop.tagline || '',
+          description: activeShop.description || '',
+          category: activeShop.category || PRODUCT_CATEGORIES[0],
+          address: activeShop.address || '',
+          contact_phone: activeShop.contact_phone || '',
+          contact_email: activeShop.contact_email || '',
+          whatsapp_number: activeShop.whatsapp_number || '',
+          website_url: activeShop.website_url || '',
+          logo_image: activeShop.logo_image || '',
+          banner_image: activeShop.banner_image || '',
+        });
+        setShopLoc({
+          province: activeShop.province || '',
+          district: activeShop.district || '',
+          ds_division: activeShop.ds_division || '',
+          town: activeShop.town || '',
+        });
+      }
     } catch (err) {
       setError(err.message);
     }
@@ -68,6 +162,17 @@ export function OwnerDashboard() {
         contact_phone: prev.contact_phone || user.phone || '+94 77 000 0000',
         contact_email: prev.contact_email || user.email || '',
         whatsapp_number: prev.whatsapp_number || user.whatsapp || user.phone || '+94770000000',
+      }));
+      setShopForm((prev) => ({
+        ...prev,
+        contact_phone: prev.contact_phone || user.phone || '',
+        contact_email: prev.contact_email || user.email || '',
+        whatsapp_number: prev.whatsapp_number || user.whatsapp || user.phone || '',
+      }));
+      setProductForm((prev) => ({
+        ...prev,
+        contact_phone: prev.contact_phone || user.phone || '',
+        whatsapp_number: prev.whatsapp_number || user.whatsapp || user.phone || '',
       }));
     }
   }, [user, loadOwnerData]);
@@ -105,7 +210,59 @@ export function OwnerDashboard() {
     }
   };
 
-  const handleCreateListing = async (e) => {
+  const resetListingForm = () => {
+    setEditingListingId(null);
+    setListingForm((prev) => ({
+      ...prev,
+      name: '',
+      category: 'hotels',
+      transport_type: TRANSPORT_TYPES[0],
+      short_description: '',
+      description: '',
+      address: '',
+      facilities: 'Wi-Fi, Parking, A/C',
+      price_lkr: 15000,
+      price_unit: 'per night',
+      bookable: true,
+      availability: 'Available Daily',
+      website_url: '',
+      images: [],
+    }));
+    setLoc({ province: '', district: '', ds_division: '', town: '' });
+  };
+
+  const startEditListing = (l) => {
+    setError('');
+    setMessage('');
+    setEditingListingId(l.id);
+    setListingForm({
+      name: l.name || '',
+      category: l.category || 'hotels',
+      transport_type: l.transport_type || TRANSPORT_TYPES[0],
+      short_description: l.short_description || '',
+      description: l.description || '',
+      address: l.address || '',
+      facilities: Array.isArray(l.facilities) ? l.facilities.join(', ') : '',
+      price_lkr: Number(l.price_lkr || 0),
+      price_unit: l.price_unit || 'per night',
+      bookable: Boolean(l.bookable),
+      availability: l.availability || 'Available Daily',
+      contact_phone: l.contact_phone || user.phone || '',
+      contact_email: l.contact_email || user.email || '',
+      whatsapp_number: l.whatsapp_number || user.whatsapp || '',
+      website_url: l.website_url || '',
+      images: Array.isArray(l.images) ? l.images : [],
+    });
+    setLoc({
+      province: l.province || '',
+      district: l.district || '',
+      ds_division: l.ds_division || '',
+      town: l.town || '',
+    });
+    setTab('add-listing');
+  };
+
+  const handleCreateOrUpdateListing = async (e) => {
     e.preventDefault();
     setError('');
     setMessage('');
@@ -115,22 +272,53 @@ export function OwnerDashboard() {
         ...loc,
         transport_type: listingForm.category === 'transport' ? listingForm.transport_type : null,
       };
-      const res = await apiRequest('/api/owner/listings', { method: 'POST', body: payload });
-      setMessage(
-        `Listing "${res.listing.name}" submitted with status ${res.listing.status}. It will remain hidden from public search until approved by an Admin.`
-      );
-      setListingForm((prev) => ({
-        ...prev,
-        name: '',
-        short_description: '',
-        description: '',
-        address: '',
-        website_url: '',
-        images: [],
-      }));
-      setLoc({ province: '', district: '', ds_division: '', town: '' });
+      if (editingListingId) {
+        const res = await apiRequest(`/api/owner/listings/${editingListingId}`, {
+          method: 'PATCH',
+          body: payload,
+        });
+        setMessage(
+          `Listing "${res.listing.name}" updated and resubmitted as ${res.listing.status} for Admin review.`
+        );
+      } else {
+        const res = await apiRequest('/api/owner/listings', { method: 'POST', body: payload });
+        setMessage(
+          `Listing "${res.listing.name}" submitted with status ${res.listing.status}. It will remain hidden from public search until approved by an Admin.`
+        );
+      }
+      resetListingForm();
       await loadOwnerData();
       setTab('listings');
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const handleBookingStatus = async (bookingId, status) => {
+    setError('');
+    setMessage('');
+    try {
+      await apiRequest(`/api/bookings/${bookingId}/status`, {
+        method: 'PATCH',
+        body: { status, owner_notes: bookingNotes[bookingId] ?? undefined },
+      });
+      setMessage(`Booking #${bookingId} updated to ${status}.`);
+      await loadOwnerData();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const handleEnquiryStatus = async (enquiryId, status) => {
+    setError('');
+    setMessage('');
+    try {
+      await apiRequest(`/api/owner/enquiries/${enquiryId}/status`, {
+        method: 'PATCH',
+        body: { status },
+      });
+      setMessage(`Enquiry #${enquiryId} marked ${status}.`);
+      await loadOwnerData();
     } catch (err) {
       setError(err.message);
     }
@@ -143,7 +331,11 @@ export function OwnerDashboard() {
     try {
       const res = await apiRequest('/api/owner/advertisements', {
         method: 'POST',
-        body: adForm,
+        body: {
+          ...adForm,
+          target_province: adLoc.province || '',
+          target_district: adLoc.district || '',
+        },
       });
       setMessage(
         `Advertisement "${res.advertisement.title}" (${res.advertisement.ad_type}) submitted as PENDING for Admin approval.`
@@ -151,6 +343,149 @@ export function OwnerDashboard() {
       setAdForm((prev) => ({ ...prev, title: '', description: '', discount_text: '' }));
       await loadOwnerData();
       setTab('ads');
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const handleShopImageUpload = async (field, e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setError('');
+    const fd = new FormData();
+    fd.append('photos', file);
+    try {
+      const res = await apiRequest('/api/upload', { method: 'POST', body: fd });
+      if (res.urls?.[0]) {
+        setShopForm((prev) => ({ ...prev, [field]: res.urls[0] }));
+        setMessage('Shop image uploaded.');
+      }
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const handleProductPhotoUpload = async (e) => {
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+    setError('');
+    const fd = new FormData();
+    files.forEach((f) => fd.append('photos', f));
+    try {
+      const res = await apiRequest('/api/upload', { method: 'POST', body: fd });
+      setProductForm((prev) => ({ ...prev, images: [...prev.images, ...(res.urls || [])] }));
+      setMessage(`${res.urls.length} product photo(s) uploaded.`);
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const handleSaveShop = async (e) => {
+    e.preventDefault();
+    setError('');
+    setMessage('');
+    try {
+      const payload = { ...shopForm, ...shopLoc };
+      if (shop) {
+        const res = await apiRequest('/api/owner/shop', { method: 'PATCH', body: payload });
+        setMessage(`Shop "${res.shop.name}" updated and submitted as ${res.shop.status} for Admin approval.`);
+      } else {
+        const res = await apiRequest('/api/owner/shop', { method: 'POST', body: payload });
+        setMessage(`Shop "${res.shop.name}" created with status ${res.shop.status}. It will appear publicly once approved by Admin.`);
+      }
+      await loadOwnerData();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const resetProductForm = () => {
+    setEditingProductId(null);
+    setProductForm({
+      name: '',
+      short_description: '',
+      description: '',
+      category: PRODUCT_CATEGORIES[0],
+      price_lkr: 2500,
+      price_unit: 'per item',
+      quantity: 10,
+      availability: PRODUCT_AVAILABILITY[0],
+      whatsapp_number: shop?.whatsapp_number || user.whatsapp || user.phone || '',
+      contact_phone: shop?.contact_phone || user.phone || '',
+      pickup_or_delivery: 'Islandwide Delivery & Shop Pickup',
+      images: [],
+    });
+  };
+
+  const startEditProduct = (p) => {
+    setError('');
+    setMessage('');
+    setEditingProductId(p.id);
+    setProductForm({
+      name: p.name || '',
+      short_description: p.short_description || '',
+      description: p.description || '',
+      category: p.category || PRODUCT_CATEGORIES[0],
+      price_lkr: Number(p.price_lkr || 0),
+      price_unit: p.price_unit || 'per item',
+      quantity: Number(p.quantity ?? 1),
+      availability: p.availability || PRODUCT_AVAILABILITY[0],
+      whatsapp_number: p.whatsapp_number || shop?.whatsapp_number || '',
+      contact_phone: p.contact_phone || shop?.contact_phone || '',
+      pickup_or_delivery: p.pickup_or_delivery || 'Islandwide Delivery & Shop Pickup',
+      images: Array.isArray(p.images) ? p.images : [],
+    });
+    switchTab('products');
+  };
+
+  const handleCreateOrUpdateProduct = async (e) => {
+    e.preventDefault();
+    setError('');
+    setMessage('');
+    try {
+      if (editingProductId) {
+        const res = await apiRequest(`/api/owner/products/${editingProductId}`, {
+          method: 'PATCH',
+          body: productForm,
+        });
+        setMessage(`Product "${res.product.name}" updated and set to ${res.product.status} for Admin approval.`);
+      } else {
+        const res = await apiRequest('/api/owner/products', {
+          method: 'POST',
+          body: { ...productForm, shop_id: shop?.id },
+        });
+        setMessage(`Product "${res.product.name}" submitted as ${res.product.status}. It remains hidden publicly until approved by Admin.`);
+      }
+      resetProductForm();
+      await loadOwnerData();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const handleDeleteProduct = async (productId) => {
+    setError('');
+    setMessage('');
+    try {
+      await apiRequest(`/api/owner/products/${productId}`, { method: 'DELETE' });
+      setMessage(`Product #${productId} deleted.`);
+      if (editingProductId === productId) resetProductForm();
+      await loadOwnerData();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const handleMarketEnquiryStatus = async (enquiryId, status) => {
+    setError('');
+    setMessage('');
+    try {
+      await apiRequest(`/api/owner/marketplace-enquiries/${enquiryId}/status`, {
+        method: 'PATCH',
+        body: { status, seller_notes: sellerEnqNotes[enquiryId] ?? undefined },
+      });
+      setMessage(`Marketplace Enquiry #${enquiryId} marked ${status}.`);
+      await loadOwnerData();
     } catch (err) {
       setError(err.message);
     }
@@ -181,17 +516,32 @@ export function OwnerDashboard() {
       {error && <div className="alert alert-error">{error}</div>}
 
       <div className="pill-tabs" style={{ marginBottom: 20 }}>
-        <button type="button" className={`pill-tab ${tab === 'listings' ? 'active' : ''}`} onClick={() => setTab('listings')}>
+        <button type="button" className={`pill-tab ${tab === 'listings' ? 'active' : ''}`} onClick={() => switchTab('listings')}>
           My Submitted Listings ({listings.length})
         </button>
-        <button type="button" className={`pill-tab ${tab === 'add-listing' ? 'active' : ''}`} onClick={() => setTab('add-listing')}>
-          <PlusCircle size={14} style={{ verticalAlign: 'middle', marginRight: 4 }} /> Add New Business
+        <button type="button" className={`pill-tab ${tab === 'add-listing' ? 'active' : ''}`} onClick={() => switchTab('add-listing')}>
+          <PlusCircle size={14} style={{ verticalAlign: 'middle', marginRight: 4 }} /> {editingListingId ? 'Edit Listing' : 'Add New Business'}
         </button>
-        <button type="button" className={`pill-tab ${tab === 'ads' ? 'active' : ''}`} onClick={() => setTab('ads')}>
+        <button type="button" className={`pill-tab ${tab === 'bookings' ? 'active' : ''}`} onClick={() => switchTab('bookings')}>
+          <CalendarCheck size={14} style={{ verticalAlign: 'middle', marginRight: 4 }} /> Bookings ({bookings.length})
+        </button>
+        <button type="button" className={`pill-tab ${tab === 'enquiries' ? 'active' : ''}`} onClick={() => switchTab('enquiries')}>
+          <Send size={14} style={{ verticalAlign: 'middle', marginRight: 4 }} /> Enquiries ({enquiries.length})
+        </button>
+        <button type="button" className={`pill-tab ${tab === 'ads' ? 'active' : ''}`} onClick={() => switchTab('ads')}>
           My Advertisements ({ads.length})
         </button>
-        <button type="button" className={`pill-tab ${tab === 'request-ad' ? 'active' : ''}`} onClick={() => setTab('request-ad')}>
+        <button type="button" className={`pill-tab ${tab === 'request-ad' ? 'active' : ''}`} onClick={() => switchTab('request-ad')}>
           <Megaphone size={14} style={{ verticalAlign: 'middle', marginRight: 4 }} /> Request Advertisement
+        </button>
+        <button type="button" className={`pill-tab ${tab === 'shop' ? 'active' : ''}`} onClick={() => switchTab('shop')}>
+          <Store size={14} style={{ verticalAlign: 'middle', marginRight: 4 }} /> My Shop {shop ? `(${shop.status})` : ''}
+        </button>
+        <button type="button" className={`pill-tab ${tab === 'products' ? 'active' : ''}`} onClick={() => switchTab('products')}>
+          <ShoppingBag size={14} style={{ verticalAlign: 'middle', marginRight: 4 }} /> My Products ({products.length})
+        </button>
+        <button type="button" className={`pill-tab ${tab === 'marketplace-enquiries' ? 'active' : ''}`} onClick={() => switchTab('marketplace-enquiries')}>
+          <MessageCircle size={14} style={{ verticalAlign: 'middle', marginRight: 4 }} /> Product Enquiries ({marketEnquiries.length})
         </button>
       </div>
 
@@ -209,6 +559,7 @@ export function OwnerDashboard() {
                   <th>Price</th>
                   <th>Approval Status</th>
                   <th>Admin Notes</th>
+                  <th>Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -233,6 +584,11 @@ export function OwnerDashboard() {
                     <td>{formatLkr(l.price_lkr, l.price_unit)}</td>
                     <td><span className={`badge ${statusBadge(l.status)}`}>{l.status}</span></td>
                     <td>{l.admin_notes || '—'}</td>
+                    <td>
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => startEditListing(l)}>
+                        <Pencil size={13} /> Edit / Resubmit
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -242,10 +598,28 @@ export function OwnerDashboard() {
       )}
 
       {tab === 'add-listing' && (
-        <form onSubmit={handleCreateListing} className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <h2 style={{ margin: 0 }}>Submit New Sri Lankan Business / Service</h2>
+        <form onSubmit={handleCreateOrUpdateListing} className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+            <h2 style={{ margin: 0 }}>
+              {editingListingId ? `Edit & Resubmit Listing #${editingListingId}` : 'Submit New Sri Lankan Business / Service'}
+            </h2>
+            {editingListingId && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => {
+                  resetListingForm();
+                  setTab('listings');
+                }}
+              >
+                Cancel Edit
+              </button>
+            )}
+          </div>
           <div className="alert alert-info" style={{ marginBottom: 0 }}>
-            Every new submission starts as <strong>PENDING</strong> and will not appear on public search or category pages until an Admin approves it.
+            {editingListingId
+              ? 'Saving edits resets the listing status to PENDING until an Admin approves the updated submission.'
+              : <>Every new submission starts as <strong>PENDING</strong> and will not appear on public search or category pages until an Admin approves it.</>}
           </div>
 
           <div className="form-grid">
@@ -405,7 +779,7 @@ export function OwnerDashboard() {
             {listingForm.images.length > 0 && (
               <div style={{ display: 'flex', gap: 10, marginTop: 8, flexWrap: 'wrap' }}>
                 {listingForm.images.map((u) => (
-                  <img key={u} src={u} alt="Uploaded" style={{ width: 96, height: 64, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--border-strong)' }} />
+                  <img key={u} src={assetUrl(u)} alt="Uploaded" style={{ width: 96, height: 64, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--border-strong)' }} />
                 ))}
               </div>
             )}
@@ -421,9 +795,152 @@ export function OwnerDashboard() {
           </label>
 
           <button type="submit" className="btn btn-primary" style={{ alignSelf: 'flex-start' }}>
-            Submit Listing for Admin Review
+            {editingListingId ? 'Save & Resubmit for Admin Review' : 'Submit Listing for Admin Review'}
           </button>
         </form>
+      )}
+
+      {tab === 'bookings' && (
+        <div className="panel">
+          <h2 style={{ marginTop: 0 }}>Customer Bookings for Your Listings</h2>
+          {bookings.length === 0 ? (
+            <p style={{ color: 'var(--text-muted)' }}>No bookings received for your listings yet.</p>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              {bookings.map((b) => {
+                const waUrl = buildWhatsAppUrl(
+                  b.customer_whatsapp || b.customer_phone,
+                  `Hello ${b.customer_name}, regarding your Tripadvisor 2U booking #${b.id} at "${b.listing_name}" (${b.check_in_date}).`
+                );
+                return (
+                  <div key={b.id} style={{ padding: 14, borderRadius: 12, background: '#06140c', border: '1px solid var(--border-subtle)' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+                      <div>
+                        <span className={`badge ${b.status === 'CONFIRMED' ? 'badge-green' : b.status === 'CANCELLED' ? 'badge-rose' : 'badge-amber'}`}>
+                          {b.status}
+                        </span>{' '}
+                        <span className={`badge ${b.whatsapp_consent ? 'badge-green' : 'badge-rose'}`}>
+                          {b.whatsapp_consent ? 'WhatsApp Consent Granted' : 'No WhatsApp Consent'}
+                        </span>
+                        <h3 style={{ margin: '8px 0 4px' }}>
+                          #{b.id} • {b.listing_name}
+                        </h3>
+                        <p style={{ margin: 0, fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
+                          Customer: <strong>{b.customer_name}</strong> ({b.customer_email}) • Phone: {b.customer_phone || '—'}
+                        </p>
+                        <p style={{ margin: '4px 0 0', fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
+                          Dates: <strong>{b.check_in_date}{b.check_out_date ? ` → ${b.check_out_date}` : ''}</strong> • Guests: {b.guests} • Total: <strong style={{ color: 'var(--green-bright)' }}>{formatLkr(b.total_price_lkr)}</strong>
+                        </p>
+                        {b.notes && (
+                          <p style={{ margin: '4px 0 0', fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+                            Guest notes: {b.notes}
+                          </p>
+                        )}
+                      </div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'flex-end' }}>
+                        {b.whatsapp_consent ? (
+                          <a href={waUrl} target="_blank" rel="noopener noreferrer" className="btn btn-whatsapp btn-sm">
+                            <MessageCircle size={13} /> WhatsApp Customer
+                          </a>
+                        ) : (
+                          <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Use email/phone only</span>
+                        )}
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 12 }}>
+                      <input
+                        className="input"
+                        style={{ maxWidth: 280 }}
+                        placeholder="Owner notes for customer..."
+                        value={bookingNotes[b.id] ?? b.owner_notes ?? ''}
+                        onChange={(e) => setBookingNotes({ ...bookingNotes, [b.id]: e.target.value })}
+                      />
+                      <button type="button" className="btn btn-primary btn-sm" onClick={() => handleBookingStatus(b.id, 'CONFIRMED')}>
+                        Confirm
+                      </button>
+                      <button type="button" className="btn btn-amber btn-sm" onClick={() => handleBookingStatus(b.id, 'PENDING')}>
+                        Mark Pending
+                      </button>
+                      <button type="button" className="btn btn-danger btn-sm" onClick={() => handleBookingStatus(b.id, 'CANCELLED')}>
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {tab === 'enquiries' && (
+        <div className="panel">
+          <h2 style={{ marginTop: 0 }}>Customer Enquiries for Your Listings</h2>
+          {enquiries.length === 0 ? (
+            <p style={{ color: 'var(--text-muted)' }}>No enquiries received for your listings yet.</p>
+          ) : (
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Customer</th>
+                    <th>Listing</th>
+                    <th>Message</th>
+                    <th>Preferred Date</th>
+                    <th>WhatsApp Consent</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {enquiries.map((e) => {
+                    const waUrl = buildWhatsAppUrl(
+                      e.customer_whatsapp || e.customer_phone,
+                      `Hello ${e.customer_name}, following up on your Tripadvisor 2U enquiry #${e.id} for "${e.listing_name}".`
+                    );
+                    return (
+                      <tr key={e.id}>
+                        <td>
+                          <strong>{e.customer_name}</strong>
+                          <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>{e.customer_email}</div>
+                          <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>{e.customer_whatsapp || e.customer_phone}</div>
+                        </td>
+                        <td>{e.listing_name}</td>
+                        <td style={{ maxWidth: 280 }}>{e.message}</td>
+                        <td>{e.preferred_date || 'Flexible'}</td>
+                        <td>
+                          <span className={`badge ${e.whatsapp_consent ? 'badge-green' : 'badge-rose'}`}>
+                            {e.whatsapp_consent ? 'Consent Granted' : 'No Consent'}
+                          </span>
+                        </td>
+                        <td><span className="badge badge-amber">{e.status}</span></td>
+                        <td>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                            {e.whatsapp_consent ? (
+                              <a href={waUrl} target="_blank" rel="noopener noreferrer" className="btn btn-whatsapp btn-sm">
+                                <MessageCircle size={13} /> WhatsApp Customer
+                              </a>
+                            ) : (
+                              <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Use email/phone only</span>
+                            )}
+                            <div style={{ display: 'flex', gap: 6 }}>
+                              <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleEnquiryStatus(e.id, 'CONTACTED')}>
+                                Contacted
+                              </button>
+                              <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleEnquiryStatus(e.id, 'RESOLVED')}>
+                                Resolve
+                              </button>
+                            </div>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
       )}
 
       {tab === 'ads' && (
@@ -492,14 +1009,6 @@ export function OwnerDashboard() {
               </select>
             </div>
             <div className="field">
-              <label>Target Province</label>
-              <input
-                className="input"
-                value={adForm.target_province}
-                onChange={(e) => setAdForm({ ...adForm, target_province: e.target.value })}
-              />
-            </div>
-            <div className="field">
               <label>Target Category</label>
               <select
                 className="select"
@@ -514,6 +1023,13 @@ export function OwnerDashboard() {
                 <option value="tours">Tours</option>
               </select>
             </div>
+          </div>
+
+          <div>
+            <label style={{ display: 'block', marginBottom: 6, fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
+              Target Location (Province & District)
+            </label>
+            <LocationCascader value={adLoc} onChange={setAdLoc} includeSpecificPlace={false} showDsAndTown={false} compact />
           </div>
 
           <div className="form-grid">
@@ -569,6 +1085,332 @@ export function OwnerDashboard() {
             Submit Advertisement for Approval
           </button>
         </form>
+      )}
+
+      {tab === 'shop' && (
+        <form onSubmit={handleSaveShop} className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+            <div>
+              <h2 style={{ margin: 0 }}>{shop ? `My Marketplace Shop Profile (#${shop.id})` : 'Create Marketplace Shop Profile'}</h2>
+              {shop && (
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 6, alignItems: 'center' }}>
+                  <span className={`badge ${statusBadge(shop.status)}`}>{shop.status}</span>
+                  {shop.status === 'APPROVED' && (
+                    <Link to={`/marketplace/shop/${shop.id}`} style={{ color: 'var(--green-bright)', fontSize: '0.84rem', textDecoration: 'underline' }}>
+                      View Public Shop Storefront
+                    </Link>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="alert alert-info" style={{ marginBottom: 0 }}>
+            Every new or updated shop stays <strong>PENDING</strong> until approved by an Admin. Your shop and products only appear publicly after Admin approval.
+            {shop?.admin_notes ? <div style={{ marginTop: 6 }}><strong>Admin Notes:</strong> {shop.admin_notes}</div> : null}
+          </div>
+
+          <div className="form-grid">
+            <div className="field">
+              <label>Shop Name *</label>
+              <input className="input" value={shopForm.name} onChange={(e) => setShopForm({ ...shopForm, name: e.target.value })} required />
+            </div>
+            <div className="field">
+              <label>Shop Category</label>
+              <select className="select" value={shopForm.category} onChange={(e) => setShopForm({ ...shopForm, category: e.target.value })}>
+                {PRODUCT_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                <option value="General Marketplace">General Marketplace</option>
+              </select>
+            </div>
+            <div className="field field-wide">
+              <label>Tagline</label>
+              <input className="input" placeholder="e.g., Authentic Ceylon Teas & Artisanal Gifts" value={shopForm.tagline} onChange={(e) => setShopForm({ ...shopForm, tagline: e.target.value })} />
+            </div>
+          </div>
+
+          <div className="field">
+            <label>Shop Description *</label>
+            <textarea className="textarea" value={shopForm.description} onChange={(e) => setShopForm({ ...shopForm, description: e.target.value })} required />
+          </div>
+
+          <h3 style={{ margin: '4px 0 0', fontSize: '1rem' }}>Shop Location (Sri Lanka)</h3>
+          <LocationCascader value={shopLoc} onChange={setShopLoc} includeSpecificPlace={false} />
+
+          <div className="form-grid">
+            <div className="field">
+              <label>Street Address</label>
+              <input className="input" value={shopForm.address} onChange={(e) => setShopForm({ ...shopForm, address: e.target.value })} />
+            </div>
+            <div className="field">
+              <label>WhatsApp Number *</label>
+              <input className="input" placeholder="+94771234567" value={shopForm.whatsapp_number} onChange={(e) => setShopForm({ ...shopForm, whatsapp_number: e.target.value })} required />
+            </div>
+            <div className="field">
+              <label>Contact Phone</label>
+              <input className="input" value={shopForm.contact_phone} onChange={(e) => setShopForm({ ...shopForm, contact_phone: e.target.value })} />
+            </div>
+            <div className="field">
+              <label>Contact Email</label>
+              <input type="email" className="input" value={shopForm.contact_email} onChange={(e) => setShopForm({ ...shopForm, contact_email: e.target.value })} />
+            </div>
+            <div className="field">
+              <label>Website URL</label>
+              <input className="input" placeholder="https://www.yourshop.lk" value={shopForm.website_url} onChange={(e) => setShopForm({ ...shopForm, website_url: e.target.value })} />
+            </div>
+          </div>
+
+          <div className="form-grid">
+            <div className="field">
+              <label><UploadCloud size={14} style={{ verticalAlign: 'middle' }} /> Shop Logo</label>
+              <input type="file" accept="image/*" className="input" onChange={(e) => handleShopImageUpload('logo_image', e)} />
+              {shopForm.logo_image && (
+                <img src={assetUrl(shopForm.logo_image)} alt="Shop logo" style={{ width: 84, height: 84, objectFit: 'cover', borderRadius: 10, marginTop: 6 }} />
+              )}
+            </div>
+            <div className="field">
+              <label><UploadCloud size={14} style={{ verticalAlign: 'middle' }} /> Shop Banner</label>
+              <input type="file" accept="image/*" className="input" onChange={(e) => handleShopImageUpload('banner_image', e)} />
+              {shopForm.banner_image && (
+                <img src={assetUrl(shopForm.banner_image)} alt="Shop banner" style={{ width: 160, height: 84, objectFit: 'cover', borderRadius: 10, marginTop: 6 }} />
+              )}
+            </div>
+          </div>
+
+          <button type="submit" className="btn btn-primary" style={{ alignSelf: 'flex-start' }}>
+            {shop ? 'Save & Resubmit Shop for Approval' : 'Create Shop & Submit for Approval'}
+          </button>
+        </form>
+      )}
+
+      {tab === 'products' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+          {!shop ? (
+            <div className="panel">
+              <h2 style={{ marginTop: 0 }}>Create Your Shop Profile First</h2>
+              <p style={{ color: 'var(--text-muted)' }}>
+                You need a Shop profile before submitting products to the Marketplace.
+              </p>
+              <button type="button" className="btn btn-primary btn-sm" onClick={() => switchTab('shop')}>
+                <Store size={14} /> Go to My Shop
+              </button>
+            </div>
+          ) : (
+            <form onSubmit={handleCreateOrUpdateProduct} className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                <h2 style={{ margin: 0 }}>
+                  {editingProductId ? `Edit & Resubmit Product #${editingProductId}` : `Add Product to "${shop.name}"`}
+                </h2>
+                {editingProductId && (
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={resetProductForm}>
+                    Cancel Edit
+                  </button>
+                )}
+              </div>
+
+              <div className="alert alert-info" style={{ marginBottom: 0 }}>
+                Products start as <strong>PENDING</strong> and only become visible on Marketplace once both the Product and your Shop are <strong>APPROVED</strong> by an Admin.
+              </div>
+
+              <div className="form-grid">
+                <div className="field">
+                  <label>Product Name *</label>
+                  <input className="input" value={productForm.name} onChange={(e) => setProductForm({ ...productForm, name: e.target.value })} required />
+                </div>
+                <div className="field">
+                  <label>Category *</label>
+                  <select className="select" value={productForm.category} onChange={(e) => setProductForm({ ...productForm, category: e.target.value })}>
+                    {PRODUCT_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                </div>
+                <div className="field">
+                  <label>Price (LKR) *</label>
+                  <input type="number" min={0} className="input" value={productForm.price_lkr} onChange={(e) => setProductForm({ ...productForm, price_lkr: Number(e.target.value) })} required />
+                </div>
+                <div className="field">
+                  <label>Price Unit</label>
+                  <input className="input" placeholder="per item / per pack / per kg" value={productForm.price_unit} onChange={(e) => setProductForm({ ...productForm, price_unit: e.target.value })} />
+                </div>
+                <div className="field">
+                  <label>Quantity Available *</label>
+                  <input type="number" min={0} className="input" value={productForm.quantity} onChange={(e) => setProductForm({ ...productForm, quantity: Number(e.target.value) })} required />
+                </div>
+                <div className="field">
+                  <label>Availability *</label>
+                  <select className="select" value={productForm.availability} onChange={(e) => setProductForm({ ...productForm, availability: e.target.value })}>
+                    {PRODUCT_AVAILABILITY.map((a) => <option key={a} value={a}>{a}</option>)}
+                  </select>
+                </div>
+                <div className="field">
+                  <label>WhatsApp Contact *</label>
+                  <input className="input" value={productForm.whatsapp_number} onChange={(e) => setProductForm({ ...productForm, whatsapp_number: e.target.value })} required />
+                </div>
+                <div className="field">
+                  <label>Delivery / Pickup Info</label>
+                  <input className="input" value={productForm.pickup_or_delivery} onChange={(e) => setProductForm({ ...productForm, pickup_or_delivery: e.target.value })} />
+                </div>
+              </div>
+
+              <div className="field">
+                <label>Short Description</label>
+                <input className="input" value={productForm.short_description} onChange={(e) => setProductForm({ ...productForm, short_description: e.target.value })} />
+              </div>
+              <div className="field">
+                <label>Full Product Description *</label>
+                <textarea className="textarea" value={productForm.description} onChange={(e) => setProductForm({ ...productForm, description: e.target.value })} required />
+              </div>
+
+              <div className="field">
+                <label><UploadCloud size={14} style={{ verticalAlign: 'middle' }} /> Upload Product Images (stored in /uploads)</label>
+                <input type="file" multiple accept="image/*" className="input" onChange={handleProductPhotoUpload} />
+                {productForm.images.length > 0 && (
+                  <div style={{ display: 'flex', gap: 10, marginTop: 8, flexWrap: 'wrap' }}>
+                    {productForm.images.map((u, idx) => (
+                      <img key={u + idx} src={assetUrl(u)} alt="Product" style={{ width: 96, height: 64, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--border-strong)' }} />
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <button type="submit" className="btn btn-primary" style={{ alignSelf: 'flex-start' }}>
+                {editingProductId ? 'Save & Resubmit Product for Approval' : 'Submit Product for Admin Approval'}
+              </button>
+            </form>
+          )}
+
+          <div className="panel">
+            <h2 style={{ marginTop: 0 }}>My Submitted Marketplace Products ({products.length})</h2>
+            {products.length === 0 ? (
+              <p style={{ color: 'var(--text-muted)' }}>No products submitted yet.</p>
+            ) : (
+              <div className="table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Product</th>
+                      <th>Category</th>
+                      <th>Price</th>
+                      <th>Stock</th>
+                      <th>Status</th>
+                      <th>Admin Notes</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {products.map((p) => (
+                      <tr key={p.id}>
+                        <td>
+                          <Link to={`/marketplace/product/${p.id}`} style={{ color: 'var(--green-bright)', fontWeight: 700 }}>
+                            {p.name}
+                          </Link>
+                        </td>
+                        <td>{p.category}</td>
+                        <td>{formatLkr(p.price_lkr, p.price_unit)}</td>
+                        <td>{p.quantity} ({p.availability})</td>
+                        <td><span className={`badge ${statusBadge(p.status)}`}>{p.status}</span></td>
+                        <td>{p.admin_notes || '—'}</td>
+                        <td>
+                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                            <button type="button" className="btn btn-secondary btn-sm" onClick={() => startEditProduct(p)}>
+                              <Pencil size={13} /> Edit / Resubmit
+                            </button>
+                            <button type="button" className="btn btn-danger btn-sm" onClick={() => handleDeleteProduct(p.id)}>
+                              <Trash2 size={13} /> Delete
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {tab === 'marketplace-enquiries' && (
+        <div className="panel">
+          <h2 style={{ marginTop: 0 }}>Marketplace Product Enquiries ({marketEnquiries.length})</h2>
+          {marketEnquiries.length === 0 ? (
+            <p style={{ color: 'var(--text-muted)' }}>No product enquiries received yet.</p>
+          ) : (
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Customer</th>
+                    <th>Product</th>
+                    <th>Qty</th>
+                    <th>Message</th>
+                    <th>WhatsApp Consent</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {marketEnquiries.map((pe) => {
+                    const waAllowed = Boolean(pe.whatsapp_consent && pe.customer_whatsapp);
+                    const waUrl = waAllowed
+                      ? buildWhatsAppUrl(
+                          pe.customer_whatsapp,
+                          `Hello ${pe.customer_name}, following up on your enquiry #${pe.id} for "${pe.product_name}" on Tripadvisor 2U Marketplace.`
+                        )
+                      : '';
+                    return (
+                      <tr key={pe.id}>
+                        <td>
+                          <strong>{pe.customer_name}</strong>
+                          <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>{pe.customer_email}</div>
+                          <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
+                            {pe.customer_phone} {waAllowed ? `• WA: ${pe.customer_whatsapp}` : ''}
+                          </div>
+                        </td>
+                        <td>
+                          <strong>{pe.product_name}</strong>
+                          <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>{formatLkr(pe.price_lkr)}</div>
+                        </td>
+                        <td>{pe.quantity_requested}</td>
+                        <td style={{ maxWidth: 260 }}>{pe.message}</td>
+                        <td>
+                          <span className={`badge ${pe.whatsapp_consent ? 'badge-green' : 'badge-rose'}`}>
+                            {pe.whatsapp_consent ? 'Consent Granted' : 'No Consent'}
+                          </span>
+                        </td>
+                        <td><span className="badge badge-amber">{pe.status}</span></td>
+                        <td>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                            {waAllowed ? (
+                              <a href={waUrl} target="_blank" rel="noopener noreferrer" className="btn btn-whatsapp btn-sm">
+                                <MessageCircle size={13} /> WhatsApp Customer
+                              </a>
+                            ) : (
+                              <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Use email/phone only</span>
+                            )}
+                            <input
+                              className="input"
+                              style={{ minWidth: 160, padding: '6px 8px', fontSize: '0.8rem' }}
+                              placeholder="Seller note..."
+                              value={sellerEnqNotes[pe.id] ?? pe.seller_notes ?? ''}
+                              onChange={(e) => setSellerEnqNotes({ ...sellerEnqNotes, [pe.id]: e.target.value })}
+                            />
+                            <div style={{ display: 'flex', gap: 6 }}>
+                              <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleMarketEnquiryStatus(pe.id, 'CONTACTED')}>
+                                Contacted
+                              </button>
+                              <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleMarketEnquiryStatus(pe.id, 'RESOLVED')}>
+                                Resolve
+                              </button>
+                            </div>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
       )}
     </div>
   );

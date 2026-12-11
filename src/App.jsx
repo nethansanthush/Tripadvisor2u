@@ -14,6 +14,9 @@ import { LoginPage, RegisterPage } from './pages/AuthPages';
 import { CustomerDashboard } from './pages/CustomerDashboard';
 import { OwnerDashboard } from './pages/OwnerDashboard';
 import { AdminDashboard } from './pages/AdminDashboard';
+import { MarketplacePage } from './pages/MarketplacePage';
+import { ProductDetailPage } from './pages/ProductDetailPage';
+import { ShopDetailPage } from './pages/ShopDetailPage';
 
 function AppShell() {
   const [enquiryListing, setEnquiryListing] = useState(null);
@@ -32,6 +35,10 @@ function AppShell() {
           <Route path="/transport" element={<TransportPage onEnquire={setEnquiryListing} onBook={setBookingListing} />} />
           <Route path="/tours" element={<CategoryPage categoryKey="tours" onEnquire={setEnquiryListing} onBook={setBookingListing} />} />
           <Route path="/deals" element={<CategoryPage categoryKey="deals" onEnquire={setEnquiryListing} onBook={setBookingListing} />} />
+          <Route path="/marketplace" element={<MarketplacePage />} />
+          <Route path="/marketing" element={<Navigate to="/marketplace" replace />} />
+          <Route path="/marketplace/product/:id" element={<ProductDetailPage />} />
+          <Route path="/marketplace/shop/:id" element={<ShopDetailPage />} />
           <Route path="/search" element={<SearchPage onEnquire={setEnquiryListing} onBook={setBookingListing} />} />
           <Route path="/listing/:id" element={<ListingDetailPage onEnquire={setEnquiryListing} onBook={setBookingListing} />} />
           <Route path="/login" element={<LoginPage />} />

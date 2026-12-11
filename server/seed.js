@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { db } from './db.js';
 import { hashPassword } from './auth.js';
 import { ensureSeedImages } from './seed-images.js';
@@ -21,49 +22,61 @@ export function seedDatabase() {
     }
   };
 
-  const syncAdminIdentity = () => {
-    db.prepare(
-      "UPDATE users SET name = 'Nilanpriya Dissanayaka', email = 'nilan1616@gmail.com', phone = '+942336222', whatsapp = '+94775554515', password_hash = ?, status = 'APPROVED' WHERE role = 'admin'"
-    ).run(hashPassword('NSE@123nm'));
-  };
-
   const userCount = db.prepare('SELECT COUNT(*) as c FROM users').get().c;
   if (userCount > 0) {
-    syncAdminIdentity();
+    // Preserve all existing users and admin credentials without overwriting them on restart.
     backfillMissingWebsites();
     return;
   }
 
+  const adminName = process.env.ADMIN_NAME?.trim() || 'Nilanpriya Dissanayaka';
+  const adminEmail = (process.env.ADMIN_EMAIL?.trim() || 'nilan1616@gmail.com').toLowerCase();
+  const adminPhone = process.env.ADMIN_PHONE?.trim() || '+942336222';
+  const adminWhatsapp = process.env.ADMIN_WHATSAPP?.trim() || '+94775554515';
+  const adminInitialPassword = process.env.ADMIN_INITIAL_PASSWORD?.trim();
+  const adminPassword = adminInitialPassword || crypto.randomBytes(16).toString('hex');
+  if (!adminInitialPassword) {
+    console.warn(
+      `[seed] ADMIN_INITIAL_PASSWORD was not set; seeded admin (${adminEmail}) with a randomized locked password.`
+    );
+  }
+
   const insertUser = db.prepare(`
     INSERT INTO users (name, email, password_hash, role, phone, whatsapp, status, approved_by)
-    VALUES (?, ?, ?, ?, ?, ?, 'APPROVED', 'Nilanpriya Dissanayaka')
+    VALUES (?, ?, ?, ?, ?, ?, 'APPROVED', ?)
   `);
 
   const adminId = insertUser.run(
-    'Nilanpriya Dissanayaka',
-    'nilan1616@gmail.com',
-    hashPassword('NSE@123nm'),
+    adminName,
+    adminEmail,
+    hashPassword(adminPassword),
     'admin',
-    '+942336222',
-    '+94775554515'
+    adminPhone,
+    adminWhatsapp,
+    adminName
   ).lastInsertRowid;
+
+  const ownerPassword = process.env.SEED_OWNER_PASSWORD?.trim() || crypto.randomBytes(16).toString('hex');
+  const customerPassword = process.env.SEED_CUSTOMER_PASSWORD?.trim() || crypto.randomBytes(16).toString('hex');
 
   const ownerId = insertUser.run(
     'Dilshan Jayawardena (Ceylon Hospitality)',
     'owner@trip2u.lk',
-    hashPassword('Owner@2026!'),
+    hashPassword(ownerPassword),
     'business_owner',
     '+94 77 450 2211',
-    '+94774502211'
+    '+94774502211',
+    adminName
   ).lastInsertRowid;
 
   const customerId = insertUser.run(
     'Amaya Senanayake',
     'customer@trip2u.lk',
-    hashPassword('Customer@2026!'),
+    hashPassword(customerPassword),
     'customer',
     '+94 71 890 3344',
-    '+94718903344'
+    '+94718903344',
+    adminName
   ).lastInsertRowid;
 
   const insertListing = db.prepare(`

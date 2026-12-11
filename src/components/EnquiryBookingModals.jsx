@@ -224,10 +224,37 @@ export function BookingModal({ listing, onClose }) {
     );
   }
 
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const guestCount = Math.max(1, Number(form.guests || 1));
+  let nights = 1;
+  if (form.check_in_date && form.check_out_date) {
+    const d1 = new Date(`${form.check_in_date}T00:00:00Z`);
+    const d2 = new Date(`${form.check_out_date}T00:00:00Z`);
+    const diff = Math.round((d2 - d1) / (1000 * 60 * 60 * 24));
+    if (diff > 0) nights = diff;
+  }
+  const baseUnit = Number(listing.price_lkr || 0);
+  const multiplier = listing.category === 'hotels' || listing.category === 'transport' ? nights : guestCount;
+  const discountFactor =
+    listing.is_deal && listing.deal_discount_percent > 0 ? 1 - listing.deal_discount_percent / 100 : 1;
+  const estimatedTotal = Math.round(baseUnit * multiplier * discountFactor);
+
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setSubmitting(true);
     setError('');
+    if (!form.check_in_date) {
+      setError('Check-in / start date is required.');
+      return;
+    }
+    if (form.check_in_date < todayIso) {
+      setError('Check-in / start date cannot be in the past.');
+      return;
+    }
+    if (form.check_out_date && form.check_out_date < form.check_in_date) {
+      setError('Check-out / end date cannot be earlier than check-in date.');
+      return;
+    }
+    setSubmitting(true);
     try {
       const res = await apiRequest('/api/bookings', {
         method: 'POST',
@@ -262,6 +289,17 @@ export function BookingModal({ listing, onClose }) {
               Booking #{saved.id} confirmed & saved! Total: {formatLkr(saved.total_price_lkr)}.
             </div>
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+              <a
+                href={buildWhatsAppUrl(
+                  listing.whatsapp_number,
+                  `Hello ${listing.name}, I confirmed Booking #${saved.id} on Tripadvisor 2U (${saved.check_in_date}${saved.check_out_date ? ` to ${saved.check_out_date}` : ''}, ${saved.guests} guest(s), Total ${formatLkr(saved.total_price_lkr)}).`
+                )}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-whatsapp"
+              >
+                <MessageCircle size={16} /> Message Partner on WhatsApp
+              </a>
               <Link to="/dashboard/customer" className="btn btn-primary" onClick={onClose}>
                 View in Customer Dashboard
               </Link>
@@ -279,6 +317,7 @@ export function BookingModal({ listing, onClose }) {
                 <input
                   type="date"
                   className="input"
+                  min={todayIso}
                   value={form.check_in_date}
                   onChange={(e) => setForm({ ...form, check_in_date: e.target.value })}
                   required
@@ -289,6 +328,7 @@ export function BookingModal({ listing, onClose }) {
                 <input
                   type="date"
                   className="input"
+                  min={form.check_in_date || todayIso}
                   value={form.check_out_date}
                   onChange={(e) => setForm({ ...form, check_out_date: e.target.value })}
                 />
@@ -323,6 +363,23 @@ export function BookingModal({ listing, onClose }) {
                 onChange={(e) => setForm({ ...form, notes: e.target.value })}
               />
             </div>
+            <div style={{ padding: 12, borderRadius: 10, background: '#06140c', border: '1px solid var(--border-subtle)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+              <span style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
+                Estimated Total ({listing.category === 'hotels' || listing.category === 'transport' ? `${nights} night(s)/day(s)` : `${guestCount} guest(s)`}
+                {listing.is_deal && listing.deal_discount_percent > 0 ? ` • ${listing.deal_discount_percent}% Deal Applied` : ''})
+              </span>
+              <strong style={{ color: 'var(--green-bright)', fontSize: '1.05rem' }}>
+                {formatLkr(estimatedTotal)}
+              </strong>
+            </div>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.84rem', color: 'var(--text-secondary)', cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={form.whatsapp_consent}
+                onChange={(e) => setForm({ ...form, whatsapp_consent: e.target.checked })}
+              />
+              I give permission to contact me via WhatsApp regarding this booking.
+            </label>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
               <button type="button" className="btn btn-secondary" onClick={onClose}>
                 Cancel

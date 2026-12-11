@@ -1,10 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" width="800" height="450">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#0b2518"/><stop offset="100%" stop-color="#164e32"/></linearGradient>
-    <radialGradient id="glow" cx="72%" cy="24%" r="55%"><stop offset="0%" stop-color="#facc15" stop-opacity="0.28"/><stop offset="100%" stop-color="#0b2518" stop-opacity="0"/></radialGradient>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b2518"/>
+      <stop offset="100%" stop-color="#164e32"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="72%" cy="24%" r="55%">
+      <stop offset="0%" stop-color="#facc15" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#0b2518" stop-opacity="0"/>
+    </radialGradient>
   </defs>
-  <rect width="800" height="450" fill="url(#bg)"/><rect width="800" height="450" fill="url(#glow)"/>
+  <rect width="800" height="450" fill="url(#bg)"/>
+  <rect width="800" height="450" fill="url(#glow)"/>
   <path d="M0 380 Q240 310 480 355 T800 325 L800 450 L0 450 Z" fill="#061910"/>
+              <path d="M620 380 C625 270 650 200 685 150 M685 150 C645 145 615 165 595 190 M685 150 C715 135 745 150 765 175 M685 150 C665 110 635 100 605 112" stroke="#facc15" stroke-width="3.5" fill="none" opacity="0.65"/>
   <rect x="36" y="34" width="218" height="30" rx="15" fill="#03120b" fill-opacity="0.72" stroke="#facc15" stroke-opacity="0.45"/>
   <text x="145" y="53" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="600" fill="#facc15" text-anchor="middle" letter-spacing="1.2">SRI LANKA • TRIPADVISOR 2U</text>
   <text x="40" y="366" font-family="Segoe UI, Arial, sans-serif" font-size="28" font-weight="700" fill="#f8fafc">Kotte Spice Verandah</text>
