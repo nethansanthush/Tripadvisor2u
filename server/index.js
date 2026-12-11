@@ -44,6 +44,12 @@ app.use('/Tripadvisor2u/seed-images', express.static(path.join(PUBLIC_DIR, 'seed
 app.get(['/manifest.webmanifest', '/Tripadvisor2u/manifest.webmanifest'], (_req, res) => {
   res.type('application/manifest+json').sendFile(path.join(PUBLIC_DIR, 'manifest.webmanifest'));
 });
+app.get('/robots.txt', (_req, res) => {
+  res.type('text/plain').sendFile(path.join(PUBLIC_DIR, 'robots.txt'));
+});
+app.get('/sitemap.xml', (_req, res) => {
+  res.type('application/xml').sendFile(path.join(PUBLIC_DIR, 'sitemap.xml'));
+});
 
 const storage = multer.diskStorage({
   destination: (_req, _file, cb) => cb(null, UPLOADS_DIR),
