@@ -37,7 +37,7 @@ export function OwnerDashboard() {
 
   const [loc, setLoc] = useState({ province: '', district: '', ds_division: '', town: '' });
   const [shopLoc, setShopLoc] = useState({ province: '', district: '', ds_division: '', town: '' });
-  const [adLoc, setAdLoc] = useState({ province: 'Western Province', district: 'Colombo', ds_division: '', town: '' });
+  const [adLoc, setAdLoc] = useState({ province: 'Western', district: 'Colombo', ds_division: '', town: '' });
   const FUEL_TYPES = ['Diesel', 'Petrol', 'Hybrid', 'Electric'];
   const TRANSMISSION_TYPES = ['Automatic', 'Manual'];
   const defaultVehicleForm = (transportType = 'Car Rentals') => ({
@@ -77,7 +77,7 @@ export function OwnerDashboard() {
     ad_type: ADVERTISEMENT_TYPES[0],
     title: '',
     description: '',
-    target_province: 'Western Province',
+    target_province: 'Western',
     target_district: 'Colombo',
     target_category: 'hotels',
     discount_text: '',

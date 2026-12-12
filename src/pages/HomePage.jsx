@@ -7,14 +7,14 @@ import { LocationCascader } from '../components/LocationCascader';
 import { ListingCard } from '../components/ListingCard';
 
 const POPULAR_DESTINATIONS = [
-  { name: 'Nugegoda & Kotte', province: 'Western Province', district: 'Colombo', ds_division: 'Sri Jayawardenepura Kotte', town: 'Nugegoda', tag: 'Wetland Retreats & Dining' },
-  { name: 'Colombo City', province: 'Western Province', district: 'Colombo', ds_division: 'Colombo', town: '', tag: 'Executive Stays & Heritage' },
-  { name: 'Galle Fort', province: 'Southern Province', district: 'Galle', ds_division: 'Galle Four Gravets', town: 'Galle Fort', tag: 'Dutch Ramparts & Villas' },
-  { name: 'Ella Highlands', province: 'Uva Province', district: 'Badulla', ds_division: 'Ella', town: '', tag: 'Nine Arch & Misty Tea' },
-  { name: 'Sigiriya & Dambulla', province: 'Central Province', district: 'Matale', ds_division: 'Dambulla', town: '', tag: 'UNESCO Rock Fortress' },
-  { name: 'Kandy Royal City', province: 'Central Province', district: 'Kandy', ds_division: 'Kandy Four Gravets', town: 'Kandy City', tag: 'Temple of the Tooth' },
-  { name: 'Yala & Mirissa', province: 'Southern Province', district: '', ds_division: '', town: '', tag: 'Leopard Safaris & Whales' },
-  { name: 'Nuwara Eliya', province: 'Central Province', district: 'Nuwara Eliya', ds_division: 'Nuwara Eliya', town: '', tag: 'Tea Estates & Cool Hills' },
+  { name: 'Nugegoda & Kotte', province: 'Western', district: 'Colombo', ds_division: 'Sri Jayawardenepura Kotte', town: 'Nugegoda', tag: 'Wetland Retreats & Dining' },
+  { name: 'Colombo City', province: 'Western', district: 'Colombo', ds_division: 'Colombo', town: '', tag: 'Executive Stays & Heritage' },
+  { name: 'Galle Fort', province: 'Southern', district: 'Galle', ds_division: 'Galle', town: 'Fort', tag: 'Dutch Ramparts & Villas' },
+  { name: 'Ella Highlands', province: 'Uva', district: 'Badulla', ds_division: 'Ella', town: '', tag: 'Nine Arch & Misty Tea' },
+  { name: 'Sigiriya & Dambulla', province: 'Central', district: 'Matale', ds_division: 'Dambulla', town: '', tag: 'UNESCO Rock Fortress' },
+  { name: 'Kandy Royal City', province: 'Central', district: 'Kandy', ds_division: 'Kandy', town: 'Kandy', tag: 'Temple of the Tooth' },
+  { name: 'Yala & Mirissa', province: 'Southern', district: '', ds_division: '', town: '', tag: 'Leopard Safaris & Whales' },
+  { name: 'Nuwara Eliya', province: 'Central', district: 'Nuwara Eliya', ds_division: 'Nuwara Eliya', town: '', tag: 'Tea Estates & Cool Hills' },
 ];
 
 export function HomePage({ onEnquire, onBook }) {

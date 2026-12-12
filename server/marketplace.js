@@ -1,4 +1,5 @@
 import express from 'express';
+import { getProvinceVariants, getDistrictVariants } from './locations.js';
 
 const ALLOWED_MODERATION_STATUSES = ['PENDING', 'APPROVED', 'REJECTED', 'CHANGES_REQUESTED'];
 const ALLOWED_AVAILABILITY = ['In Stock', 'Limited Stock', 'Made to Order', 'Out of Stock'];
@@ -76,12 +77,14 @@ export function createMarketplaceRouter({
       params.push(Number(shop_id));
     }
     if (province) {
-      clauses.push('s.province = ?');
-      params.push(String(province).trim());
+      const pVars = getProvinceVariants(province);
+      clauses.push(`s.province IN (${pVars.map(() => '?').join(', ')})`);
+      params.push(...pVars);
     }
     if (district) {
-      clauses.push('s.district = ?');
-      params.push(String(district).trim());
+      const dVars = getDistrictVariants(district);
+      clauses.push(`s.district IN (${dVars.map(() => '?').join(', ')})`);
+      params.push(...dVars);
     }
     if (availability && availability !== 'all') {
       clauses.push('p.availability = ?');
@@ -215,12 +218,14 @@ export function createMarketplaceRouter({
       params.push(String(category).trim());
     }
     if (province) {
-      clauses.push('s.province = ?');
-      params.push(String(province).trim());
+      const pVars = getProvinceVariants(province);
+      clauses.push(`s.province IN (${pVars.map(() => '?').join(', ')})`);
+      params.push(...pVars);
     }
     if (district) {
-      clauses.push('s.district = ?');
-      params.push(String(district).trim());
+      const dVars = getDistrictVariants(district);
+      clauses.push(`s.district IN (${dVars.map(() => '?').join(', ')})`);
+      params.push(...dVars);
     }
     if (featured === '1' || featured === 'true') {
       clauses.push('s.is_featured = 1');
@@ -697,8 +702,9 @@ export function createMarketplaceRouter({
       shopParams.push(String(status).trim());
     }
     if (province) {
-      shopClauses.push('s.province = ?');
-      shopParams.push(String(province).trim());
+      const pVars = getProvinceVariants(province);
+      shopClauses.push(`s.province IN (${pVars.map(() => '?').join(', ')})`);
+      shopParams.push(...pVars);
     }
     if (String(q).trim()) {
       const like = `%${String(q).trim()}%`;

@@ -20,7 +20,7 @@ import {
   sanitizeOwnerProfileForPublic,
 } from './db.js';
 import { seedDatabase } from './seed.js';
-import { SRI_LANKA_LOCATIONS } from './locations.js';
+import { SRI_LANKA_LOCATIONS, matchesLocation, getCanonicalLocation } from './locations.js';
 import { createMarketplaceRouter } from './marketplace.js';
 import { createNotification, notifyAdmins, createNotificationsRouter } from './notifications.js';
 import { getWhatsAppConfigStatus, maskWhatsAppByConsent } from './whatsapp.js';
@@ -803,22 +803,16 @@ app.get('/api/listings', (req, res) => {
   const rows = db.prepare(sql).all(...params);
   let publicListings = rows.map((r) => sanitizeListingForPublic(hydrateListing(r)));
 
-  if (province) {
-    publicListings = publicListings.filter((item) => item.province === province);
-  }
-  if (district) {
-    publicListings = publicListings.filter((item) => item.district === district);
-  }
-  if (ds_division) {
-    publicListings = publicListings.filter((item) => item.ds_division === ds_division);
-  }
-  if (town) {
-    publicListings = publicListings.filter((item) => item.town === town);
+  if (province || district || ds_division || town) {
+    publicListings = publicListings.filter((item) =>
+      matchesLocation(item, { province, district, ds_division, town })
+    );
   }
   const qNeedle = String(q).trim().toLowerCase();
   if (qNeedle) {
-    publicListings = publicListings.filter((item) =>
-      [
+    publicListings = publicListings.filter((item) => {
+      const canonLoc = getCanonicalLocation(item);
+      return [
         item.name,
         item.short_description,
         item.description,
@@ -826,13 +820,17 @@ app.get('/api/listings', (req, res) => {
         item.district,
         item.ds_division,
         item.town,
+        canonLoc.province,
+        canonLoc.district,
+        canonLoc.ds_division,
+        canonLoc.town,
         item.category,
         item.transport_type,
         item.deal_title,
       ]
         .filter(Boolean)
-        .some((val) => String(val).toLowerCase().includes(qNeedle))
-    );
+        .some((val) => String(val).toLowerCase().includes(qNeedle));
+    });
   }
 
   res.json({ listings: publicListings });

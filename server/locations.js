@@ -1,4 +1,7 @@
-export const SRI_LANKA_LOCATIONS = {
+import { CANONICAL_LOCATIONS_TREE, CANONICAL_SRI_LANKA_LOCATIONS } from './locations-data.js';
+
+// Legacy 41-DS dataset preserved for reference and backward compatibility with stored DB values.
+export const LEGACY_SRI_LANKA_LOCATIONS = {
   country: 'Sri Lanka',
   provinces: [
     {
@@ -337,3 +340,263 @@ export const SRI_LANKA_LOCATIONS = {
     },
   ],
 };
+
+// Authoritative canonical hierarchy served to public/app location cascaders.
+export const SRI_LANKA_LOCATIONS = CANONICAL_SRI_LANKA_LOCATIONS;
+export { CANONICAL_LOCATIONS_TREE, CANONICAL_SRI_LANKA_LOCATIONS };
+
+export const LOCATION_ALIASES = {
+  provinces: {
+    'western province': 'Western',
+    western: 'Western',
+    'central province': 'Central',
+    central: 'Central',
+    'southern province': 'Southern',
+    southern: 'Southern',
+    'northern province': 'Northern',
+    northern: 'Northern',
+    'eastern province': 'Eastern',
+    eastern: 'Eastern',
+    'north western province': 'North Western',
+    'north western': 'North Western',
+    'north central province': 'North Central',
+    'north central': 'North Central',
+    'uva province': 'Uva',
+    uva: 'Uva',
+    'sabaragamuwa province': 'Sabaragamuwa',
+    sabaragamuwa: 'Sabaragamuwa',
+  },
+  // District-scoped unambiguous DS Division aliases (`District|lowercaseLegacyDs` -> canonical DS Division)
+  dsDivisions: {
+    'Kandy|kandy four gravets': 'Kandy',
+    'Galle|galle four gravets': 'Galle',
+    'Galle|bentota': 'Benthota',
+    'Ampara|pottuvil': 'Pothuvil',
+    'Batticaloa|manmunai north': 'Batticaloa',
+    'Mannar|mannar town': 'Mannar',
+    'Trincomalee|trincomalee town & gravets': 'Trincomalee',
+  },
+  // District-scoped unambiguous Town/Area aliases (`District|lowercaseLegacyTown` -> canonical Town/Area)
+  towns: {
+    'Galle|galle fort': 'Fort',
+    'Kandy|kandy city': 'Kandy',
+    'Badulla|ella town': 'Ella',
+    'Matale|matale town': 'Matale',
+    'Nuwara Eliya|nuwara eliya town': 'Nuwara Eliya',
+    'Polonnaruwa|polonnaruwa ancient city': 'Polonnaruwa',
+    'Ampara|ampara town': 'Ampara',
+    'Ampara|pottuvil': 'Pothuvil',
+    'Batticaloa|batticaloa town': 'Batticaloa',
+    'Batticaloa|valachchenai': 'Valaichchenai',
+    'Jaffna|jaffna town': 'Jaffna',
+    'Kilinochchi|kilinochchi town': 'Kilinochchi',
+    'Mannar|mannar town': 'Mannar',
+    'Mullaitivu|mullaitivu town': 'Mullaitivu',
+    'Vavuniya|vavuniya town': 'Vavuniya',
+    'Kurunegala|kurunegala town': 'Kurunegala',
+    'Ratnapura|ratnapura city': 'Ratnapura',
+  },
+};
+
+// Build fast canonical lookup indexes once at startup (strictly unambiguous lookups).
+const CANONICAL_PROVINCE_BY_LOWER = new Map();
+const CANONICAL_DISTRICT_BY_LOWER = new Map();
+const CANONICAL_DS_BY_DISTRICT_AND_LOWER = new Map();
+const CANONICAL_TOWN_BY_DS_AND_LOWER = new Map();
+const CANONICAL_TOWN_UNIQUE_DS_BY_DISTRICT = new Map();
+
+for (const [provName, districtsObj] of Object.entries(CANONICAL_LOCATIONS_TREE)) {
+  CANONICAL_PROVINCE_BY_LOWER.set(provName.toLowerCase(), provName);
+  for (const [distName, dsObj] of Object.entries(districtsObj)) {
+    CANONICAL_DISTRICT_BY_LOWER.set(distName.toLowerCase(), distName);
+    const townToDsSet = new Map();
+    for (const [dsName, towns] of Object.entries(dsObj)) {
+      CANONICAL_DS_BY_DISTRICT_AND_LOWER.set(`${distName}|${dsName.toLowerCase()}`, dsName);
+      for (const townName of towns) {
+        CANONICAL_TOWN_BY_DS_AND_LOWER.set(`${distName}|${dsName}|${townName.toLowerCase()}`, townName);
+        const tLower = townName.toLowerCase();
+        if (!townToDsSet.has(tLower)) townToDsSet.set(tLower, []);
+        townToDsSet.get(tLower).push({ dsName, townName });
+      }
+    }
+    for (const [tLower, entries] of townToDsSet.entries()) {
+      if (entries.length === 1) {
+        CANONICAL_TOWN_UNIQUE_DS_BY_DISTRICT.set(`${distName}|${tLower}`, entries[0]);
+      }
+    }
+  }
+}
+
+export function normalizeProvince(value) {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+  const lower = raw.toLowerCase();
+  if (LOCATION_ALIASES.provinces[lower]) {
+    return LOCATION_ALIASES.provinces[lower];
+  }
+  const stripped = lower.replace(/\s+province$/i, '').trim();
+  if (CANONICAL_PROVINCE_BY_LOWER.has(stripped)) {
+    return CANONICAL_PROVINCE_BY_LOWER.get(stripped);
+  }
+  return raw;
+}
+
+export function normalizeDistrict(value) {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+  return CANONICAL_DISTRICT_BY_LOWER.get(raw.toLowerCase()) || raw;
+}
+
+export function normalizeDsDivision(value, district = '') {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+  const canonDist = normalizeDistrict(district);
+  const lower = raw.toLowerCase();
+  if (canonDist) {
+    const direct = CANONICAL_DS_BY_DISTRICT_AND_LOWER.get(`${canonDist}|${lower}`);
+    if (direct) return direct;
+    const aliased = LOCATION_ALIASES.dsDivisions[`${canonDist}|${lower}`];
+    if (aliased) return aliased;
+  }
+  return raw;
+}
+
+export function normalizeTown(value, dsDivision = '', district = '') {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+  const canonDist = normalizeDistrict(district);
+  const canonDs = normalizeDsDivision(dsDivision, canonDist);
+  const lower = raw.toLowerCase();
+  if (canonDist && canonDs) {
+    const direct = CANONICAL_TOWN_BY_DS_AND_LOWER.get(`${canonDist}|${canonDs}|${lower}`);
+    if (direct) return direct;
+  }
+  if (canonDist) {
+    const aliased = LOCATION_ALIASES.towns[`${canonDist}|${lower}`];
+    if (aliased) return aliased;
+    const uniqueRelocated = CANONICAL_TOWN_UNIQUE_DS_BY_DISTRICT.get(`${canonDist}|${lower}`);
+    if (uniqueRelocated) return uniqueRelocated.townName;
+  }
+  return raw;
+}
+
+export function getCanonicalLocation(loc = {}) {
+  const provinceRaw = String(loc.province || '').trim();
+  const districtRaw = String(loc.district || '').trim();
+  const dsRaw = String(loc.ds_division || '').trim();
+  const townRaw = String(loc.town || '').trim();
+
+  const canonicalProvince = normalizeProvince(provinceRaw);
+  const canonicalDistrict = normalizeDistrict(districtRaw);
+  let canonicalDsDivision = normalizeDsDivision(dsRaw, canonicalDistrict);
+  const canonicalTown = normalizeTown(townRaw, canonicalDsDivision, canonicalDistrict);
+
+  // If stored DS Division does not contain this town in canonical tree,
+  // check whether the town unambiguously maps to exactly one canonical DS Division in that district.
+  if (canonicalDistrict && canonicalTown) {
+    const existsUnderNormalizedDs = canonicalDsDivision
+      ? CANONICAL_TOWN_BY_DS_AND_LOWER.has(
+          `${canonicalDistrict}|${canonicalDsDivision}|${canonicalTown.toLowerCase()}`
+        )
+      : false;
+    if (!existsUnderNormalizedDs) {
+      const uniqueRelocated = CANONICAL_TOWN_UNIQUE_DS_BY_DISTRICT.get(
+        `${canonicalDistrict}|${canonicalTown.toLowerCase()}`
+      );
+      if (uniqueRelocated) {
+        canonicalDsDivision = uniqueRelocated.dsName;
+      }
+    }
+  }
+
+  return {
+    province: canonicalProvince,
+    district: canonicalDistrict,
+    ds_division: canonicalDsDivision,
+    town: canonicalTown,
+    raw: {
+      province: provinceRaw,
+      district: districtRaw,
+      ds_division: dsRaw,
+      town: townRaw,
+    },
+  };
+}
+
+export function matchesLocation(item = {}, filter = {}) {
+  const itemCanon = getCanonicalLocation(item);
+
+  if (filter.province) {
+    const fProv = String(filter.province).trim();
+    const fCanonProv = normalizeProvince(fProv);
+    const itemProvRaw = String(item.province || '').trim();
+    if (
+      itemProvRaw.toLowerCase() !== fProv.toLowerCase() &&
+      itemCanon.province.toLowerCase() !== fCanonProv.toLowerCase()
+    ) {
+      return false;
+    }
+  }
+
+  if (filter.district) {
+    const fDist = String(filter.district).trim();
+    const fCanonDist = normalizeDistrict(fDist);
+    const itemDistRaw = String(item.district || '').trim();
+    if (
+      itemDistRaw.toLowerCase() !== fDist.toLowerCase() &&
+      itemCanon.district.toLowerCase() !== fCanonDist.toLowerCase()
+    ) {
+      return false;
+    }
+  }
+
+  if (filter.ds_division) {
+    const fDs = String(filter.ds_division).trim();
+    const fCanonDs = normalizeDsDivision(fDs, filter.district || itemCanon.district);
+    const itemDsRaw = String(item.ds_division || '').trim();
+    const itemDsNormOnly = normalizeDsDivision(itemDsRaw, itemCanon.district);
+    const matchesRaw = itemDsRaw.toLowerCase() === fDs.toLowerCase();
+    const matchesDirectNorm = itemDsNormOnly.toLowerCase() === fCanonDs.toLowerCase();
+    const matchesRelocated = itemCanon.ds_division.toLowerCase() === fCanonDs.toLowerCase();
+    if (!matchesRaw && !matchesDirectNorm && !matchesRelocated) {
+      return false;
+    }
+  }
+
+  if (filter.town) {
+    const fTown = String(filter.town).trim();
+    const fCanonTown = normalizeTown(
+      fTown,
+      filter.ds_division || itemCanon.ds_division,
+      filter.district || itemCanon.district
+    );
+    const itemTownRaw = String(item.town || '').trim();
+    if (
+      itemTownRaw.toLowerCase() !== fTown.toLowerCase() &&
+      itemCanon.town.toLowerCase() !== fCanonTown.toLowerCase()
+    ) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+export function getProvinceVariants(value) {
+  const raw = String(value || '').trim();
+  if (!raw) return [];
+  const canon = normalizeProvince(raw);
+  const variants = new Set([raw]);
+  if (canon) {
+    variants.add(canon);
+    variants.add(`${canon} Province`);
+  }
+  return Array.from(variants);
+}
+
+export function getDistrictVariants(value) {
+  const raw = String(value || '').trim();
+  if (!raw) return [];
+  const canon = normalizeDistrict(raw);
+  return Array.from(new Set([raw, canon].filter(Boolean)));
+}

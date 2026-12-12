@@ -39,6 +39,11 @@ export function LocationCascader({
   const selectedDsObj = dsDivisions.find((ds) => ds.name === value.ds_division);
   const towns = selectedDsObj?.towns || [];
 
+  const hasLegacyProvince = Boolean(value.province) && !provinces.some((p) => p.name === value.province);
+  const hasLegacyDistrict = Boolean(value.district) && !districts.some((d) => d.name === value.district);
+  const hasLegacyDs = Boolean(value.ds_division) && !dsDivisions.some((ds) => ds.name === value.ds_division);
+  const hasLegacyTown = Boolean(value.town) && !towns.includes(value.town);
+
   const updateField = (field, nextVal) => {
     if (field === 'province') {
       onChange({ ...value, province: nextVal, district: '', ds_division: '', town: '', listing_id: '' });
@@ -58,16 +63,16 @@ export function LocationCascader({
       className="form-grid"
       style={{
         gridTemplateColumns: compact
-          ? 'repeat(auto-fit, minmax(150px, 1fr))'
-          : 'repeat(auto-fit, minmax(185px, 1fr))',
+          ? 'repeat(auto-fit, minmax(min(100%, 150px), 1fr))'
+          : 'repeat(auto-fit, minmax(min(100%, 185px), 1fr))',
       }}
     >
-      <div className="field">
+      <div className="field" style={{ minWidth: 0 }}>
         <label>Country</label>
         <input className="input" value="Sri Lanka" readOnly aria-label="Country Sri Lanka" />
       </div>
 
-      <div className="field">
+      <div className="field" style={{ minWidth: 0 }}>
         <label>Province {required && '*'}</label>
         <select
           className="select"
@@ -77,6 +82,9 @@ export function LocationCascader({
           aria-label="Province"
         >
           <option value="">All Provinces</option>
+          {hasLegacyProvince && (
+            <option value={value.province}>{value.province} (Legacy)</option>
+          )}
           {provinces.map((p) => (
             <option key={p.name} value={p.name}>
               {p.name}
@@ -85,7 +93,7 @@ export function LocationCascader({
         </select>
       </div>
 
-      <div className="field">
+      <div className="field" style={{ minWidth: 0 }}>
         <label>District {required && '*'}</label>
         <select
           className="select"
@@ -96,6 +104,9 @@ export function LocationCascader({
           aria-label="District"
         >
           <option value="">{value.province ? 'All Districts' : 'Select Province first'}</option>
+          {hasLegacyDistrict && (
+            <option value={value.district}>{value.district} (Legacy)</option>
+          )}
           {districts.map((d) => (
             <option key={d.name} value={d.name}>
               {d.name}
@@ -106,7 +117,7 @@ export function LocationCascader({
 
       {showDsAndTown && (
         <>
-          <div className="field">
+          <div className="field" style={{ minWidth: 0 }}>
             <label>DS Division {required && '*'}</label>
             <select
               className="select"
@@ -117,6 +128,9 @@ export function LocationCascader({
               aria-label="DS Division"
             >
               <option value="">{value.district ? 'All DS Divisions' : 'Select District first'}</option>
+              {hasLegacyDs && (
+                <option value={value.ds_division}>{value.ds_division} (Legacy)</option>
+              )}
               {dsDivisions.map((ds) => (
                 <option key={ds.name} value={ds.name}>
                   {ds.name}
@@ -125,7 +139,7 @@ export function LocationCascader({
             </select>
           </div>
 
-          <div className="field">
+          <div className="field" style={{ minWidth: 0 }}>
             <label>Town / Area {required && '*'}</label>
             <select
               className="select"
@@ -136,6 +150,9 @@ export function LocationCascader({
               aria-label="Town or Area"
             >
               <option value="">{value.ds_division ? 'All Towns / Areas' : 'Select DS Division first'}</option>
+              {hasLegacyTown && (
+                <option value={value.town}>{value.town} (Legacy)</option>
+              )}
               {towns.map((t) => (
                 <option key={t} value={t}>
                   {t}
@@ -147,7 +164,7 @@ export function LocationCascader({
       )}
 
       {includeSpecificPlace && (
-        <div className="field">
+        <div className="field" style={{ minWidth: 0 }}>
           <label>Specific Place / Business</label>
           <select
             className="select"
