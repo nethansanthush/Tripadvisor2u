@@ -272,6 +272,10 @@ export function initSchema() {
       town TEXT DEFAULT '',
       address TEXT DEFAULT '',
       verification_document TEXT DEFAULT '',
+      profile_photo_1 TEXT DEFAULT '',
+      profile_photo_2 TEXT DEFAULT '',
+      profile_photo_3 TEXT DEFAULT '',
+      profile_photos_visibility_json TEXT NOT NULL DEFAULT '{"photo_1":false,"photo_2":false,"photo_3":false}',
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
@@ -339,6 +343,113 @@ export function initSchema() {
   if (!reviewCols.includes('is_hidden')) {
     db.exec('ALTER TABLE reviews ADD COLUMN is_hidden INTEGER NOT NULL DEFAULT 0;');
   }
+
+  const ownerProfileCols = db.prepare('PRAGMA table_info(owner_profiles)').all().map((c) => c.name);
+  if (!ownerProfileCols.includes('profile_photo_1')) {
+    db.exec("ALTER TABLE owner_profiles ADD COLUMN profile_photo_1 TEXT DEFAULT '';");
+  }
+  if (!ownerProfileCols.includes('profile_photo_2')) {
+    db.exec("ALTER TABLE owner_profiles ADD COLUMN profile_photo_2 TEXT DEFAULT '';");
+  }
+  if (!ownerProfileCols.includes('profile_photo_3')) {
+    db.exec("ALTER TABLE owner_profiles ADD COLUMN profile_photo_3 TEXT DEFAULT '';");
+  }
+  if (!ownerProfileCols.includes('profile_photos_visibility_json')) {
+    db.exec(
+      `ALTER TABLE owner_profiles ADD COLUMN profile_photos_visibility_json TEXT NOT NULL DEFAULT '{"photo_1":false,"photo_2":false,"photo_3":false}';`
+    );
+  }
+}
+
+export const OWNER_PROFILE_PHOTO_SLOTS = ['photo_1', 'photo_2', 'photo_3'];
+
+export function parseOwnerPhotosVisibility(raw) {
+  let parsed = {};
+  if (typeof raw === 'string') {
+    try {
+      parsed = JSON.parse(raw || '{}');
+    } catch {
+      parsed = {};
+    }
+  } else if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    parsed = raw;
+  }
+  return {
+    photo_1: parsed?.photo_1 === true,
+    photo_2: parsed?.photo_2 === true,
+    photo_3: parsed?.photo_3 === true,
+  };
+}
+
+export function hydrateOwnerProfile(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    user_id: row.user_id,
+    business_name: row.business_name || '',
+    business_type: row.business_type || '',
+    registration_number: row.registration_number || '',
+    business_description: row.business_description || '',
+    province: row.province || '',
+    district: row.district || '',
+    ds_division: row.ds_division || '',
+    town: row.town || '',
+    address: row.address || '',
+    verification_document: row.verification_document || '',
+    profile_photo_1: row.profile_photo_1 || '',
+    profile_photo_2: row.profile_photo_2 || '',
+    profile_photo_3: row.profile_photo_3 || '',
+    profile_photos_visibility: parseOwnerPhotosVisibility(row.profile_photos_visibility_json),
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+  };
+}
+
+export function sanitizeOwnerProfileForPublic(profile, options = {}) {
+  if (!profile) return null;
+  const ownerStatus = options.ownerStatus ?? profile.owner_status ?? profile.status;
+  if (ownerStatus !== 'APPROVED') return null;
+
+  const vis = parseOwnerPhotosVisibility(
+    profile.profile_photos_visibility ?? profile.profile_photos_visibility_json
+  );
+  const fileExists = typeof options.fileExists === 'function' ? options.fileExists : null;
+  const verifiedPhotos = [];
+
+  for (const [slotKey, colKey] of [
+    ['photo_1', 'profile_photo_1'],
+    ['photo_2', 'profile_photo_2'],
+    ['photo_3', 'profile_photo_3'],
+  ]) {
+    if (vis[slotKey] !== true) continue;
+    const rawPath = String(profile[colKey] || '').trim();
+    if (!rawPath || !rawPath.startsWith('/uploads/')) continue;
+    if (fileExists && !fileExists(rawPath)) continue;
+    verifiedPhotos.push(rawPath);
+  }
+
+  const businessName = String(profile.business_name || '').trim();
+  const businessType = String(profile.business_type || '').trim();
+  const businessDescription = String(profile.business_description || '').trim();
+  const province = String(profile.province || '').trim();
+  const district = String(profile.district || '').trim();
+  const dsDivision = String(profile.ds_division || '').trim();
+  const town = String(profile.town || '').trim();
+
+  if (!businessName && verifiedPhotos.length === 0) {
+    return null;
+  }
+
+  return {
+    business_name: businessName,
+    business_type: businessType,
+    ...(businessDescription ? { business_description: businessDescription } : {}),
+    ...(province ? { province } : {}),
+    ...(district ? { district } : {}),
+    ...(dsDivision ? { ds_division: dsDivision } : {}),
+    ...(town ? { town } : {}),
+    verified_photos: verifiedPhotos,
+  };
 }
 
 export const ALLOWED_VISIBILITY_FIELDS = [

@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { MapPin, Star, Phone, Mail, Globe, MessageCircle, CalendarCheck, Send, CheckCircle2, ArrowLeft, Heart } from 'lucide-react';
+import { MapPin, Star, Phone, Mail, Globe, MessageCircle, CalendarCheck, Send, CheckCircle2, ArrowLeft, Heart, Building2 } from 'lucide-react';
 import { apiRequest, assetUrl, buildWhatsAppUrl, formatLkr } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { BrandLogo } from '../components/BrandLogo';
@@ -110,7 +110,8 @@ export function ListingDetailPage({ onEnquire, onBook }) {
     );
   }
 
-  const { listing, reviews, advertisements } = data;
+  const { listing, reviews, advertisements, owner_profile: dataOwnerProfile } = data;
+  const ownerProfile = dataOwnerProfile || listing.owner_profile || null;
   const rawImages = listing.images?.length ? listing.images : ['/seed-images/hotel-colombo.svg'];
   const images = rawImages.map(assetUrl);
   const displayName = listing.name || listing.transport_type || listing.category.replace(/-/g, ' ');
@@ -409,6 +410,50 @@ export function ListingDetailPage({ onEnquire, onBook }) {
           </p>
         </div>
       </div>
+
+      {ownerProfile && (ownerProfile.business_name || ownerProfile.verified_photos?.length > 0) && (
+        <div className="panel" style={{ marginBottom: 24, borderColor: 'var(--border-subtle)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
+            <h3 style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+              <Building2 size={18} color="#34d399" /> About the Business Owner
+            </h3>
+            {ownerProfile.business_type && (
+              <span className="badge badge-green">{ownerProfile.business_type}</span>
+            )}
+          </div>
+          {ownerProfile.business_name && (
+            <div style={{ fontWeight: 700, fontSize: '1rem', marginBottom: 4 }}>
+              {ownerProfile.business_name}
+            </div>
+          )}
+          {(ownerProfile.town || ownerProfile.district || ownerProfile.province) && (
+            <div style={{ fontSize: '0.86rem', color: 'var(--text-muted)', marginBottom: 6 }}>
+              {[ownerProfile.town, ownerProfile.ds_division, ownerProfile.district, ownerProfile.province].filter(Boolean).join(', ')}
+            </div>
+          )}
+          {ownerProfile.business_description && (
+            <p style={{ margin: '0 0 12px', fontSize: '0.9rem', color: 'var(--text-secondary)', lineHeight: 1.55 }}>
+              {ownerProfile.business_description}
+            </p>
+          )}
+          {ownerProfile.verified_photos?.length > 0 && (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: 12, marginTop: 10 }}>
+              {ownerProfile.verified_photos.map((imgUrl, idx) => (
+                <div
+                  key={`${imgUrl}_${idx}`}
+                  style={{ borderRadius: 12, overflow: 'hidden', height: 180, background: '#040d08', border: '1px solid var(--border-subtle)' }}
+                >
+                  <img
+                    src={assetUrl(imgUrl)}
+                    alt={`${ownerProfile.business_name || displayName} Business Profile ${idx + 1}`}
+                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                  />
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {advertisements?.length > 0 && (
         <div className="panel" style={{ marginBottom: 24, borderColor: 'var(--border-strong)' }}>

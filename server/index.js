@@ -14,6 +14,10 @@ import {
   ALLOWED_VISIBILITY_FIELDS,
   parseVisibilityConfig,
   sanitizeListingForPublic,
+  OWNER_PROFILE_PHOTO_SLOTS,
+  parseOwnerPhotosVisibility,
+  hydrateOwnerProfile,
+  sanitizeOwnerProfileForPublic,
 } from './db.js';
 import { seedDatabase } from './seed.js';
 import { SRI_LANKA_LOCATIONS } from './locations.js';
@@ -108,10 +112,15 @@ function hasValidImageSignature(filePath, ext) {
 
 const storage = multer.diskStorage({
   destination: (_req, _file, cb) => cb(null, UPLOADS_DIR),
-  filename: (_req, file, cb) => {
+  filename: (req, file, cb) => {
     const rawExt = path.extname(file.originalname || '').toLowerCase();
     const ext = ALLOWED_IMAGE_EXTENSIONS.has(rawExt) ? rawExt : '.jpg';
-    cb(null, `listing-${Date.now()}-${Math.round(Math.random() * 1e6)}${ext}`);
+    const isProfilePhoto = String(file.fieldname || '').startsWith('profile_photo_') || file.fieldname === 'photo';
+    const prefix = isProfilePhoto ? 'owner-profile' : 'listing';
+    const filename = `${prefix}-${Date.now()}-${Math.round(Math.random() * 1e6)}${ext}`;
+    if (!Array.isArray(req._uploadedTempPaths)) req._uploadedTempPaths = [];
+    req._uploadedTempPaths.push(path.join(UPLOADS_DIR, filename));
+    cb(null, filename);
   },
 });
 const upload = multer({
@@ -127,19 +136,96 @@ const upload = multer({
   },
 });
 
+function collectUploadedFiles(req) {
+  if (!req.files) return [];
+  if (Array.isArray(req.files)) return req.files;
+  const list = [];
+  for (const val of Object.values(req.files)) {
+    if (Array.isArray(val)) list.push(...val);
+  }
+  return list;
+}
+
+function cleanupRequestTempUploads(req) {
+  const pathSet = new Set(Array.isArray(req._uploadedTempPaths) ? req._uploadedTempPaths : []);
+  for (const f of collectUploadedFiles(req)) {
+    if (f?.path) pathSet.add(f.path);
+  }
+  for (const filePath of pathSet) {
+    try {
+      if (filePath && fs.existsSync(filePath)) fs.unlinkSync(filePath);
+    } catch {}
+  }
+}
+
+function uploadedPublicFileExists(publicUrl) {
+  const raw = String(publicUrl || '').trim();
+  if (!raw.startsWith('/uploads/')) return false;
+  const base = path.basename(raw);
+  if (!base || base === '.' || base === '..' || `/uploads/${base}` !== raw) return false;
+  return fs.existsSync(path.join(UPLOADS_DIR, base));
+}
+
 function uploadPhotosMiddleware(req, res, next) {
   upload.array('photos', 6)(req, res, (err) => {
     if (err) {
+      cleanupRequestTempUploads(req);
       return res.status(400).json({ error: err.message || 'Invalid file upload.' });
     }
-    const files = req.files || [];
+    const files = collectUploadedFiles(req);
     const invalid = files.find((f) => !hasValidImageSignature(f.path, path.extname(f.filename).toLowerCase()));
     if (invalid) {
-      for (const f of files) {
-        try {
-          fs.unlinkSync(f.path);
-        } catch {}
-      }
+      cleanupRequestTempUploads(req);
+      return res.status(400).json({ error: 'Invalid image content. Only real JPG, JPEG, PNG, and WEBP images are allowed.' });
+    }
+    next();
+  });
+}
+
+const registerProfilePhotoFields = upload.fields([
+  { name: 'profile_photo_1', maxCount: 1 },
+  { name: 'profile_photo_2', maxCount: 1 },
+  { name: 'profile_photo_3', maxCount: 1 },
+]);
+
+function uploadRegisterProfilePhotosMiddleware(req, res, next) {
+  if (!req.is('multipart/form-data')) return next();
+  registerProfilePhotoFields(req, res, (err) => {
+    if (err) {
+      cleanupRequestTempUploads(req);
+      return res.status(400).json({ error: err.message || 'Invalid Business Profile Photo upload.' });
+    }
+    const files = collectUploadedFiles(req);
+    if (files.length > 3) {
+      cleanupRequestTempUploads(req);
+      return res.status(400).json({ error: 'A maximum of 3 Business Profile Photos is allowed.' });
+    }
+    const invalid = files.find((f) => !hasValidImageSignature(f.path, path.extname(f.filename).toLowerCase()));
+    if (invalid) {
+      cleanupRequestTempUploads(req);
+      return res.status(400).json({ error: 'Invalid image content. Only real JPG, JPEG, PNG, and WEBP images are allowed.' });
+    }
+    next();
+  });
+}
+
+const ownerProfilePhotoFields = upload.fields([
+  { name: 'photo', maxCount: 1 },
+  { name: 'profile_photo_1', maxCount: 1 },
+  { name: 'profile_photo_2', maxCount: 1 },
+  { name: 'profile_photo_3', maxCount: 1 },
+]);
+
+function uploadOwnerProfilePhotoMiddleware(req, res, next) {
+  ownerProfilePhotoFields(req, res, (err) => {
+    if (err) {
+      cleanupRequestTempUploads(req);
+      return res.status(400).json({ error: err.message || 'Invalid Business Profile Photo upload.' });
+    }
+    const files = collectUploadedFiles(req);
+    const invalid = files.find((f) => !hasValidImageSignature(f.path, path.extname(f.filename).toLowerCase()));
+    if (invalid) {
+      cleanupRequestTempUploads(req);
       return res.status(400).json({ error: 'Invalid image content. Only real JPG, JPEG, PNG, and WEBP images are allowed.' });
     }
     next();
@@ -281,24 +367,47 @@ app.get('/api/locations', (_req, res) => {
   res.json(SRI_LANKA_LOCATIONS);
 });
 
-app.post('/api/auth/register', (req, res) => {
+app.post('/api/auth/register', uploadRegisterProfilePhotosMiddleware, (req, res) => {
   const body = req.body || {};
   const { name, email, password, role, phone, whatsapp } = body;
+  const uploadedFiles = collectUploadedFiles(req);
+  const safeRole = role === 'business_owner' ? 'business_owner' : 'customer';
+
+  if (safeRole !== 'business_owner') {
+    const hasStringPhotoFields = ['profile_photo_1', 'profile_photo_2', 'profile_photo_3'].some(
+      (k) => body[k] !== undefined && String(body[k]).trim() !== ''
+    );
+    if (uploadedFiles.length > 0 || hasStringPhotoFields) {
+      cleanupRequestTempUploads(req);
+      return res.status(400).json({ error: 'Business Profile Photos are only allowed for Business Owner registration.' });
+    }
+  }
+
   if (!name || !email || !password) {
+    cleanupRequestTempUploads(req);
     return res.status(400).json({ error: 'Name, email, and password are required.' });
   }
   if (String(password).length < 6) {
+    cleanupRequestTempUploads(req);
     return res.status(400).json({ error: 'Password must be at least 6 characters.' });
   }
-  const safeRole = role === 'business_owner' ? 'business_owner' : 'customer';
   const normalizedEmail = String(email).trim().toLowerCase();
 
   const existing = db.prepare('SELECT id FROM users WHERE email = ?').get(normalizedEmail);
   if (existing) {
+    cleanupRequestTempUploads(req);
     return res.status(409).json({ error: 'An account with this email already exists.' });
   }
 
-  const bpSource = body.businessProfile && typeof body.businessProfile === 'object' ? body.businessProfile : body;
+  let parsedBpObj = body.businessProfile && typeof body.businessProfile === 'object' ? body.businessProfile : null;
+  if (!parsedBpObj && typeof body.businessProfile === 'string' && body.businessProfile.trim()) {
+    try {
+      parsedBpObj = JSON.parse(body.businessProfile);
+    } catch {
+      parsedBpObj = null;
+    }
+  }
+  const bpSource = parsedBpObj || body;
   const businessProfileInput = {
     business_name: String(bpSource.business_name ?? body.business_name ?? '').trim(),
     business_type: String(bpSource.business_type ?? body.business_type ?? '').trim(),
@@ -323,10 +432,22 @@ app.post('/api/auth/register', (req, res) => {
     ];
     for (const [key, label] of requiredBusinessFields) {
       if (!businessProfileInput[key]) {
+        cleanupRequestTempUploads(req);
         return res.status(400).json({ error: `${label} is required for Business Owner registration.` });
       }
     }
   }
+
+  const profilePhoto1 = req.files?.profile_photo_1?.[0]?.filename
+    ? `/uploads/${req.files.profile_photo_1[0].filename}`
+    : '';
+  const profilePhoto2 = req.files?.profile_photo_2?.[0]?.filename
+    ? `/uploads/${req.files.profile_photo_2[0].filename}`
+    : '';
+  const profilePhoto3 = req.files?.profile_photo_3?.[0]?.filename
+    ? `/uploads/${req.files.profile_photo_3[0].filename}`
+    : '';
+  const initialPhotoVis = JSON.stringify({ photo_1: false, photo_2: false, photo_3: false });
 
   let createdUserId = null;
   try {
@@ -349,8 +470,9 @@ app.post('/api/auth/register', (req, res) => {
       db.prepare(`
         INSERT INTO owner_profiles (
           user_id, business_name, business_type, registration_number,
-          business_description, province, district, ds_division, town, address
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          business_description, province, district, ds_division, town, address,
+          profile_photo_1, profile_photo_2, profile_photo_3, profile_photos_visibility_json
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
         createdUserId,
         businessProfileInput.business_name,
@@ -361,7 +483,11 @@ app.post('/api/auth/register', (req, res) => {
         businessProfileInput.district,
         businessProfileInput.ds_division,
         businessProfileInput.town,
-        businessProfileInput.address
+        businessProfileInput.address,
+        profilePhoto1,
+        profilePhoto2,
+        profilePhoto3,
+        initialPhotoVis
       );
     }
     db.exec('COMMIT');
@@ -369,20 +495,22 @@ app.post('/api/auth/register', (req, res) => {
     try {
       db.exec('ROLLBACK');
     } catch {}
+    cleanupRequestTempUploads(req);
     return res.status(500).json({ error: 'Unable to complete registration safely. Please try again.' });
   }
 
   const user = db
     .prepare('SELECT id, name, email, role, phone, whatsapp, status, created_at FROM users WHERE id = ?')
     .get(createdUserId);
-  const ownerProfile =
+  const rawOwnerProfile =
     safeRole === 'business_owner'
       ? db
           .prepare(
-            'SELECT id, user_id, business_name, business_type, registration_number, business_description, province, district, ds_division, town, address, verification_document, created_at, updated_at FROM owner_profiles WHERE user_id = ?'
+            'SELECT id, user_id, business_name, business_type, registration_number, business_description, province, district, ds_division, town, address, verification_document, profile_photo_1, profile_photo_2, profile_photo_3, profile_photos_visibility_json, created_at, updated_at FROM owner_profiles WHERE user_id = ?'
           )
           .get(createdUserId)
       : null;
+  const ownerProfile = hydrateOwnerProfile(rawOwnerProfile);
 
   notifyAdmins(db, {
     type: 'ACCOUNT_STATUS',
@@ -713,7 +841,18 @@ app.get('/api/listings', (req, res) => {
 app.get('/api/listings/:id', (req, res) => {
   const id = Number(req.params.id);
   const row = db
-    .prepare('SELECT l.*, u.name as owner_name FROM listings l LEFT JOIN users u ON u.id = l.owner_id WHERE l.id = ?')
+    .prepare(`
+      SELECT l.*, u.name as owner_name, u.status as _owner_status,
+             op.business_name as _op_business_name, op.business_type as _op_business_type,
+             op.business_description as _op_business_description, op.province as _op_province,
+             op.district as _op_district, op.ds_division as _op_ds_division, op.town as _op_town,
+             op.profile_photo_1 as _op_profile_photo_1, op.profile_photo_2 as _op_profile_photo_2,
+             op.profile_photo_3 as _op_profile_photo_3, op.profile_photos_visibility_json as _op_profile_photos_visibility_json
+      FROM listings l
+      LEFT JOIN users u ON u.id = l.owner_id
+      LEFT JOIN owner_profiles op ON op.user_id = l.owner_id
+      WHERE l.id = ?
+    `)
     .get(id);
   if (!row) {
     return res.status(404).json({ error: 'Listing not found.' });
@@ -724,6 +863,37 @@ app.get('/api/listings/:id', (req, res) => {
     return res.status(404).json({ error: 'Listing is not publicly available.' });
   }
 
+  const ownerStatus = row._owner_status;
+  const rawOpForPublic = row._op_business_name || row._op_profile_photo_1 || row._op_profile_photo_2 || row._op_profile_photo_3
+    ? {
+        business_name: row._op_business_name,
+        business_type: row._op_business_type,
+        business_description: row._op_business_description,
+        province: row._op_province,
+        district: row._op_district,
+        ds_division: row._op_ds_division,
+        town: row._op_town,
+        profile_photo_1: row._op_profile_photo_1,
+        profile_photo_2: row._op_profile_photo_2,
+        profile_photo_3: row._op_profile_photo_3,
+        profile_photos_visibility_json: row._op_profile_photos_visibility_json,
+      }
+    : null;
+  const publicOwnerProfile =
+    row.status === 'APPROVED'
+      ? sanitizeOwnerProfileForPublic(rawOpForPublic, {
+          ownerStatus,
+          fileExists: uploadedPublicFileExists,
+        })
+      : null;
+
+  const cleanListingRow = { ...row };
+  for (const key of Object.keys(cleanListingRow)) {
+    if (key.startsWith('_op_') || key === '_owner_status') {
+      delete cleanListingRow[key];
+    }
+  }
+
   const reviews = db
     .prepare('SELECT * FROM reviews WHERE listing_id = ? AND IFNULL(is_hidden, 0) = 0 ORDER BY id DESC')
     .all(id);
@@ -732,13 +902,17 @@ app.get('/api/listings/:id', (req, res) => {
     .all(id)
     .map(({ admin_notes: _adminNotes, ...ad }) => ad);
 
-  const hydrated = hydrateListing(row);
+  const hydrated = hydrateListing(cleanListingRow);
   const responseListing = row.status === 'APPROVED' ? sanitizeListingForPublic(hydrated) : hydrated;
+  if (publicOwnerProfile) {
+    responseListing.owner_profile = publicOwnerProfile;
+  }
 
   res.json({
     listing: responseListing,
     reviews,
     advertisements: ads,
+    ...(publicOwnerProfile ? { owner_profile: publicOwnerProfile } : {}),
   });
 });
 
@@ -1156,10 +1330,147 @@ app.get('/api/ads/public', (_req, res) => {
 app.get('/api/owner/profile', requireRole('business_owner', 'admin'), (req, res) => {
   const profile = db
     .prepare(
-      'SELECT id, user_id, business_name, business_type, registration_number, business_description, province, district, ds_division, town, address, verification_document, created_at, updated_at FROM owner_profiles WHERE user_id = ?'
+      'SELECT id, user_id, business_name, business_type, registration_number, business_description, province, district, ds_division, town, address, verification_document, profile_photo_1, profile_photo_2, profile_photo_3, profile_photos_visibility_json, created_at, updated_at FROM owner_profiles WHERE user_id = ?'
     )
     .get(req.user.id);
-  res.json({ profile: profile || null });
+  res.json({ profile: hydrateOwnerProfile(profile) });
+});
+
+app.post('/api/owner/profile/photos', requireRole('business_owner', 'admin'), uploadOwnerProfilePhotoMiddleware, (req, res) => {
+  const body = req.body || {};
+
+  // Owners must never submit or alter visibility flags
+  const forbiddenVisKeys = [
+    'visibility',
+    'profile_photos_visibility',
+    'profile_photos_visibility_json',
+    'photo_1_visible',
+    'photo_2_visible',
+    'photo_3_visible',
+  ];
+  const hasForbiddenVis =
+    forbiddenVisKeys.some((k) => body[k] !== undefined) ||
+    OWNER_PROFILE_PHOTO_SLOTS.some((slotKey) => body[slotKey] !== undefined && typeof body[slotKey] !== 'object');
+  if (hasForbiddenVis && req.user.role !== 'admin') {
+    cleanupRequestTempUploads(req);
+    return res.status(403).json({ error: 'Only Admin can control Business Profile Photo visibility.' });
+  }
+
+  // Owners cannot target another owner's profile
+  const requestedUserId = body.user_id ?? body.owner_id ?? body.target_user_id;
+  if (requestedUserId !== undefined && Number(requestedUserId) !== req.user.id && req.user.role !== 'admin') {
+    cleanupRequestTempUploads(req);
+    return res.status(403).json({ error: 'Access denied. You can only modify your own Business Profile Photos.' });
+  }
+
+  const targetUserId = req.user.role === 'admin' && requestedUserId ? Number(requestedUserId) : req.user.id;
+  if (!Number.isInteger(targetUserId) || targetUserId <= 0) {
+    cleanupRequestTempUploads(req);
+    return res.status(400).json({ error: 'Invalid target user ID.' });
+  }
+
+  const targetUser = db.prepare('SELECT id, name, email, role FROM users WHERE id = ?').get(targetUserId);
+  if (!targetUser) {
+    cleanupRequestTempUploads(req);
+    return res.status(404).json({ error: 'Target user not found.' });
+  }
+  if (targetUser.role !== 'business_owner') {
+    cleanupRequestTempUploads(req);
+    return res.status(403).json({ error: 'Business Profile Photos apply only to Business Owner accounts.' });
+  }
+
+  const updatesBySlot = {};
+  const singleFile = req.files?.photo?.[0];
+  if (singleFile) {
+    const slotStr = String(body.slot || '').trim();
+    if (!['1', '2', '3'].includes(slotStr)) {
+      cleanupRequestTempUploads(req);
+      return res.status(400).json({ error: 'Invalid photo slot. Slot must be 1, 2, or 3.' });
+    }
+    updatesBySlot[slotStr] = `/uploads/${singleFile.filename}`;
+  }
+
+  for (const slotNum of ['1', '2', '3']) {
+    const f = req.files?.[`profile_photo_${slotNum}`]?.[0];
+    if (f) {
+      updatesBySlot[slotNum] = `/uploads/${f.filename}`;
+    }
+  }
+
+  const slotKeysToUpdate = Object.keys(updatesBySlot);
+  if (slotKeysToUpdate.length === 0) {
+    cleanupRequestTempUploads(req);
+    return res.status(400).json({ error: 'Please select a valid JPG, JPEG, PNG, or WEBP photo (slot 1, 2, or 3).' });
+  }
+
+  let existingProfile = db
+    .prepare('SELECT * FROM owner_profiles WHERE user_id = ?')
+    .get(targetUserId);
+
+  const oldPathsToClean = [];
+  try {
+    db.exec('BEGIN IMMEDIATE');
+    if (!existingProfile) {
+      db.prepare(
+        "INSERT INTO owner_profiles (user_id, business_name, profile_photos_visibility_json) VALUES (?, ?, '{\"photo_1\":false,\"photo_2\":false,\"photo_3\":false}')"
+      ).run(targetUserId, targetUser.name || '');
+      existingProfile = db.prepare('SELECT * FROM owner_profiles WHERE user_id = ?').get(targetUserId);
+    }
+
+    const nextVis = parseOwnerPhotosVisibility(existingProfile.profile_photos_visibility_json);
+    const nextPhoto1 = updatesBySlot['1'] || existingProfile.profile_photo_1 || '';
+    const nextPhoto2 = updatesBySlot['2'] || existingProfile.profile_photo_2 || '';
+    const nextPhoto3 = updatesBySlot['3'] || existingProfile.profile_photo_3 || '';
+
+    for (const slotNum of slotKeysToUpdate) {
+      nextVis[`photo_${slotNum}`] = false; // Automatically reset replaced/new slot to HIDDEN
+      const prevUrl = existingProfile[`profile_photo_${slotNum}`];
+      if (prevUrl && String(prevUrl).startsWith('/uploads/owner-profile-')) {
+        oldPathsToClean.push(path.join(UPLOADS_DIR, path.basename(prevUrl)));
+      }
+    }
+
+    db.prepare(`
+      UPDATE owner_profiles
+      SET profile_photo_1 = ?,
+          profile_photo_2 = ?,
+          profile_photo_3 = ?,
+          profile_photos_visibility_json = ?,
+          updated_at = datetime('now')
+      WHERE user_id = ?
+    `).run(nextPhoto1, nextPhoto2, nextPhoto3, JSON.stringify(nextVis), targetUserId);
+    db.exec('COMMIT');
+  } catch {
+    try {
+      db.exec('ROLLBACK');
+    } catch {}
+    cleanupRequestTempUploads(req);
+    return res.status(500).json({ error: 'Unable to update Business Profile Photos safely.' });
+  }
+
+  for (const oldPath of oldPathsToClean) {
+    try {
+      if (fs.existsSync(oldPath)) fs.unlinkSync(oldPath);
+    } catch {}
+  }
+
+  const updated = db
+    .prepare(
+      'SELECT id, user_id, business_name, business_type, registration_number, business_description, province, district, ds_division, town, address, verification_document, profile_photo_1, profile_photo_2, profile_photo_3, profile_photos_visibility_json, created_at, updated_at FROM owner_profiles WHERE user_id = ?'
+    )
+    .get(targetUserId);
+
+  notifyAdmins(db, {
+    type: 'ACCOUNT_STATUS',
+    title: 'Business Profile Photo Submitted',
+    message: `${targetUser.name} uploaded/updated Business Profile Photo ${slotKeysToUpdate.join(', ')}. Review and set SHOW/HIDE in Admin Users.`,
+    link: '/admin?tab=users',
+  });
+
+  res.json({
+    profile: hydrateOwnerProfile(updated),
+    message: `Business Profile Photo ${slotKeysToUpdate.join(', ')} uploaded. Status set to Hidden until Admin sets SHOW.`,
+  });
 });
 
 app.get('/api/owner/listings', requireRole('business_owner', 'admin'), (req, res) => {
@@ -1689,6 +2000,8 @@ app.get('/api/admin/overview', requireRole('admin'), (_req, res) => {
              op.registration_number as op_registration_number, op.business_description as op_business_description,
              op.province as op_province, op.district as op_district, op.ds_division as op_ds_division,
              op.town as op_town, op.address as op_address, op.verification_document as op_verification_document,
+             op.profile_photo_1 as op_profile_photo_1, op.profile_photo_2 as op_profile_photo_2,
+             op.profile_photo_3 as op_profile_photo_3, op.profile_photos_visibility_json as op_profile_photos_visibility_json,
              op.created_at as op_created_at, op.updated_at as op_updated_at
       FROM users u
       LEFT JOIN owner_profiles op ON op.user_id = u.id
@@ -1708,7 +2021,7 @@ app.get('/api/admin/overview', requireRole('admin'), (_req, res) => {
     approved_by: row.approved_by,
     created_at: row.created_at,
     owner_profile: row.op_id
-      ? {
+      ? hydrateOwnerProfile({
           id: row.op_id,
           user_id: row.id,
           business_name: row.op_business_name,
@@ -1721,9 +2034,13 @@ app.get('/api/admin/overview', requireRole('admin'), (_req, res) => {
           town: row.op_town,
           address: row.op_address,
           verification_document: row.op_verification_document,
+          profile_photo_1: row.op_profile_photo_1,
+          profile_photo_2: row.op_profile_photo_2,
+          profile_photo_3: row.op_profile_photo_3,
+          profile_photos_visibility_json: row.op_profile_photos_visibility_json,
           created_at: row.op_created_at,
           updated_at: row.op_updated_at,
-        }
+        })
       : null,
   }));
 
@@ -1824,6 +2141,82 @@ app.patch('/api/admin/users/:id/status', requireRole('admin'), (req, res) => {
     link: updated.role === 'business_owner' ? '/dashboard/owner' : '/dashboard/customer',
   });
   res.json({ user: updated });
+});
+
+app.patch('/api/admin/users/:id/profile-photos/visibility', requireRole('admin'), (req, res) => {
+  const userId = Number(req.params.id);
+  if (!Number.isInteger(userId) || userId <= 0) {
+    return res.status(400).json({ error: 'Invalid user ID.' });
+  }
+
+  const targetUser = db
+    .prepare('SELECT id, name, email, role, status FROM users WHERE id = ?')
+    .get(userId);
+  if (!targetUser) {
+    return res.status(404).json({ error: 'User not found.' });
+  }
+  if (targetUser.role !== 'business_owner') {
+    return res.status(400).json({ error: 'Target user is not a Business Owner.' });
+  }
+
+  const existingProfile = db
+    .prepare('SELECT * FROM owner_profiles WHERE user_id = ?')
+    .get(userId);
+  if (!existingProfile) {
+    return res.status(404).json({ error: 'Business Owner profile not found.' });
+  }
+
+  const body = req.body;
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return res.status(400).json({ error: 'Visibility payload must be a JSON object.' });
+  }
+
+  const keys = Object.keys(body);
+  if (keys.length === 0) {
+    return res.status(400).json({ error: 'At least one visibility field (photo_1, photo_2, photo_3) is required.' });
+  }
+  for (const key of keys) {
+    if (!OWNER_PROFILE_PHOTO_SLOTS.includes(key)) {
+      return res.status(400).json({ error: `Unknown visibility field "${key}".` });
+    }
+    if (typeof body[key] !== 'boolean') {
+      return res.status(400).json({ error: `Visibility value for "${key}" must be a boolean.` });
+    }
+  }
+
+  const nextVis = parseOwnerPhotosVisibility(existingProfile.profile_photos_visibility_json);
+  for (const key of keys) {
+    nextVis[key] = body[key];
+  }
+
+  try {
+    db.exec('BEGIN IMMEDIATE');
+    db.prepare(
+      "UPDATE owner_profiles SET profile_photos_visibility_json = ?, updated_at = datetime('now') WHERE user_id = ?"
+    ).run(JSON.stringify(nextVis), userId);
+    db.exec('COMMIT');
+  } catch {
+    try {
+      db.exec('ROLLBACK');
+    } catch {}
+    return res.status(500).json({ error: 'Unable to update Business Profile Photo visibility safely.' });
+  }
+
+  const updatedProfile = db
+    .prepare(
+      'SELECT id, user_id, business_name, business_type, registration_number, business_description, province, district, ds_division, town, address, verification_document, profile_photo_1, profile_photo_2, profile_photo_3, profile_photos_visibility_json, created_at, updated_at FROM owner_profiles WHERE user_id = ?'
+    )
+    .get(userId);
+
+  createNotification(db, {
+    userId,
+    type: 'ACCOUNT_STATUS',
+    title: 'Business Profile Photo Visibility Updated',
+    message: `Admin ${req.user.name} updated public visibility for your Business Profile Photos.`,
+    link: '/dashboard/owner?tab=profile',
+  });
+
+  res.json({ owner_profile: hydrateOwnerProfile(updatedProfile) });
 });
 
 app.patch('/api/admin/listings/:id/status', requireRole('admin'), (req, res) => {

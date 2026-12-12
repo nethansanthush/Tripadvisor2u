@@ -393,6 +393,21 @@ export function AdminDashboard() {
     }
   };
 
+  const toggleOwnerProfilePhotoVisibility = async (userId, patch) => {
+    setFeedback('');
+    setError('');
+    try {
+      await apiRequest(`/api/admin/users/${userId}/profile-photos/visibility`, {
+        method: 'PATCH',
+        body: patch,
+      });
+      setFeedback(`Business Profile Photo visibility updated for Owner #${userId}.`);
+      await loadAdmin();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
   const issuePasswordResetToken = async (targetUser) => {
     setFeedback('');
     setError('');
@@ -744,6 +759,87 @@ export function AdminDashboard() {
                             <strong>Description:</strong> {u.owner_profile.business_description}
                           </div>
                         )}
+                        <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--border-subtle)' }}>
+                          <div style={{ fontWeight: 700, fontSize: '0.82rem', color: 'var(--green-bright)', marginBottom: 8 }}>
+                            Business Profile Photos (Admin Visibility Control)
+                          </div>
+                          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(185px, 1fr))', gap: 10 }}>
+                            {[1, 2, 3].map((slot) => {
+                              const slotKey = `photo_${slot}`;
+                              const photoUrl = u.owner_profile[`profile_photo_${slot}`] || '';
+                              const isShown = u.owner_profile.profile_photos_visibility?.[slotKey] === true;
+                              return (
+                                <div
+                                  key={slot}
+                                  style={{
+                                    padding: 10,
+                                    borderRadius: 10,
+                                    background: '#06140c',
+                                    border: `1px solid ${isShown ? 'var(--border-subtle)' : 'rgba(244, 63, 94, 0.4)'}`,
+                                    display: 'flex',
+                                    flexDirection: 'column',
+                                    gap: 8,
+                                  }}
+                                >
+                                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.78rem' }}>
+                                    <strong>Photo {slot}</strong>
+                                    <span className={`badge ${isShown ? 'badge-green' : 'badge-rose'}`} style={{ fontSize: '0.7rem' }}>
+                                      {isShown ? 'SHOW' : 'HIDE'}
+                                    </span>
+                                  </div>
+                                  <div
+                                    style={{
+                                      height: 90,
+                                      borderRadius: 8,
+                                      overflow: 'hidden',
+                                      background: '#020805',
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      justifyContent: 'center',
+                                    }}
+                                  >
+                                    {photoUrl ? (
+                                      <img
+                                        src={assetUrl(photoUrl)}
+                                        alt={`${u.owner_profile.business_name} Profile Photo ${slot}`}
+                                        style={{
+                                          width: '100%',
+                                          height: '100%',
+                                          objectFit: 'cover',
+                                          opacity: isShown ? 1 : 0.5,
+                                        }}
+                                      />
+                                    ) : (
+                                      <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>No photo uploaded</span>
+                                    )}
+                                  </div>
+                                  <div style={{ display: 'flex', gap: 6 }}>
+                                    <button
+                                      type="button"
+                                      className={`btn btn-sm ${isShown ? 'btn-primary' : 'btn-secondary'}`}
+                                      style={{ flex: 1 }}
+                                      aria-label={`Show ${u.name} Photo ${slot} publicly`}
+                                      aria-pressed={isShown}
+                                      onClick={() => toggleOwnerProfilePhotoVisibility(u.id, { [slotKey]: true })}
+                                    >
+                                      <Eye size={13} /> SHOW
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className={`btn btn-sm ${!isShown ? 'btn-danger' : 'btn-secondary'}`}
+                                      style={{ flex: 1 }}
+                                      aria-label={`Hide ${u.name} Photo ${slot} publicly`}
+                                      aria-pressed={!isShown}
+                                      onClick={() => toggleOwnerProfilePhotoVisibility(u.id, { [slotKey]: false })}
+                                    >
+                                      <EyeOff size={13} /> HIDE
+                                    </button>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
                       </div>
                     )}
                     {u.approved_by && (

@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { PlusCircle, Megaphone, UploadCloud, Building2, CalendarCheck, Send, MessageCircle, Pencil, Store, ShoppingBag, Trash2, Car } from 'lucide-react';
+import { PlusCircle, Megaphone, UploadCloud, Building2, CalendarCheck, Send, MessageCircle, Pencil, Store, ShoppingBag, Trash2, Car, Camera } from 'lucide-react';
 import {
   apiRequest,
   assetUrl,
@@ -24,6 +24,7 @@ export function OwnerDashboard() {
   const [enquiries, setEnquiries] = useState([]);
   const [shop, setShop] = useState(null);
   const [ownerProfile, setOwnerProfile] = useState(null);
+  const [uploadingProfileSlot, setUploadingProfileSlot] = useState(null);
   const [products, setProducts] = useState([]);
   const [marketEnquiries, setMarketEnquiries] = useState([]);
   const [bookingNotes, setBookingNotes] = useState({});
@@ -225,6 +226,39 @@ export function OwnerDashboard() {
       setMessage(`${res.urls.length} photo(s) uploaded to server.`);
     } catch (err) {
       setError(err.message);
+    }
+  };
+
+  const handleProfilePhotoUpload = async (slot, e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setError('');
+    setMessage('');
+    if (!['image/jpeg', 'image/jpg', 'image/png', 'image/webp'].includes(String(file.type || '').toLowerCase())) {
+      setError(`Business Profile Photo ${slot}: Only JPG, JPEG, PNG, and WEBP images are allowed.`);
+      e.target.value = '';
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setError(`Business Profile Photo ${slot}: Image size must be 5 MB or less.`);
+      e.target.value = '';
+      return;
+    }
+    setUploadingProfileSlot(slot);
+    try {
+      const fd = new FormData();
+      fd.append('slot', String(slot));
+      fd.append('photo', file);
+      const res = await apiRequest('/api/owner/profile/photos', { method: 'POST', body: fd });
+      if (res.profile) {
+        setOwnerProfile(res.profile);
+      }
+      setMessage(res.message || `Business Profile Photo ${slot} uploaded.`);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setUploadingProfileSlot(null);
+      e.target.value = '';
     }
   };
 
@@ -596,6 +630,9 @@ export function OwnerDashboard() {
         </button>
         <button type="button" className={`pill-tab ${tab === 'marketplace-enquiries' ? 'active' : ''}`} onClick={() => switchTab('marketplace-enquiries')}>
           <MessageCircle size={14} style={{ verticalAlign: 'middle', marginRight: 4 }} /> Product Enquiries ({marketEnquiries.length})
+        </button>
+        <button type="button" className={`pill-tab ${tab === 'profile' ? 'active' : ''}`} onClick={() => switchTab('profile')}>
+          <Camera size={14} style={{ verticalAlign: 'middle', marginRight: 4 }} /> Business Profile
         </button>
       </div>
 
@@ -1679,6 +1716,128 @@ export function OwnerDashboard() {
                   })}
                 </tbody>
               </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {tab === 'profile' && (
+        <div className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+          <div>
+            <h2 style={{ margin: 0 }}>Business Profile & Verification Photos</h2>
+            <p style={{ margin: '4px 0 0', fontSize: '0.86rem', color: 'var(--text-muted)' }}>
+              These 3 Business Profile Photos represent your registered Sri Lankan business (separate from listing, vehicle, or shop photos). Public visibility is strictly controlled by Admin.
+            </p>
+          </div>
+
+          {!ownerProfile ? (
+            <div style={{ padding: 14, borderRadius: 12, background: '#06140c', border: '1px solid var(--border-subtle)', color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
+              {user.role === 'admin'
+                ? 'Logged in as Platform Admin. Individual Business Owner profile photos are reviewed in Admin Dashboard → Users.'
+                : 'Your Business Profile record has not been created yet. Upload any Business Profile Photo below to initialize it.'}
+            </div>
+          ) : (
+            <div style={{ padding: 16, borderRadius: 12, background: '#06140c', border: '1px solid var(--border-subtle)', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: 12, fontSize: '0.9rem' }}>
+              <div>
+                <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>Business Name</div>
+                <strong>{ownerProfile.business_name || '—'}</strong>
+              </div>
+              <div>
+                <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>Business Type</div>
+                <strong>{ownerProfile.business_type || '—'}</strong>
+              </div>
+              <div>
+                <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>Location</div>
+                <strong>
+                  {[ownerProfile.province, ownerProfile.district, ownerProfile.ds_division, ownerProfile.town].filter(Boolean).join(' → ') || '—'}
+                </strong>
+              </div>
+              <div>
+                <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>Address</div>
+                <span>{ownerProfile.address || '—'}</span>
+              </div>
+              {ownerProfile.business_description && (
+                <div style={{ gridColumn: '1 / -1' }}>
+                  <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>Business Description</div>
+                  <p style={{ margin: '4px 0 0', color: 'var(--text-secondary)' }}>{ownerProfile.business_description}</p>
+                </div>
+              )}
+            </div>
+          )}
+
+          {user.role === 'business_owner' && (
+            <div>
+              <h3 style={{ margin: '0 0 10px', fontSize: '1.05rem', color: 'var(--green-bright)' }}>
+                Business Profile Photos (3 Slots)
+              </h3>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: 14 }}>
+                {[1, 2, 3].map((slot) => {
+                  const photoUrl = ownerProfile?.[`profile_photo_${slot}`] || '';
+                  const isVisible = ownerProfile?.profile_photos_visibility?.[`photo_${slot}`] === true;
+                  const isUploading = uploadingProfileSlot === slot;
+                  return (
+                    <div
+                      key={slot}
+                      style={{
+                        padding: 14,
+                        borderRadius: 12,
+                        background: '#06140c',
+                        border: '1px solid var(--border-subtle)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 10,
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <strong>Photo {slot}</strong>
+                        <span className={`badge ${isVisible ? 'badge-green' : 'badge-amber'}`} style={{ fontSize: '0.74rem' }}>
+                          {isVisible ? 'Visible to public' : 'Hidden by Admin'}
+                        </span>
+                      </div>
+
+                      <div
+                        style={{
+                          height: 150,
+                          borderRadius: 10,
+                          overflow: 'hidden',
+                          background: '#020805',
+                          border: '1px dashed var(--border-subtle)',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        {photoUrl ? (
+                          <img
+                            src={assetUrl(photoUrl)}
+                            alt={`Business Profile Photo ${slot}`}
+                            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                          />
+                        ) : (
+                          <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>No photo uploaded yet</span>
+                        )}
+                      </div>
+
+                      <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+                        <span>{photoUrl ? `Replace Photo ${slot}` : `Upload Photo ${slot}`}</span>
+                        <input
+                          type="file"
+                          accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                          className="input"
+                          style={{ padding: 6, fontSize: '0.78rem' }}
+                          disabled={isUploading}
+                          onChange={(e) => handleProfilePhotoUpload(slot, e)}
+                        />
+                      </label>
+                      <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
+                        {isUploading
+                          ? 'Uploading...'
+                          : 'Replacing a photo resets its public status to Hidden until Admin sets SHOW.'}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           )}
         </div>

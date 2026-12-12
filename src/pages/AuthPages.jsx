@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link, useNavigate, useSearchParams, useLocation } from 'react-router-dom';
-import { LogIn, UserPlus, KeyRound, MailCheck, Building2 } from 'lucide-react';
+import { LogIn, UserPlus, KeyRound, MailCheck, Building2, Camera } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { apiRequest } from '../lib/api';
+import { apiRequest, assetUrl } from '../lib/api';
 import { BrandLogo } from '../components/BrandLogo';
 import { LocationCascader } from '../components/LocationCascader';
 
@@ -341,20 +341,91 @@ export function RegisterPage() {
   const [error, setError] = useState('');
   const [pendingResult, setPendingResult] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  const [profilePhotos, setProfilePhotos] = useState({
+    1: { file: null, preview: '' },
+    2: { file: null, preview: '' },
+    3: { file: null, preview: '' },
+  });
+
+  useEffect(() => {
+    return () => {
+      [1, 2, 3].forEach((slot) => {
+        if (profilePhotos[slot]?.preview) {
+          try {
+            URL.revokeObjectURL(profilePhotos[slot].preview);
+          } catch {}
+        }
+      });
+    };
+  }, []);
+
+  const handleProfilePhotoChange = (slot, e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setError('');
+    if (!['image/jpeg', 'image/jpg', 'image/png', 'image/webp'].includes(String(file.type || '').toLowerCase())) {
+      setError(`Photo ${slot}: Only JPG, JPEG, PNG, and WEBP images are allowed.`);
+      e.target.value = '';
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setError(`Photo ${slot}: Image size must be 5 MB or less.`);
+      e.target.value = '';
+      return;
+    }
+    const nextPreview = URL.createObjectURL(file);
+    setProfilePhotos((prev) => {
+      if (prev[slot]?.preview) {
+        try {
+          URL.revokeObjectURL(prev[slot].preview);
+        } catch {}
+      }
+      return { ...prev, [slot]: { file, preview: nextPreview } };
+    });
+  };
+
+  const clearProfilePhoto = (slot) => {
+    setProfilePhotos((prev) => {
+      if (prev[slot]?.preview) {
+        try {
+          URL.revokeObjectURL(prev[slot].preview);
+        } catch {}
+      }
+      return { ...prev, [slot]: { file: null, preview: '' } };
+    });
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setSubmitting(true);
     setError('');
     try {
-      const payload =
-        form.role === 'business_owner'
-          ? {
-              ...form,
-              ...businessForm,
-              ...businessLoc,
-            }
-          : form;
+      const hasProfilePhotoFiles =
+        form.role === 'business_owner' &&
+        [1, 2, 3].some((slot) => Boolean(profilePhotos[slot]?.file));
+
+      let payload;
+      if (form.role === 'business_owner' && hasProfilePhotoFiles) {
+        const fd = new FormData();
+        Object.entries(form).forEach(([k, v]) => fd.append(k, v ?? ''));
+        Object.entries(businessForm).forEach(([k, v]) => fd.append(k, v ?? ''));
+        Object.entries(businessLoc).forEach(([k, v]) => fd.append(k, v ?? ''));
+        [1, 2, 3].forEach((slot) => {
+          if (profilePhotos[slot]?.file) {
+            fd.append(`profile_photo_${slot}`, profilePhotos[slot].file);
+          }
+        });
+        payload = fd;
+      } else {
+        payload =
+          form.role === 'business_owner'
+            ? {
+                ...form,
+                ...businessForm,
+                ...businessLoc,
+              }
+            : form;
+      }
       const data = await register(payload);
       if (data.pendingApproval) {
         setPendingResult(data);
@@ -403,6 +474,27 @@ export function RegisterPage() {
                 <div style={{ color: 'var(--text-secondary)', marginTop: 4 }}>
                   {pendingResult.ownerProfile.town}, {pendingResult.ownerProfile.ds_division}, {pendingResult.ownerProfile.district}, {pendingResult.ownerProfile.province}
                 </div>
+                {[1, 2, 3].some((s) => pendingResult.ownerProfile[`profile_photo_${s}`]) && (
+                  <div style={{ marginTop: 8 }}>
+                    <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: 6 }}>
+                      Submitted Business Profile Photos (hidden until Admin review):
+                    </div>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      {[1, 2, 3].map((slot) => {
+                        const url = pendingResult.ownerProfile[`profile_photo_${slot}`];
+                        if (!url) return null;
+                        return (
+                          <img
+                            key={slot}
+                            src={assetUrl(url)}
+                            alt={`Business Profile Photo ${slot}`}
+                            style={{ width: 72, height: 52, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--border-subtle)' }}
+                          />
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 12 }}>
@@ -566,6 +658,89 @@ export function RegisterPage() {
                   value={businessForm.business_description}
                   onChange={(e) => setBusinessForm({ ...businessForm, business_description: e.target.value })}
                 />
+              </div>
+
+              <div
+                style={{
+                  marginTop: 4,
+                  padding: 12,
+                  borderRadius: 10,
+                  background: '#040d08',
+                  border: '1px solid var(--border-subtle)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 10,
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--green-bright)', fontWeight: 700, fontSize: '0.9rem' }}>
+                    <Camera size={15} /> Business Profile Photos (Optional — up to 3 photos)
+                  </div>
+                  <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                    JPG, JPEG, PNG, WEBP • Max 5 MB each • Reviewed by Admin before public display
+                  </span>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))', gap: 10 }}>
+                  {[1, 2, 3].map((slot) => {
+                    const slotState = profilePhotos[slot];
+                    return (
+                      <div
+                        key={slot}
+                        style={{
+                          padding: 10,
+                          borderRadius: 10,
+                          background: '#06140c',
+                          border: '1px solid var(--border-subtle)',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 8,
+                        }}
+                      >
+                        <div style={{ fontSize: '0.82rem', fontWeight: 700 }}>Photo {slot}</div>
+                        <div
+                          style={{
+                            height: 100,
+                            borderRadius: 8,
+                            overflow: 'hidden',
+                            background: '#020805',
+                            border: '1px dashed var(--border-subtle)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                          }}
+                        >
+                          {slotState?.preview ? (
+                            <img
+                              src={slotState.preview}
+                              alt={`Business Profile Photo ${slot} Preview`}
+                              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                            />
+                          ) : (
+                            <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>No photo selected</span>
+                          )}
+                        </div>
+                        <input
+                          type="file"
+                          accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                          className="input"
+                          style={{ fontSize: '0.76rem', padding: 6 }}
+                          aria-label={`Business Profile Photo ${slot}`}
+                          onChange={(e) => handleProfilePhotoChange(slot, e)}
+                        />
+                        {slotState?.preview && (
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => clearProfilePhoto(slot)}
+                          >
+                            Remove Photo {slot}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             </div>
           )}
