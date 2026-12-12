@@ -3,7 +3,18 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import fs from 'node:fs';
 import multer from 'multer';
-import { db, DATA_DIR, DB_PATH, initSchema, hydrateListing, hydrateShop, hydrateProduct } from './db.js';
+import {
+  db,
+  DATA_DIR,
+  DB_PATH,
+  initSchema,
+  hydrateListing,
+  hydrateShop,
+  hydrateProduct,
+  ALLOWED_VISIBILITY_FIELDS,
+  parseVisibilityConfig,
+  sanitizeListingForPublic,
+} from './db.js';
 import { seedDatabase } from './seed.js';
 import { SRI_LANKA_LOCATIONS } from './locations.js';
 import { createMarketplaceRouter } from './marketplace.js';
@@ -51,17 +62,89 @@ app.get('/sitemap.xml', (_req, res) => {
   res.type('application/xml').sendFile(path.join(PUBLIC_DIR, 'sitemap.xml'));
 });
 
+const ALLOWED_IMAGE_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.webp']);
+const ALLOWED_IMAGE_MIMES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp']);
+
+function hasValidImageSignature(filePath, ext) {
+  let fd;
+  try {
+    fd = fs.openSync(filePath, 'r');
+    const buf = Buffer.alloc(12);
+    const bytesRead = fs.readSync(fd, buf, 0, 12, 0);
+    if (ext === '.jpg' || ext === '.jpeg') {
+      return bytesRead >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+    }
+    if (ext === '.png') {
+      return (
+        bytesRead >= 8 &&
+        buf[0] === 0x89 &&
+        buf[1] === 0x50 &&
+        buf[2] === 0x4e &&
+        buf[3] === 0x47 &&
+        buf[4] === 0x0d &&
+        buf[5] === 0x0a &&
+        buf[6] === 0x1a &&
+        buf[7] === 0x0a
+      );
+    }
+    if (ext === '.webp') {
+      return (
+        bytesRead >= 12 &&
+        buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
+        buf.subarray(8, 12).toString('ascii') === 'WEBP'
+      );
+    }
+    return false;
+  } catch {
+    return false;
+  } finally {
+    if (fd !== undefined) {
+      try {
+        fs.closeSync(fd);
+      } catch {}
+    }
+  }
+}
+
 const storage = multer.diskStorage({
   destination: (_req, _file, cb) => cb(null, UPLOADS_DIR),
   filename: (_req, file, cb) => {
-    const ext = path.extname(file.originalname || '.jpg').replace(/[^a-zA-Z0-9.]/g, '') || '.jpg';
+    const rawExt = path.extname(file.originalname || '').toLowerCase();
+    const ext = ALLOWED_IMAGE_EXTENSIONS.has(rawExt) ? rawExt : '.jpg';
     cb(null, `listing-${Date.now()}-${Math.round(Math.random() * 1e6)}${ext}`);
   },
 });
 const upload = multer({
   storage,
   limits: { fileSize: 5 * 1024 * 1024, files: 6 },
+  fileFilter: (_req, file, cb) => {
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    const mime = String(file.mimetype || '').toLowerCase();
+    if (!ALLOWED_IMAGE_EXTENSIONS.has(ext) || !ALLOWED_IMAGE_MIMES.has(mime)) {
+      return cb(new Error('Only JPG, JPEG, PNG, and WEBP image files are allowed.'));
+    }
+    cb(null, true);
+  },
 });
+
+function uploadPhotosMiddleware(req, res, next) {
+  upload.array('photos', 6)(req, res, (err) => {
+    if (err) {
+      return res.status(400).json({ error: err.message || 'Invalid file upload.' });
+    }
+    const files = req.files || [];
+    const invalid = files.find((f) => !hasValidImageSignature(f.path, path.extname(f.filename).toLowerCase()));
+    if (invalid) {
+      for (const f of files) {
+        try {
+          fs.unlinkSync(f.path);
+        } catch {}
+      }
+      return res.status(400).json({ error: 'Invalid image content. Only real JPG, JPEG, PNG, and WEBP images are allowed.' });
+    }
+    next();
+  });
+}
 
 function normalizeWebsiteUrl(raw) {
   const val = String(raw || '').trim();
@@ -199,7 +282,8 @@ app.get('/api/locations', (_req, res) => {
 });
 
 app.post('/api/auth/register', (req, res) => {
-  const { name, email, password, role, phone, whatsapp } = req.body || {};
+  const body = req.body || {};
+  const { name, email, password, role, phone, whatsapp } = body;
   if (!name || !email || !password) {
     return res.status(400).json({ error: 'Name, email, and password are required.' });
   }
@@ -214,27 +298,96 @@ app.post('/api/auth/register', (req, res) => {
     return res.status(409).json({ error: 'An account with this email already exists.' });
   }
 
-  const info = db
-    .prepare(
-      "INSERT INTO users (name, email, password_hash, role, phone, whatsapp, status) VALUES (?, ?, ?, ?, ?, ?, 'PENDING')"
-    )
-    .run(
-      String(name).trim(),
-      normalizedEmail,
-      hashPassword(password),
-      safeRole,
-      String(phone || '').trim(),
-      String(whatsapp || phone || '').trim()
-    );
+  const bpSource = body.businessProfile && typeof body.businessProfile === 'object' ? body.businessProfile : body;
+  const businessProfileInput = {
+    business_name: String(bpSource.business_name ?? body.business_name ?? '').trim(),
+    business_type: String(bpSource.business_type ?? body.business_type ?? '').trim(),
+    registration_number: String(bpSource.registration_number ?? body.registration_number ?? '').trim(),
+    business_description: String(bpSource.business_description ?? body.business_description ?? '').trim(),
+    province: String(bpSource.province ?? body.province ?? '').trim(),
+    district: String(bpSource.district ?? body.district ?? '').trim(),
+    ds_division: String(bpSource.ds_division ?? body.ds_division ?? '').trim(),
+    town: String(bpSource.town ?? body.town ?? '').trim(),
+    address: String(bpSource.address ?? body.address ?? '').trim(),
+  };
+
+  if (safeRole === 'business_owner') {
+    const requiredBusinessFields = [
+      ['business_name', 'Business Name'],
+      ['business_type', 'Business Type'],
+      ['province', 'Province'],
+      ['district', 'District'],
+      ['ds_division', 'DS Division'],
+      ['town', 'Town / Area'],
+      ['address', 'Business Address'],
+    ];
+    for (const [key, label] of requiredBusinessFields) {
+      if (!businessProfileInput[key]) {
+        return res.status(400).json({ error: `${label} is required for Business Owner registration.` });
+      }
+    }
+  }
+
+  let createdUserId = null;
+  try {
+    db.exec('BEGIN IMMEDIATE');
+    const info = db
+      .prepare(
+        "INSERT INTO users (name, email, password_hash, role, phone, whatsapp, status) VALUES (?, ?, ?, ?, ?, ?, 'PENDING')"
+      )
+      .run(
+        String(name).trim(),
+        normalizedEmail,
+        hashPassword(password),
+        safeRole,
+        String(phone || '').trim(),
+        String(whatsapp || phone || '').trim()
+      );
+    createdUserId = Number(info.lastInsertRowid);
+
+    if (safeRole === 'business_owner') {
+      db.prepare(`
+        INSERT INTO owner_profiles (
+          user_id, business_name, business_type, registration_number,
+          business_description, province, district, ds_division, town, address
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        createdUserId,
+        businessProfileInput.business_name,
+        businessProfileInput.business_type,
+        businessProfileInput.registration_number,
+        businessProfileInput.business_description,
+        businessProfileInput.province,
+        businessProfileInput.district,
+        businessProfileInput.ds_division,
+        businessProfileInput.town,
+        businessProfileInput.address
+      );
+    }
+    db.exec('COMMIT');
+  } catch (err) {
+    try {
+      db.exec('ROLLBACK');
+    } catch {}
+    return res.status(500).json({ error: 'Unable to complete registration safely. Please try again.' });
+  }
 
   const user = db
     .prepare('SELECT id, name, email, role, phone, whatsapp, status, created_at FROM users WHERE id = ?')
-    .get(info.lastInsertRowid);
+    .get(createdUserId);
+  const ownerProfile =
+    safeRole === 'business_owner'
+      ? db
+          .prepare(
+            'SELECT id, user_id, business_name, business_type, registration_number, business_description, province, district, ds_division, town, address, verification_document, created_at, updated_at FROM owner_profiles WHERE user_id = ?'
+          )
+          .get(createdUserId)
+      : null;
 
   notifyAdmins(db, {
     type: 'ACCOUNT_STATUS',
     title: 'New User Registration',
-    message: `${user.name} (${user.email}, ${user.role.replace('_', ' ')}) is awaiting approval.`,
+    message: `${user.name} (${user.email}, ${user.role.replace('_', ' ')}${ownerProfile?.business_name ? ` — ${ownerProfile.business_name}` : ''}) is awaiting approval.`,
     link: '/admin?tab=users',
   });
 
@@ -243,6 +396,7 @@ app.post('/api/auth/register', (req, res) => {
     message:
       'Registration submitted! Mandatory approval by Admin (Nilanpriya Dissanayaka) is required before you can log in.',
     user,
+    ...(ownerProfile ? { ownerProfile } : {}),
   });
 });
 
@@ -462,7 +616,7 @@ app.post('/api/auth/reset-password', (req, res) => {
   res.json({ ok: true, message: 'Password reset successful. Please log in with your new password.' });
 });
 
-app.post('/api/upload', requireAuth, upload.array('photos', 6), (req, res) => {
+app.post('/api/upload', requireAuth, uploadPhotosMiddleware, (req, res) => {
   const files = req.files || [];
   const urls = files.map((f) => `/uploads/${f.filename}`);
   res.json({ urls });
@@ -483,67 +637,84 @@ app.get('/api/listings', (req, res) => {
     sort = 'featured',
   } = req.query;
 
-  const clauses = ["status = 'APPROVED'"];
+  const clauses = ["l.status = 'APPROVED'"];
   const params = [];
 
   if (category && category !== 'all') {
-    clauses.push('category = ?');
+    clauses.push('l.category = ?');
     params.push(category);
   }
   if (transport_type && transport_type !== 'all') {
-    clauses.push('transport_type = ?');
+    clauses.push('l.transport_type = ?');
     params.push(transport_type);
   }
-  if (province) {
-    clauses.push('province = ?');
-    params.push(province);
-  }
-  if (district) {
-    clauses.push('district = ?');
-    params.push(district);
-  }
-  if (ds_division) {
-    clauses.push('ds_division = ?');
-    params.push(ds_division);
-  }
-  if (town) {
-    clauses.push('town = ?');
-    params.push(town);
-  }
   if (listing_id) {
-    clauses.push('id = ?');
+    clauses.push('l.id = ?');
     params.push(Number(listing_id));
   }
   if (featured === '1' || featured === 'true') {
-    clauses.push('is_featured = 1');
+    clauses.push('l.is_featured = 1');
   }
   if (deals === '1' || deals === 'true') {
-    clauses.push('is_deal = 1');
-  }
-  if (String(q).trim()) {
-    const like = `%${String(q).trim()}%`;
-    clauses.push(`(
-      name LIKE ? OR short_description LIKE ? OR description LIKE ? OR
-      province LIKE ? OR district LIKE ? OR ds_division LIKE ? OR town LIKE ? OR
-      category LIKE ? OR IFNULL(transport_type, '') LIKE ? OR IFNULL(deal_title, '') LIKE ?
-    )`);
-    for (let i = 0; i < 10; i++) params.push(like);
+    clauses.push('l.is_deal = 1');
   }
 
-  let orderBy = 'is_featured DESC, rating_avg DESC, id DESC';
-  if (sort === 'rating') orderBy = 'rating_avg DESC, review_count DESC';
-  else if (sort === 'price_asc') orderBy = 'price_lkr ASC, rating_avg DESC';
-  else if (sort === 'price_desc') orderBy = 'price_lkr DESC, rating_avg DESC';
-  else if (sort === 'newest') orderBy = 'id DESC';
+  let orderBy = 'l.is_featured DESC, l.rating_avg DESC, l.id DESC';
+  if (sort === 'rating') orderBy = 'l.rating_avg DESC, l.review_count DESC';
+  else if (sort === 'price_asc') orderBy = 'l.price_lkr ASC, l.rating_avg DESC';
+  else if (sort === 'price_desc') orderBy = 'l.price_lkr DESC, l.rating_avg DESC';
+  else if (sort === 'newest') orderBy = 'l.id DESC';
 
-  const sql = `SELECT * FROM listings WHERE ${clauses.join(' AND ')} ORDER BY ${orderBy}`;
+  const sql = `
+    SELECT l.*, u.name as owner_name
+    FROM listings l
+    LEFT JOIN users u ON u.id = l.owner_id
+    WHERE ${clauses.join(' AND ')}
+    ORDER BY ${orderBy}
+  `;
   const rows = db.prepare(sql).all(...params);
-  res.json({ listings: rows.map(hydrateListing) });
+  let publicListings = rows.map((r) => sanitizeListingForPublic(hydrateListing(r)));
+
+  if (province) {
+    publicListings = publicListings.filter((item) => item.province === province);
+  }
+  if (district) {
+    publicListings = publicListings.filter((item) => item.district === district);
+  }
+  if (ds_division) {
+    publicListings = publicListings.filter((item) => item.ds_division === ds_division);
+  }
+  if (town) {
+    publicListings = publicListings.filter((item) => item.town === town);
+  }
+  const qNeedle = String(q).trim().toLowerCase();
+  if (qNeedle) {
+    publicListings = publicListings.filter((item) =>
+      [
+        item.name,
+        item.short_description,
+        item.description,
+        item.province,
+        item.district,
+        item.ds_division,
+        item.town,
+        item.category,
+        item.transport_type,
+        item.deal_title,
+      ]
+        .filter(Boolean)
+        .some((val) => String(val).toLowerCase().includes(qNeedle))
+    );
+  }
+
+  res.json({ listings: publicListings });
 });
 
 app.get('/api/listings/:id', (req, res) => {
   const id = Number(req.params.id);
-  const row = db.prepare('SELECT * FROM listings WHERE id = ?').get(id);
+  const row = db
+    .prepare('SELECT l.*, u.name as owner_name FROM listings l LEFT JOIN users u ON u.id = l.owner_id WHERE l.id = ?')
+    .get(id);
   if (!row) {
     return res.status(404).json({ error: 'Listing not found.' });
   }
@@ -558,10 +729,14 @@ app.get('/api/listings/:id', (req, res) => {
     .all(id);
   const ads = db
     .prepare("SELECT * FROM advertisements WHERE listing_id = ? AND status = 'APPROVED' ORDER BY id DESC")
-    .all(id);
+    .all(id)
+    .map(({ admin_notes: _adminNotes, ...ad }) => ad);
+
+  const hydrated = hydrateListing(row);
+  const responseListing = row.status === 'APPROVED' ? sanitizeListingForPublic(hydrated) : hydrated;
 
   res.json({
-    listing: hydrateListing(row),
+    listing: responseListing,
     reviews,
     advertisements: ads,
   });
@@ -894,14 +1069,15 @@ app.get('/api/customer/activity', requireAuth, (req, res) => {
 app.get('/api/customer/favorites', requireAuth, (req, res) => {
   const listings = db
     .prepare(`
-      SELECT l.*, f.created_at as favorited_at
+      SELECT l.*, u.name as owner_name, f.created_at as favorited_at
       FROM favorites f
       JOIN listings l ON l.id = f.listing_id
+      LEFT JOIN users u ON u.id = l.owner_id
       WHERE f.user_id = ? AND f.listing_id IS NOT NULL AND l.status = 'APPROVED'
       ORDER BY f.id DESC
     `)
     .all(req.user.id)
-    .map(hydrateListing);
+    .map((r) => sanitizeListingForPublic(hydrateListing(r)));
 
   const products = db
     .prepare(`
@@ -960,14 +1136,30 @@ app.delete('/api/customer/favorites/product/:id', requireAuth, (req, res) => {
 app.get('/api/ads/public', (_req, res) => {
   const ads = db
     .prepare(`
-      SELECT a.*, l.name as listing_name, l.category as listing_category, l.town as listing_town, l.district as listing_district
+      SELECT a.*, l.name as listing_name, l.category as listing_category, l.town as listing_town, l.district as listing_district, l.listing_visibility_json as _l_vis
       FROM advertisements a
       LEFT JOIN listings l ON l.id = a.listing_id
       WHERE a.status = 'APPROVED'
       ORDER BY a.id DESC
     `)
-    .all();
+    .all()
+    .map(({ admin_notes: _adminNotes, _l_vis, ...ad }) => {
+      const vis = parseVisibilityConfig(_l_vis);
+      if (vis.business_name === false) delete ad.listing_name;
+      if (vis.town === false) delete ad.listing_town;
+      if (vis.district === false) delete ad.listing_district;
+      return ad;
+    });
   res.json({ advertisements: ads });
+});
+
+app.get('/api/owner/profile', requireRole('business_owner', 'admin'), (req, res) => {
+  const profile = db
+    .prepare(
+      'SELECT id, user_id, business_name, business_type, registration_number, business_description, province, district, ds_division, town, address, verification_document, created_at, updated_at FROM owner_profiles WHERE user_id = ?'
+    )
+    .get(req.user.id);
+  res.json({ profile: profile || null });
 });
 
 app.get('/api/owner/listings', requireRole('business_owner', 'admin'), (req, res) => {
@@ -977,16 +1169,129 @@ app.get('/api/owner/listings', requireRole('business_owner', 'admin'), (req, res
   res.json({ listings: rows.map(hydrateListing) });
 });
 
+const ALLOWED_LISTING_CATEGORIES = new Set(['hotels', 'restaurants', 'things-to-do', 'attractions', 'transport', 'tours']);
+const ALLOWED_TRANSPORT_TYPES = new Set([
+  'Bike Rentals',
+  'Car Rentals',
+  'Van Rentals',
+  'Driver Services',
+  'Airport Transfers',
+  'Tourist Transport',
+  'Private Vehicles',
+]);
+
+function parseAndValidateVehicleSpecs(body, transportType, requireFields = true) {
+  let rawSpecs = body.vehicle_specs;
+  if (rawSpecs === undefined && body.vehicle_specs_json !== undefined) {
+    if (typeof body.vehicle_specs_json === 'string') {
+      const trimmed = body.vehicle_specs_json.trim();
+      try {
+        rawSpecs = trimmed ? JSON.parse(trimmed) : {};
+      } catch {
+        throw new Error('vehicle_specs_json must be valid JSON.');
+      }
+    } else if (body.vehicle_specs_json && typeof body.vehicle_specs_json === 'object') {
+      rawSpecs = body.vehicle_specs_json;
+    } else {
+      throw new Error('vehicle_specs_json must be valid JSON.');
+    }
+  }
+
+  if (rawSpecs === undefined || rawSpecs === null) {
+    if (requireFields) {
+      throw new Error('Vehicle specifications are required for Transport / Van Rental listings.');
+    }
+    return {};
+  }
+
+  if (typeof rawSpecs !== 'object' || Array.isArray(rawSpecs)) {
+    throw new Error('Vehicle specifications must be a valid JSON object.');
+  }
+
+  const brand = String(rawSpecs.brand || '').trim();
+  const model = String(rawSpecs.model || '').trim();
+  const yearRaw = String(rawSpecs.year ?? '').trim();
+  const fuelType = String(rawSpecs.fuel_type || '').trim();
+  const transmission = String(rawSpecs.transmission || '').trim();
+  const seatsNum = rawSpecs.seating_capacity === '' || rawSpecs.seating_capacity === undefined ? NaN : Number(rawSpecs.seating_capacity);
+  const luggage = String(rawSpecs.luggage_capacity || '').trim();
+  const isBike = transportType === 'Bike Rentals';
+
+  if (requireFields) {
+    if (!brand) throw new Error('Vehicle Brand is required.');
+    if (!model) throw new Error('Vehicle / Van Model is required.');
+    if (!Number.isInteger(seatsNum) || seatsNum < 1 || seatsNum > 80) {
+      throw new Error('Seating Capacity must be a valid whole number (1 or more).');
+    }
+    if (!fuelType) throw new Error('Fuel Type is required.');
+    if (!transmission) throw new Error('Transmission is required.');
+  } else if (yearRaw && !/^\d{4}$/.test(yearRaw)) {
+    throw new Error('Vehicle Year must be a 4-digit year (e.g., 2022).');
+  }
+
+  if (yearRaw && !/^\d{4}$/.test(yearRaw)) {
+    throw new Error('Vehicle Year must be a 4-digit year (e.g., 2022).');
+  }
+
+  const cleaned = {
+    vehicle_type: transportType,
+    ...(brand ? { brand } : {}),
+    ...(model ? { model } : {}),
+    ...(yearRaw ? { year: yearRaw } : {}),
+    ...(Number.isInteger(seatsNum) && seatsNum >= 1 ? { seating_capacity: seatsNum } : {}),
+    ...(fuelType ? { fuel_type: fuelType } : {}),
+    ...(transmission ? { transmission } : {}),
+  };
+
+  if (!isBike) {
+    cleaned.air_conditioning = Boolean(rawSpecs.air_conditioning);
+    cleaned.driver_included = Boolean(rawSpecs.driver_included);
+    cleaned.self_drive = Boolean(rawSpecs.self_drive);
+    if (luggage) cleaned.luggage_capacity = luggage;
+  } else {
+    cleaned.driver_included = Boolean(rawSpecs.driver_included);
+    cleaned.self_drive = rawSpecs.self_drive === undefined ? true : Boolean(rawSpecs.self_drive);
+  }
+
+  return cleaned;
+}
+
 app.post('/api/owner/listings', requireRole('business_owner', 'admin'), (req, res) => {
   const body = req.body || {};
-  const required = ['name', 'category', 'short_description', 'description', 'province', 'district', 'ds_division', 'town', 'contact_phone', 'whatsapp_number'];
+  const required = [
+    'name',
+    'category',
+    'short_description',
+    'description',
+    'province',
+    'district',
+    'ds_division',
+    'town',
+    'address',
+    'contact_phone',
+    'whatsapp_number',
+  ];
   for (const field of required) {
     if (!String(body[field] || '').trim()) {
       return res.status(400).json({ error: `Field "${field}" is required.` });
     }
   }
-  if (body.category === 'transport' && !String(body.transport_type || '').trim()) {
-    return res.status(400).json({ error: 'Transport sub-type is required for Transport listings.' });
+  const category = String(body.category).trim();
+  if (!ALLOWED_LISTING_CATEGORIES.has(category)) {
+    return res.status(400).json({ error: 'Invalid listing category.' });
+  }
+  const transportType = category === 'transport' ? String(body.transport_type || '').trim() : null;
+  if (category === 'transport' && !ALLOWED_TRANSPORT_TYPES.has(transportType)) {
+    return res.status(400).json({ error: 'A valid Transport Sub-Type is required for Transport listings.' });
+  }
+
+  let vehicleSpecs = {};
+  if (category === 'transport') {
+    try {
+      vehicleSpecs = parseAndValidateVehicleSpecs(body, transportType, true);
+    } catch (err) {
+      return res.status(400).json({ error: err.message });
+    }
   }
 
   const images = Array.isArray(body.images) && body.images.length > 0
@@ -1013,40 +1318,41 @@ app.post('/api/owner/listings', requireRole('business_owner', 'admin'), (req, re
         country, province, district, ds_division, town, address,
         latitude, longitude, facilities_json, price_lkr, price_unit, bookable,
         availability, contact_phone, contact_email, whatsapp_number, website_url, images_json,
-        status
-      ) VALUES (?, ?, ?, ?, ?, ?, 'Sri Lanka', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING')
+        vehicle_specs_json, status
+      ) VALUES (?, ?, ?, ?, ?, ?, 'Sri Lanka', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING')
     `)
     .run(
       req.user.id,
       String(body.name).trim(),
-      String(body.category).trim(),
-      body.category === 'transport' ? String(body.transport_type).trim() : null,
+      category,
+      transportType,
       String(body.short_description).trim(),
       String(body.description).trim(),
       String(body.province).trim(),
       String(body.district).trim(),
       String(body.ds_division).trim(),
       String(body.town).trim(),
-      String(body.address || '').trim(),
+      String(body.address).trim(),
       Number(body.latitude || 6.9271),
       Number(body.longitude || 79.8612),
       JSON.stringify(facilities),
       Number(body.price_lkr || 0),
-      String(body.price_unit || 'per night').trim(),
+      String(body.price_unit || (category === 'transport' ? 'per day' : 'per night')).trim(),
       body.bookable === false ? 0 : 1,
       String(body.availability || 'Available Daily').trim(),
       String(body.contact_phone).trim(),
       String(body.contact_email || req.user.email).trim(),
       String(body.whatsapp_number).trim(),
       websiteUrl,
-      JSON.stringify(images)
+      JSON.stringify(images),
+      JSON.stringify(vehicleSpecs)
     );
 
   const created = db.prepare('SELECT * FROM listings WHERE id = ?').get(info.lastInsertRowid);
   notifyAdmins(db, {
     type: 'LISTING_STATUS',
     title: 'New Business Listing Submitted',
-    message: `"${created.name}" (${created.category}) is awaiting Admin approval.`,
+    message: `"${created.name}" (${created.transport_type || created.category}) is awaiting Admin approval.`,
     link: '/admin?tab=pending-listings',
   });
   res.status(201).json({ listing: hydrateListing(created) });
@@ -1063,14 +1369,52 @@ app.patch('/api/owner/listings/:id', requireRole('business_owner', 'admin'), (re
   }
 
   const body = req.body || {};
-  const required = ['name', 'category', 'short_description', 'description', 'province', 'district', 'ds_division', 'town', 'contact_phone', 'whatsapp_number'];
+  const required = [
+    'name',
+    'category',
+    'short_description',
+    'description',
+    'province',
+    'district',
+    'ds_division',
+    'town',
+    'address',
+    'contact_phone',
+    'whatsapp_number',
+  ];
   for (const field of required) {
     if (!String(body[field] || '').trim()) {
       return res.status(400).json({ error: `Field "${field}" is required.` });
     }
   }
-  if (body.category === 'transport' && !String(body.transport_type || '').trim()) {
-    return res.status(400).json({ error: 'Transport sub-type is required for Transport listings.' });
+  const category = String(body.category).trim();
+  if (!ALLOWED_LISTING_CATEGORIES.has(category)) {
+    return res.status(400).json({ error: 'Invalid listing category.' });
+  }
+  const transportType = category === 'transport' ? String(body.transport_type || '').trim() : null;
+  if (category === 'transport' && !ALLOWED_TRANSPORT_TYPES.has(transportType)) {
+    return res.status(400).json({ error: 'A valid Transport Sub-Type is required for Transport listings.' });
+  }
+
+  let existingSpecs = {};
+  try {
+    const parsed = JSON.parse(existing.vehicle_specs_json || '{}');
+    existingSpecs = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    existingSpecs = {};
+  }
+
+  let vehicleSpecs = {};
+  if (category === 'transport') {
+    const hasIncomingSpecs = body.vehicle_specs !== undefined || body.vehicle_specs_json !== undefined;
+    const shouldRequireSpecs = hasIncomingSpecs || Object.keys(existingSpecs).length > 0;
+    try {
+      vehicleSpecs = hasIncomingSpecs
+        ? parseAndValidateVehicleSpecs(body, transportType, shouldRequireSpecs)
+        : existingSpecs;
+    } catch (err) {
+      return res.status(400).json({ error: err.message });
+    }
   }
 
   let existingImages = [];
@@ -1105,22 +1449,22 @@ app.patch('/api/owner/listings/:id', requireRole('business_owner', 'admin'), (re
         province = ?, district = ?, ds_division = ?, town = ?, address = ?,
         facilities_json = ?, price_lkr = ?, price_unit = ?, bookable = ?,
         availability = ?, contact_phone = ?, contact_email = ?, whatsapp_number = ?,
-        website_url = ?, images_json = ?, status = 'PENDING', updated_at = datetime('now')
+        website_url = ?, images_json = ?, vehicle_specs_json = ?, status = 'PENDING', updated_at = datetime('now')
     WHERE id = ?
   `).run(
     String(body.name).trim(),
-    String(body.category).trim(),
-    body.category === 'transport' ? String(body.transport_type).trim() : null,
+    category,
+    transportType,
     String(body.short_description).trim(),
     String(body.description).trim(),
     String(body.province).trim(),
     String(body.district).trim(),
     String(body.ds_division).trim(),
     String(body.town).trim(),
-    String(body.address || '').trim(),
+    String(body.address).trim(),
     JSON.stringify(facilities),
     Number(body.price_lkr || 0),
-    String(body.price_unit || 'per night').trim(),
+    String(body.price_unit || (category === 'transport' ? 'per day' : 'per night')).trim(),
     body.bookable === false ? 0 : 1,
     String(body.availability || 'Available Daily').trim(),
     String(body.contact_phone).trim(),
@@ -1128,6 +1472,7 @@ app.patch('/api/owner/listings/:id', requireRole('business_owner', 'admin'), (re
     String(body.whatsapp_number).trim(),
     websiteUrl,
     JSON.stringify(images),
+    JSON.stringify(vehicleSpecs),
     id
   );
 
@@ -1337,11 +1682,50 @@ app.get('/api/admin/overview', requireRole('admin'), (_req, res) => {
     .all()
     .map(maskWhatsAppByConsent);
 
-  const users = db
-    .prepare(
-      "SELECT id, name, email, role, phone, whatsapp, status, approval_notes, approved_by, created_at FROM users ORDER BY CASE WHEN status = 'PENDING' THEN 0 ELSE 1 END, id DESC"
-    )
+  const userRows = db
+    .prepare(`
+      SELECT u.id, u.name, u.email, u.role, u.phone, u.whatsapp, u.status, u.approval_notes, u.approved_by, u.created_at,
+             op.id as op_id, op.business_name as op_business_name, op.business_type as op_business_type,
+             op.registration_number as op_registration_number, op.business_description as op_business_description,
+             op.province as op_province, op.district as op_district, op.ds_division as op_ds_division,
+             op.town as op_town, op.address as op_address, op.verification_document as op_verification_document,
+             op.created_at as op_created_at, op.updated_at as op_updated_at
+      FROM users u
+      LEFT JOIN owner_profiles op ON op.user_id = u.id
+      ORDER BY CASE WHEN u.status = 'PENDING' THEN 0 ELSE 1 END, u.id DESC
+    `)
     .all();
+
+  const users = userRows.map((row) => ({
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    role: row.role,
+    phone: row.phone,
+    whatsapp: row.whatsapp,
+    status: row.status,
+    approval_notes: row.approval_notes,
+    approved_by: row.approved_by,
+    created_at: row.created_at,
+    owner_profile: row.op_id
+      ? {
+          id: row.op_id,
+          user_id: row.id,
+          business_name: row.op_business_name,
+          business_type: row.op_business_type,
+          registration_number: row.op_registration_number,
+          business_description: row.op_business_description,
+          province: row.op_province,
+          district: row.op_district,
+          ds_division: row.op_ds_division,
+          town: row.op_town,
+          address: row.op_address,
+          verification_document: row.op_verification_document,
+          created_at: row.op_created_at,
+          updated_at: row.op_updated_at,
+        }
+      : null,
+  }));
 
   const shops = db
     .prepare(`
@@ -1480,6 +1864,80 @@ app.patch('/api/admin/listings/:id/status', requireRole('admin'), (req, res) => 
     message: `Admin ${req.user.name} updated your listing status to ${status}.${updated.admin_notes ? ` Note: ${updated.admin_notes}` : ''}`,
     link: '/dashboard/owner',
   });
+  res.json({ listing: hydrateListing(updated) });
+});
+
+app.patch('/api/admin/listings/:id/visibility', requireRole('admin'), (req, res) => {
+  const id = Number(req.params.id);
+  const existing = db.prepare('SELECT * FROM listings WHERE id = ?').get(id);
+  if (!existing) {
+    return res.status(404).json({ error: 'Listing not found.' });
+  }
+
+  const body = req.body;
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return res.status(400).json({ error: 'Visibility payload must be a valid JSON object.' });
+  }
+
+  let actualImages = [];
+  try {
+    actualImages = JSON.parse(existing.images_json || '[]');
+    if (!Array.isArray(actualImages)) actualImages = [];
+  } catch {
+    actualImages = [];
+  }
+
+  const currentVis = parseVisibilityConfig(existing.listing_visibility_json);
+  const nextVis = { ...currentVis };
+
+  for (const field of ALLOWED_VISIBILITY_FIELDS) {
+    if (Object.prototype.hasOwnProperty.call(body, field)) {
+      if (typeof body[field] !== 'boolean') {
+        return res.status(400).json({ error: `Visibility flag "${field}" must be a boolean.` });
+      }
+      nextVis[field] = body[field];
+    }
+  }
+
+  if (Object.prototype.hasOwnProperty.call(body, 'photos')) {
+    if (!body.photos || typeof body.photos !== 'object' || Array.isArray(body.photos)) {
+      return res.status(400).json({ error: 'Visibility "photos" map must be a JSON object.' });
+    }
+    const nextPhotos = { ...(currentVis.photos || {}) };
+    for (const [idxKey, val] of Object.entries(body.photos)) {
+      if (!/^\d+$/.test(idxKey)) {
+        return res.status(400).json({ error: `Invalid photo index "${idxKey}".` });
+      }
+      if (typeof val !== 'boolean') {
+        return res.status(400).json({ error: `Visibility value for photo ${idxKey} must be a boolean.` });
+      }
+      const idxNum = Number(idxKey);
+      if (idxNum >= 0 && idxNum < actualImages.length) {
+        nextPhotos[idxKey] = val;
+      }
+    }
+    if (Object.keys(nextPhotos).length > 0) {
+      nextVis.photos = nextPhotos;
+    }
+  }
+
+  try {
+    db.exec('BEGIN IMMEDIATE');
+    db.prepare("UPDATE listings SET listing_visibility_json = ?, updated_at = datetime('now') WHERE id = ?").run(
+      JSON.stringify(nextVis),
+      id
+    );
+    db.exec('COMMIT');
+  } catch {
+    try {
+      db.exec('ROLLBACK');
+    } catch {}
+    return res.status(500).json({ error: 'Unable to update listing visibility settings safely.' });
+  }
+
+  const updated = db
+    .prepare('SELECT l.*, u.name as owner_name, u.email as owner_email FROM listings l LEFT JOIN users u ON u.id = l.owner_id WHERE l.id = ?')
+    .get(id);
   res.json({ listing: hydrateListing(updated) });
 });
 

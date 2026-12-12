@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { Link, useNavigate, useSearchParams, useLocation } from 'react-router-dom';
-import { LogIn, UserPlus, KeyRound, MailCheck } from 'lucide-react';
+import { LogIn, UserPlus, KeyRound, MailCheck, Building2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest } from '../lib/api';
 import { BrandLogo } from '../components/BrandLogo';
+import { LocationCascader } from '../components/LocationCascader';
 
 export function LoginPage() {
   const { login } = useAuth();
@@ -302,6 +303,16 @@ export function ResetPasswordPage() {
   );
 }
 
+const BUSINESS_TYPE_OPTIONS = [
+  'Hotel & Accommodation',
+  'Restaurant & Dining',
+  'Transport & Vehicle Rental',
+  'Tour Operator & Travel Guide',
+  'Attraction / Activity Provider',
+  'Marketplace Shop / Artisan',
+  'Other Tourism Business',
+];
+
 export function RegisterPage() {
   const { register } = useAuth();
   const navigate = useNavigate();
@@ -314,6 +325,19 @@ export function RegisterPage() {
     phone: '',
     whatsapp: '',
   });
+  const [businessForm, setBusinessForm] = useState({
+    business_name: '',
+    business_type: BUSINESS_TYPE_OPTIONS[0],
+    registration_number: '',
+    business_description: '',
+    address: '',
+  });
+  const [businessLoc, setBusinessLoc] = useState({
+    province: '',
+    district: '',
+    ds_division: '',
+    town: '',
+  });
   const [error, setError] = useState('');
   const [pendingResult, setPendingResult] = useState(null);
   const [submitting, setSubmitting] = useState(false);
@@ -323,7 +347,15 @@ export function RegisterPage() {
     setSubmitting(true);
     setError('');
     try {
-      const data = await register(form);
+      const payload =
+        form.role === 'business_owner'
+          ? {
+              ...form,
+              ...businessForm,
+              ...businessLoc,
+            }
+          : form;
+      const data = await register(payload);
       if (data.pendingApproval) {
         setPendingResult(data);
         return;
@@ -339,7 +371,7 @@ export function RegisterPage() {
   };
 
   return (
-    <div className="container section" style={{ maxWidth: 560 }}>
+    <div className="container section" style={{ maxWidth: form.role === 'business_owner' ? 760 : 560 }}>
       <div className="panel">
         <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 18 }}>
           <BrandLogo size="lg" subtitle="Join Sri Lanka's Tourism Network" to={null} />
@@ -365,6 +397,14 @@ export function RegisterPage() {
             <p style={{ fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
               Account: <strong>{pendingResult.user?.email}</strong> ({pendingResult.user?.role?.replace('_', ' ')})
             </p>
+            {pendingResult.ownerProfile && (
+              <div style={{ padding: 12, borderRadius: 10, background: '#06140c', border: '1px solid var(--border-subtle)', fontSize: '0.84rem', marginBottom: 12 }}>
+                <div><strong>Business:</strong> {pendingResult.ownerProfile.business_name} ({pendingResult.ownerProfile.business_type})</div>
+                <div style={{ color: 'var(--text-secondary)', marginTop: 4 }}>
+                  {pendingResult.ownerProfile.town}, {pendingResult.ownerProfile.ds_division}, {pendingResult.ownerProfile.district}, {pendingResult.ownerProfile.province}
+                </div>
+              </div>
+            )}
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 12 }}>
               <Link to="/login" className="btn btn-primary btn-sm">Go to Login</Link>
               <Link to="/" className="btn btn-secondary btn-sm">Back to Homepage</Link>
@@ -443,6 +483,92 @@ export function RegisterPage() {
               required
             />
           </div>
+
+          {form.role === 'business_owner' && (
+            <div
+              style={{
+                marginTop: 6,
+                padding: 16,
+                borderRadius: 12,
+                background: '#06140c',
+                border: '1px solid var(--border-strong)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 12,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--green-bright)', fontWeight: 700, fontSize: '0.96rem' }}>
+                <Building2 size={16} /> Business Profile Details
+              </div>
+
+              <div className="form-grid">
+                <div className="field">
+                  <label>Business Name *</label>
+                  <input
+                    className="input"
+                    placeholder="e.g., Serendib Tours & Fleet"
+                    value={businessForm.business_name}
+                    onChange={(e) => setBusinessForm({ ...businessForm, business_name: e.target.value })}
+                    required
+                  />
+                </div>
+                <div className="field">
+                  <label>Business Type *</label>
+                  <select
+                    className="select"
+                    value={businessForm.business_type}
+                    onChange={(e) => setBusinessForm({ ...businessForm, business_type: e.target.value })}
+                    required
+                  >
+                    {BUSINESS_TYPE_OPTIONS.map((opt) => (
+                      <option key={opt} value={opt}>{opt}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="field">
+                  <label>Business Registration Number (Optional)</label>
+                  <input
+                    className="input"
+                    placeholder="SLTDA / BR Registration No."
+                    value={businessForm.registration_number}
+                    onChange={(e) => setBusinessForm({ ...businessForm, registration_number: e.target.value })}
+                  />
+                </div>
+                <div className="field">
+                  <label>Business Address *</label>
+                  <input
+                    className="input"
+                    placeholder="Street address & landmark"
+                    value={businessForm.address}
+                    onChange={(e) => setBusinessForm({ ...businessForm, address: e.target.value })}
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="field">
+                <label style={{ marginBottom: 4 }}>Business Location (Sri Lanka) *</label>
+                <LocationCascader
+                  value={businessLoc}
+                  onChange={setBusinessLoc}
+                  includeSpecificPlace={false}
+                  compact
+                  required
+                />
+              </div>
+
+              <div className="field">
+                <label>Business Description (Optional)</label>
+                <textarea
+                  className="textarea"
+                  rows={2}
+                  placeholder="Briefly describe your hospitality, vehicle rental, tour, or marketplace business..."
+                  value={businessForm.business_description}
+                  onChange={(e) => setBusinessForm({ ...businessForm, business_description: e.target.value })}
+                />
+              </div>
+            </div>
+          )}
 
           <button type="submit" className="btn btn-primary" disabled={submitting}>
             <UserPlus size={16} /> {submitting ? 'Submitting Registration...' : 'Submit Registration for Admin Approval'}

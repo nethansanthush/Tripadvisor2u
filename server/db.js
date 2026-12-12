@@ -56,6 +56,8 @@ export function initSchema() {
       whatsapp_number TEXT NOT NULL,
       website_url TEXT DEFAULT '',
       images_json TEXT NOT NULL DEFAULT '[]',
+      vehicle_specs_json TEXT NOT NULL DEFAULT '{}',
+      listing_visibility_json TEXT NOT NULL DEFAULT '{}',
       rating_avg REAL NOT NULL DEFAULT 4.8,
       review_count INTEGER NOT NULL DEFAULT 0,
       status TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING', 'APPROVED', 'REJECTED', 'CHANGES_REQUESTED')),
@@ -257,6 +259,23 @@ export function initSchema() {
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
+    CREATE TABLE IF NOT EXISTS owner_profiles (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+      business_name TEXT DEFAULT '',
+      business_type TEXT DEFAULT '',
+      registration_number TEXT DEFAULT '',
+      business_description TEXT DEFAULT '',
+      province TEXT DEFAULT '',
+      district TEXT DEFAULT '',
+      ds_division TEXT DEFAULT '',
+      town TEXT DEFAULT '',
+      address TEXT DEFAULT '',
+      verification_document TEXT DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
     CREATE UNIQUE INDEX IF NOT EXISTS idx_favorites_user_listing
       ON favorites(user_id, listing_id) WHERE listing_id IS NOT NULL;
     CREATE UNIQUE INDEX IF NOT EXISTS idx_favorites_user_product
@@ -271,6 +290,8 @@ export function initSchema() {
       ON product_enquiries(shop_id, status);
     CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_hash
       ON password_reset_tokens(token_hash);
+    CREATE INDEX IF NOT EXISTS idx_owner_profiles_user_id
+      ON owner_profiles(user_id);
   `);
 
   const userCols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
@@ -296,6 +317,12 @@ export function initSchema() {
   if (!listingCols.includes('website_url')) {
     db.exec("ALTER TABLE listings ADD COLUMN website_url TEXT DEFAULT '';");
   }
+  if (!listingCols.includes('vehicle_specs_json')) {
+    db.exec("ALTER TABLE listings ADD COLUMN vehicle_specs_json TEXT NOT NULL DEFAULT '{}';");
+  }
+  if (!listingCols.includes('listing_visibility_json')) {
+    db.exec("ALTER TABLE listings ADD COLUMN listing_visibility_json TEXT NOT NULL DEFAULT '{}';");
+  }
 
   const bookingCols = db.prepare('PRAGMA table_info(bookings)').all().map((c) => c.name);
   if (!bookingCols.includes('owner_notes')) {
@@ -314,10 +341,62 @@ export function initSchema() {
   }
 }
 
+export const ALLOWED_VISIBILITY_FIELDS = [
+  'business_name',
+  'owner_name',
+  'phone',
+  'whatsapp',
+  'email',
+  'website',
+  'description',
+  'address',
+  'province',
+  'district',
+  'ds_division',
+  'town',
+  'vehicle_info',
+];
+
+export function parseVisibilityConfig(raw) {
+  let parsed = {};
+  if (typeof raw === 'string') {
+    try {
+      parsed = JSON.parse(raw || '{}');
+    } catch {
+      parsed = {};
+    }
+  } else if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    parsed = raw;
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    parsed = {};
+  }
+
+  const clean = {};
+  for (const field of ALLOWED_VISIBILITY_FIELDS) {
+    if (typeof parsed[field] === 'boolean') {
+      clean[field] = parsed[field];
+    }
+  }
+  if (parsed.photos && typeof parsed.photos === 'object' && !Array.isArray(parsed.photos)) {
+    const cleanPhotos = {};
+    for (const [k, v] of Object.entries(parsed.photos)) {
+      if (/^\d+$/.test(k) && typeof v === 'boolean') {
+        cleanPhotos[k] = v;
+      }
+    }
+    if (Object.keys(cleanPhotos).length > 0) {
+      clean.photos = cleanPhotos;
+    }
+  }
+  return clean;
+}
+
 export function hydrateListing(row) {
   if (!row) return null;
   let facilities = [];
   let images = [];
+  let vehicleSpecs = {};
   try {
     facilities = JSON.parse(row.facilities_json || '[]');
   } catch {
@@ -328,14 +407,58 @@ export function hydrateListing(row) {
   } catch {
     images = [];
   }
+  try {
+    const parsedSpecs = JSON.parse(row.vehicle_specs_json || '{}');
+    vehicleSpecs = parsedSpecs && typeof parsedSpecs === 'object' && !Array.isArray(parsedSpecs) ? parsedSpecs : {};
+  } catch {
+    vehicleSpecs = {};
+  }
   return {
     ...row,
     facilities,
     images,
+    vehicle_specs: vehicleSpecs,
+    visibility: parseVisibilityConfig(row.listing_visibility_json),
     bookable: Boolean(row.bookable),
     is_featured: Boolean(row.is_featured),
     is_deal: Boolean(row.is_deal),
   };
+}
+
+export function sanitizeListingForPublic(listing) {
+  if (!listing) return null;
+  const vis = parseVisibilityConfig(listing.visibility ?? listing.listing_visibility_json);
+  const out = { ...listing };
+
+  delete out.listing_visibility_json;
+  delete out.visibility;
+  delete out.admin_notes;
+  delete out.images_json;
+  delete out.vehicle_specs_json;
+
+  const photoFlags = vis.photos || {};
+  out.images = (Array.isArray(listing.images) ? listing.images : []).filter(
+    (_img, idx) => photoFlags[String(idx)] !== false
+  );
+
+  if (vis.business_name === false) delete out.name;
+  if (vis.owner_name === false) delete out.owner_name;
+  if (vis.phone === false) delete out.contact_phone;
+  if (vis.whatsapp === false) delete out.whatsapp_number;
+  if (vis.email === false) delete out.contact_email;
+  if (vis.website === false) delete out.website_url;
+  if (vis.description === false) {
+    delete out.short_description;
+    delete out.description;
+  }
+  if (vis.address === false) delete out.address;
+  if (vis.province === false) delete out.province;
+  if (vis.district === false) delete out.district;
+  if (vis.ds_division === false) delete out.ds_division;
+  if (vis.town === false) delete out.town;
+  if (vis.vehicle_info === false) delete out.vehicle_specs;
+
+  return out;
 }
 
 export function hydrateShop(row) {

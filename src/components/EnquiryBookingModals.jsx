@@ -49,10 +49,12 @@ export function EnquiryModal({ listing, onClose }) {
           </button>
         </div>
 
-        <h3 style={{ margin: '0 0 4px' }}>{listing.name}</h3>
-        <p style={{ margin: '0 0 14px', fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-          {listing.town}, {listing.district}, {listing.province}
-        </p>
+        <h3 style={{ margin: '0 0 4px' }}>{listing.name || listing.transport_type || 'Listing Enquiry'}</h3>
+        {[listing.town, listing.district, listing.province].filter(Boolean).length > 0 && (
+          <p style={{ margin: '0 0 14px', fontSize: '0.85rem', color: 'var(--text-muted)' }}>
+            {[listing.town, listing.district, listing.province].filter(Boolean).join(', ')}
+          </p>
+        )}
 
         {saved ? (
           <div>
@@ -61,17 +63,19 @@ export function EnquiryModal({ listing, onClose }) {
               and you can track it in your Customer Dashboard.
             </div>
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-              <a
-                href={buildWhatsAppUrl(
-                  listing.whatsapp_number,
-                  `Hello ${listing.name}, I submitted Enquiry #${saved.id} on A to Z Tour Guide for ${form.preferred_date || 'upcoming dates'}.`
-                )}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="btn btn-whatsapp"
-              >
-                <MessageCircle size={16} /> Open WhatsApp Pre-filled Message
-              </a>
+              {listing.whatsapp_number && (
+                <a
+                  href={buildWhatsAppUrl(
+                    listing.whatsapp_number,
+                    `Hello ${listing.name || 'Partner'}, I submitted Enquiry #${saved.id} on A to Z Tour Guide for ${form.preferred_date || 'upcoming dates'}.`
+                  )}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn btn-whatsapp"
+                >
+                  <MessageCircle size={16} /> Open WhatsApp Pre-filled Message
+                </a>
+              )}
               {user && (
                 <Link to="/dashboard/customer" className="btn btn-primary" onClick={onClose}>
                   View in Customer Dashboard
@@ -278,7 +282,7 @@ export function BookingModal({ listing, onClose }) {
           </button>
         </div>
 
-        <h3 style={{ margin: '0 0 4px' }}>{listing.name}</h3>
+        <h3 style={{ margin: '0 0 4px' }}>{listing.name || listing.transport_type || 'Reservation Request'}</h3>
         <p style={{ margin: '0 0 14px', fontSize: '0.85rem', color: 'var(--green-bright)', fontWeight: 700 }}>
           {formatLkr(listing.price_lkr, listing.price_unit)}
         </p>
@@ -289,17 +293,19 @@ export function BookingModal({ listing, onClose }) {
               Booking #{saved.id} confirmed & saved! Total: {formatLkr(saved.total_price_lkr)}.
             </div>
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-              <a
-                href={buildWhatsAppUrl(
-                  listing.whatsapp_number,
-                  `Hello ${listing.name}, I confirmed Booking #${saved.id} on A to Z Tour Guide (${saved.check_in_date}${saved.check_out_date ? ` to ${saved.check_out_date}` : ''}, ${saved.guests} guest(s), Total ${formatLkr(saved.total_price_lkr)}).`
-                )}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="btn btn-whatsapp"
-              >
-                <MessageCircle size={16} /> Message Partner on WhatsApp
-              </a>
+              {listing.whatsapp_number && (
+                <a
+                  href={buildWhatsAppUrl(
+                    listing.whatsapp_number,
+                    `Hello ${listing.name || 'Partner'}, I confirmed Booking #${saved.id} on A to Z Tour Guide (${saved.check_in_date}${saved.check_out_date ? ` to ${saved.check_out_date}` : ''}, ${saved.guests} guest(s), Total ${formatLkr(saved.total_price_lkr)}).`
+                  )}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn btn-whatsapp"
+                >
+                  <MessageCircle size={16} /> Message Partner on WhatsApp
+                </a>
+              )}
               <Link to="/dashboard/customer" className="btn btn-primary" onClick={onClose}>
                 View in Customer Dashboard
               </Link>

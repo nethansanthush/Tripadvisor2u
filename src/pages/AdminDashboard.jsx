@@ -27,6 +27,193 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { BrandLogo } from '../components/BrandLogo';
 
+function ListingVisibilityControls({ listing, onToggle }) {
+  if (!listing) return null;
+  const vis = listing.visibility && typeof listing.visibility === 'object' ? listing.visibility : {};
+  const photoVis = vis.photos && typeof vis.photos === 'object' ? vis.photos : {};
+  const images = Array.isArray(listing.images) ? listing.images : [];
+  const hasVehicleSpecs =
+    listing.category === 'transport' &&
+    listing.vehicle_specs &&
+    typeof listing.vehicle_specs === 'object' &&
+    Object.keys(listing.vehicle_specs).length > 0;
+
+  const fieldEntries = [
+    listing.name ? { key: 'business_name', label: 'Business / Listing Name', preview: listing.name } : null,
+    listing.owner_name ? { key: 'owner_name', label: 'Owner Name', preview: listing.owner_name } : null,
+    listing.contact_phone ? { key: 'phone', label: 'Phone', preview: listing.contact_phone } : null,
+    listing.whatsapp_number ? { key: 'whatsapp', label: 'WhatsApp', preview: listing.whatsapp_number } : null,
+    listing.contact_email ? { key: 'email', label: 'Email', preview: listing.contact_email } : null,
+    listing.website_url ? { key: 'website', label: 'Website', preview: listing.website_url } : null,
+    (listing.description || listing.short_description)
+      ? {
+          key: 'description',
+          label: 'Description',
+          preview: String(listing.short_description || listing.description || '').slice(0, 75),
+        }
+      : null,
+    listing.address ? { key: 'address', label: 'Address', preview: listing.address } : null,
+    listing.province ? { key: 'province', label: 'Province', preview: listing.province } : null,
+    listing.district ? { key: 'district', label: 'District', preview: listing.district } : null,
+    listing.ds_division ? { key: 'ds_division', label: 'DS Division', preview: listing.ds_division } : null,
+    listing.town ? { key: 'town', label: 'Town / Area', preview: listing.town } : null,
+    hasVehicleSpecs
+      ? {
+          key: 'vehicle_info',
+          label: 'Vehicle Information',
+          preview: [listing.vehicle_specs.brand, listing.vehicle_specs.model, listing.vehicle_specs.year]
+            .filter(Boolean)
+            .join(' '),
+        }
+      : null,
+  ].filter(Boolean);
+
+  return (
+    <div
+      style={{
+        marginTop: 12,
+        padding: 14,
+        borderRadius: 12,
+        background: '#040d08',
+        border: '1px solid var(--border-strong)',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 12,
+      }}
+    >
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+        <strong style={{ color: 'var(--green-bright)', fontSize: '0.9rem' }}>
+          PUBLIC FIELD VISIBILITY CONTROLS (ADMIN ONLY)
+        </strong>
+        <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+          SHOW = Publicly Visible • HIDE = Hidden from Public API & Pages
+        </span>
+      </div>
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {fieldEntries.map((item) => {
+          const isShown = vis[item.key] !== false;
+          return (
+            <div
+              key={item.key}
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: 8,
+                padding: '8px 10px',
+                borderRadius: 8,
+                background: '#06140c',
+                border: '1px solid var(--border-subtle)',
+              }}
+            >
+              <div style={{ minWidth: 180, flex: '1 1 220px' }}>
+                <div style={{ fontWeight: 700, fontSize: '0.84rem' }}>{item.label}</div>
+                {item.preview && (
+                  <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', wordBreak: 'break-word' }}>
+                    {item.preview}
+                  </div>
+                )}
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                <span className={`badge ${isShown ? 'badge-green' : 'badge-rose'}`} style={{ fontSize: '0.72rem' }}>
+                  {isShown ? 'SHOW — Publicly Visible' : 'HIDE — Hidden Publicly'}
+                </span>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${isShown ? 'btn-primary' : 'btn-secondary'}`}
+                  aria-label={`Show ${item.label} publicly`}
+                  aria-pressed={isShown}
+                  onClick={() => onToggle(listing.id, { [item.key]: true })}
+                >
+                  <Eye size={13} /> SHOW
+                </button>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${!isShown ? 'btn-danger' : 'btn-secondary'}`}
+                  aria-label={`Hide ${item.label} publicly`}
+                  aria-pressed={!isShown}
+                  onClick={() => onToggle(listing.id, { [item.key]: false })}
+                >
+                  <EyeOff size={13} /> HIDE
+                </button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {images.length > 0 && (
+        <div>
+          <div style={{ fontWeight: 700, fontSize: '0.86rem', color: 'var(--green-bright)', marginBottom: 8 }}>
+            SUBMITTED PHOTOS — INDIVIDUAL SHOW / HIDE ({images.length})
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))', gap: 10 }}>
+            {images.map((img, idx) => {
+              const isPhotoShown = photoVis[String(idx)] !== false;
+              return (
+                <div
+                  key={`${img}_${idx}`}
+                  style={{
+                    padding: 10,
+                    borderRadius: 10,
+                    background: '#06140c',
+                    border: `1px solid ${isPhotoShown ? 'var(--border-subtle)' : 'rgba(244, 63, 94, 0.45)'}`,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 8,
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.78rem' }}>
+                    <strong>Photo {idx + 1}</strong>
+                    <span className={`badge ${isPhotoShown ? 'badge-green' : 'badge-rose'}`} style={{ fontSize: '0.7rem' }}>
+                      {isPhotoShown ? 'SHOW' : 'HIDE'}
+                    </span>
+                  </div>
+                  <img
+                    src={assetUrl(img)}
+                    alt={`${listing.name} Photo ${idx + 1}`}
+                    style={{
+                      width: '100%',
+                      height: 92,
+                      objectFit: 'cover',
+                      borderRadius: 8,
+                      opacity: isPhotoShown ? 1 : 0.45,
+                    }}
+                  />
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <button
+                      type="button"
+                      className={`btn btn-sm ${isPhotoShown ? 'btn-primary' : 'btn-secondary'}`}
+                      style={{ flex: 1 }}
+                      aria-label={`Show Photo ${idx + 1} publicly`}
+                      aria-pressed={isPhotoShown}
+                      onClick={() => onToggle(listing.id, { photos: { [String(idx)]: true } })}
+                    >
+                      SHOW
+                    </button>
+                    <button
+                      type="button"
+                      className={`btn btn-sm ${!isPhotoShown ? 'btn-danger' : 'btn-secondary'}`}
+                      style={{ flex: 1 }}
+                      aria-label={`Hide Photo ${idx + 1} publicly`}
+                      aria-pressed={!isPhotoShown}
+                      onClick={() => onToggle(listing.id, { photos: { [String(idx)]: false } })}
+                    >
+                      HIDE
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function AdminDashboard() {
   const { user, loading: authLoading } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -34,6 +221,7 @@ export function AdminDashboard() {
   const [integrations, setIntegrations] = useState(null);
   const [tab, setTab] = useState(searchParams.get('tab') || 'pending-listings');
   const [selectedListing, setSelectedListing] = useState(null);
+  const [selectedAllListingId, setSelectedAllListingId] = useState(null);
   const [notesById, setNotesById] = useState({});
   const [feedback, setFeedback] = useState('');
   const [error, setError] = useState('');
@@ -119,6 +307,29 @@ export function AdminDashboard() {
       setFeedback(`Listing #${id} updated.`);
       setSelectedListing(null);
       await loadAdmin();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const updateListingVisibility = async (listingId, visibilityPatch) => {
+    setFeedback('');
+    setError('');
+    try {
+      const res = await apiRequest(`/api/admin/listings/${listingId}/visibility`, {
+        method: 'PATCH',
+        body: visibilityPatch,
+      });
+      setData((prev) =>
+        prev
+          ? {
+              ...prev,
+              listings: (prev.listings || []).map((item) => (item.id === listingId ? res.listing : item)),
+            }
+          : prev
+      );
+      setSelectedListing((prev) => (prev?.id === listingId ? res.listing : prev));
+      setFeedback(`Updated public visibility settings for listing #${listingId}.`);
     } catch (err) {
       setError(err.message);
     }
@@ -313,7 +524,17 @@ export function AdminDashboard() {
     if (userStatusFilter !== 'ALL' && u.status !== userStatusFilter) return false;
     if (!userSearch.trim()) return true;
     const needle = userSearch.trim().toLowerCase();
-    return u.name.toLowerCase().includes(needle) || u.email.toLowerCase().includes(needle) || u.role.toLowerCase().includes(needle);
+    const bp = u.owner_profile;
+    return (
+      u.name.toLowerCase().includes(needle) ||
+      u.email.toLowerCase().includes(needle) ||
+      u.role.toLowerCase().includes(needle) ||
+      (bp?.business_name || '').toLowerCase().includes(needle) ||
+      (bp?.business_type || '').toLowerCase().includes(needle) ||
+      (bp?.registration_number || '').toLowerCase().includes(needle) ||
+      (bp?.district || '').toLowerCase().includes(needle) ||
+      (bp?.town || '').toLowerCase().includes(needle)
+    );
   });
 
   const filteredListings = (data?.listings || []).filter((l) => {
@@ -488,8 +709,43 @@ export function AdminDashboard() {
                     <span className="badge badge-green">{u.role.replace('_', ' ')}</span>
                     <h3 style={{ margin: '8px 0 4px' }}>{u.name}</h3>
                     <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
-                      {u.email} • Phone: {u.phone || '—'} • WhatsApp: {u.whatsapp || '—'}
+                      {u.email} • Phone: {u.phone || '—'} • WhatsApp: {u.whatsapp || '—'} • Registered: {u.created_at}
                     </p>
+                    {u.owner_profile && (
+                      <div
+                        style={{
+                          marginTop: 10,
+                          padding: 12,
+                          borderRadius: 10,
+                          background: '#040d08',
+                          border: '1px solid var(--border-subtle)',
+                          fontSize: '0.84rem',
+                        }}
+                      >
+                        <div style={{ color: 'var(--green-bright)', fontWeight: 700, marginBottom: 4 }}>
+                          Business Owner Profile ({u.name})
+                        </div>
+                        <div>
+                          <strong>Business Name:</strong> {u.owner_profile.business_name} •{' '}
+                          <strong>Type:</strong> {u.owner_profile.business_type}
+                          {u.owner_profile.registration_number
+                            ? ` • Reg No: ${u.owner_profile.registration_number}`
+                            : ''}
+                        </div>
+                        <div style={{ color: 'var(--text-secondary)', marginTop: 4 }}>
+                          <strong>Location:</strong> {u.owner_profile.province} → {u.owner_profile.district} →{' '}
+                          {u.owner_profile.ds_division} → {u.owner_profile.town}
+                        </div>
+                        <div style={{ color: 'var(--text-secondary)', marginTop: 2 }}>
+                          <strong>Business Address:</strong> {u.owner_profile.address}
+                        </div>
+                        {u.owner_profile.business_description && (
+                          <div style={{ color: 'var(--text-muted)', marginTop: 4 }}>
+                            <strong>Description:</strong> {u.owner_profile.business_description}
+                          </div>
+                        )}
+                      </div>
+                    )}
                     {u.approved_by && (
                       <p style={{ margin: '4px 0 0', fontSize: '0.78rem', color: 'var(--text-muted)' }}>
                         Reviewed by: {u.approved_by} {u.approval_notes ? `• Note: ${u.approval_notes}` : ''}
@@ -545,7 +801,35 @@ export function AdminDashboard() {
                       <h3 style={{ margin: '8px 0 4px' }}>{l.name}</h3>
                       <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--text-muted)' }}>
                         Submitted by: {l.owner_name} ({l.owner_email}) • {l.town}, {l.ds_division}, {l.district}, {l.province}
+                        {l.address ? ` • Address: ${l.address}` : ''} • Submitted: {l.created_at}
                       </p>
+                      {l.vehicle_specs && Object.keys(l.vehicle_specs).length > 0 && (
+                        <div style={{ marginTop: 8, fontSize: '0.82rem', color: 'var(--green-bright)' }}>
+                          <strong>Vehicle Specs:</strong>{' '}
+                          {[
+                            l.vehicle_specs.brand,
+                            l.vehicle_specs.model,
+                            l.vehicle_specs.year,
+                            l.vehicle_specs.seating_capacity ? `${l.vehicle_specs.seating_capacity} seats` : '',
+                            l.vehicle_specs.fuel_type,
+                            l.vehicle_specs.transmission,
+                            l.vehicle_specs.air_conditioning !== undefined
+                              ? l.vehicle_specs.air_conditioning
+                                ? 'A/C'
+                                : 'Non-A/C'
+                              : '',
+                            l.vehicle_specs.driver_included !== undefined
+                              ? l.vehicle_specs.driver_included
+                                ? 'Driver Included'
+                                : 'No Driver'
+                              : '',
+                            l.vehicle_specs.self_drive ? 'Self-Drive' : '',
+                            l.vehicle_specs.luggage_capacity ? `Luggage: ${l.vehicle_specs.luggage_capacity}` : '',
+                          ]
+                            .filter(Boolean)
+                            .join(' • ')}
+                        </div>
+                      )}
                     </div>
                     <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSelectedListing(selectedListing?.id === l.id ? null : l)}>
                       {selectedListing?.id === l.id ? 'Hide Full Details' : 'Inspect Submission'}
@@ -557,6 +841,7 @@ export function AdminDashboard() {
                       <p style={{ margin: '0 0 8px' }}>{l.description}</p>
                       <p style={{ margin: '0 0 8px', fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
                         Price: {formatLkr(l.price_lkr, l.price_unit)} • Phone: {l.contact_phone} • WhatsApp: {l.whatsapp_number}
+                        {l.address ? ` • Address: ${l.address}` : ''}
                         {l.website_url ? (
                           <>
                             {' • Website: '}
@@ -566,11 +851,26 @@ export function AdminDashboard() {
                           </>
                         ) : null}
                       </p>
+                      {l.vehicle_specs && Object.keys(l.vehicle_specs).length > 0 && (
+                        <div style={{ padding: 10, borderRadius: 10, background: '#040d08', border: '1px solid var(--border-subtle)', marginBottom: 10, fontSize: '0.84rem' }}>
+                          <strong style={{ color: 'var(--green-bright)' }}>
+                            {l.transport_type === 'Van Rentals' ? 'Van Rental Specifications' : 'Vehicle Specifications'}
+                          </strong>
+                          <div style={{ marginTop: 4, color: 'var(--text-secondary)' }}>
+                            Brand: {l.vehicle_specs.brand || '—'} • Model: {l.vehicle_specs.model || '—'} • Year: {l.vehicle_specs.year || '—'} • Seats: {l.vehicle_specs.seating_capacity || '—'} • Fuel: {l.vehicle_specs.fuel_type || '—'} • Transmission: {l.vehicle_specs.transmission || '—'}
+                            {l.vehicle_specs.air_conditioning !== undefined ? ` • A/C: ${l.vehicle_specs.air_conditioning ? 'Yes' : 'No'}` : ''}
+                            {l.vehicle_specs.driver_included !== undefined ? ` • Driver Included: ${l.vehicle_specs.driver_included ? 'Yes' : 'No'}` : ''}
+                            {l.vehicle_specs.self_drive !== undefined ? ` • Self-Drive: ${l.vehicle_specs.self_drive ? 'Yes' : 'No'}` : ''}
+                            {l.vehicle_specs.luggage_capacity ? ` • Luggage: ${l.vehicle_specs.luggage_capacity}` : ''}
+                          </div>
+                        </div>
+                      )}
                       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
-                        {(l.images || []).map((img) => (
-                          <img key={img} src={assetUrl(img)} alt={l.name} style={{ width: 120, height: 76, objectFit: 'cover', borderRadius: 8 }} />
+                        {(l.images || []).map((img, idx) => (
+                          <img key={img + idx} src={assetUrl(img)} alt={`${l.name} ${idx + 1}`} style={{ width: 120, height: 76, objectFit: 'cover', borderRadius: 8 }} />
                         ))}
                       </div>
+                      <ListingVisibilityControls listing={l} onToggle={updateListingVisibility} />
                     </div>
                   )}
 
@@ -1188,21 +1488,47 @@ export function AdminDashboard() {
                       </div>
                     </td>
                     <td>
-                      {l.status !== 'APPROVED' ? (
-                        <button type="button" className="btn btn-primary btn-sm" onClick={() => updateListingStatus(l.id, 'APPROVED')}>
-                          Approve
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        {l.status !== 'APPROVED' ? (
+                          <button type="button" className="btn btn-primary btn-sm" onClick={() => updateListingStatus(l.id, 'APPROVED')}>
+                            Approve
+                          </button>
+                        ) : (
+                          <button type="button" className="btn btn-secondary btn-sm" onClick={() => updateListingStatus(l.id, 'PENDING')}>
+                            Move to Pending
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => setSelectedAllListingId(selectedAllListingId === l.id ? null : l.id)}
+                        >
+                          {selectedAllListingId === l.id ? 'Hide Controls' : 'Show/Hide Fields'}
                         </button>
-                      ) : (
-                        <button type="button" className="btn btn-secondary btn-sm" onClick={() => updateListingStatus(l.id, 'PENDING')}>
-                          Move to Pending
-                        </button>
-                      )}
+                      </div>
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+          {selectedAllListingId && (() => {
+            const activeListing = (data?.listings || []).find((item) => item.id === selectedAllListingId);
+            if (!activeListing) return null;
+            return (
+              <div style={{ marginTop: 16 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                  <h3 style={{ margin: 0 }}>
+                    #{activeListing.id} — {activeListing.name} ({activeListing.status})
+                  </h3>
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSelectedAllListingId(null)}>
+                    Close Visibility Panel
+                  </button>
+                </div>
+                <ListingVisibilityControls listing={activeListing} onToggle={updateListingVisibility} />
+              </div>
+            );
+          })()}
         </div>
       )}
 

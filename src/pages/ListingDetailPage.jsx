@@ -113,13 +113,21 @@ export function ListingDetailPage({ onEnquire, onBook }) {
   const { listing, reviews, advertisements } = data;
   const rawImages = listing.images?.length ? listing.images : ['/seed-images/hotel-colombo.svg'];
   const images = rawImages.map(assetUrl);
+  const displayName = listing.name || listing.transport_type || listing.category.replace(/-/g, ' ');
+  const shortLoc = [listing.town, listing.district].filter(Boolean).join(', ');
+  const isOwnerOrAdmin = Boolean(user && (user.role === 'admin' || user.id === listing.owner_id));
+  const hasLocationFields = Boolean(listing.province || listing.district || listing.ds_division || listing.town || listing.address);
+  const hasContactFields = Boolean(listing.contact_phone || listing.contact_email || listing.whatsapp_number || listing.website_url || isOwnerOrAdmin);
+  const hasFacilities = Array.isArray(listing.facilities) && listing.facilities.length > 0;
   const lat = Number(listing.latitude || 6.9271);
   const lon = Number(listing.longitude || 79.8612);
   const osmBbox = `${lon - 0.015}%2C${lat - 0.012}%2C${lon + 0.015}%2C${lat + 0.012}`;
-  const waHref = buildWhatsAppUrl(
-    listing.whatsapp_number,
-    `Hello ${listing.name}, I am viewing your listing on A to Z Tour Guide (${listing.town}, ${listing.district}) and would like to enquire.`
-  );
+  const waHref = listing.whatsapp_number
+    ? buildWhatsAppUrl(
+        listing.whatsapp_number,
+        `Hello ${displayName}, I am viewing your listing on A to Z Tour Guide${shortLoc ? ` (${shortLoc})` : ''} and would like to enquire.`
+      )
+    : '';
 
   return (
     <div className="container section">
@@ -141,7 +149,7 @@ export function ListingDetailPage({ onEnquire, onBook }) {
           <div style={{ borderRadius: 14, overflow: 'hidden', height: 320, background: '#040d08' }}>
             <img
               src={images[activeImage] || images[0]}
-              alt={listing.name}
+              alt={displayName}
               style={{ width: '100%', height: '100%', objectFit: 'cover' }}
             />
           </div>
@@ -164,7 +172,7 @@ export function ListingDetailPage({ onEnquire, onBook }) {
                     flexShrink: 0,
                   }}
                 >
-                  <img src={img} alt={`${listing.name} ${idx + 1}`} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  <img src={img} alt={`${displayName} ${idx + 1}`} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                 </button>
               ))}
             </div>
@@ -178,22 +186,31 @@ export function ListingDetailPage({ onEnquire, onBook }) {
             {listing.is_deal && <span className="badge badge-amber">{listing.deal_title || 'Special Deal'}</span>}
           </div>
 
-          <h1 style={{ margin: 0, fontSize: '1.85rem', lineHeight: 1.15 }}>{listing.name}</h1>
+          <h1 style={{ margin: 0, fontSize: '1.85rem', lineHeight: 1.15 }}>{displayName}</h1>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: '#fde68a', fontWeight: 700 }}>
               <Star size={15} fill="#fbbf24" color="#fbbf24" />
               {Number(listing.rating_avg || 4.8).toFixed(1)} ({listing.review_count} reviews)
             </span>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-              <MapPin size={15} color="#34d399" />
-              {listing.town}, {listing.district}
-            </span>
+            {shortLoc && (
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                <MapPin size={15} color="#34d399" />
+                {shortLoc}
+              </span>
+            )}
+            {listing.owner_name && (
+              <span style={{ color: 'var(--text-muted)' }}>
+                Hosted by <strong style={{ color: 'var(--text-secondary)' }}>{listing.owner_name}</strong>
+              </span>
+            )}
           </div>
 
-          <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '0.95rem', lineHeight: 1.65 }}>
-            {listing.description}
-          </p>
+          {listing.description && (
+            <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '0.95rem', lineHeight: 1.65 }}>
+              {listing.description}
+            </p>
+          )}
 
           <div style={{ padding: 14, borderRadius: 12, background: '#06140c', border: '1px solid var(--border-subtle)' }}>
             <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Pricing & Availability</div>
@@ -205,6 +222,46 @@ export function ListingDetailPage({ onEnquire, onBook }) {
             </div>
           </div>
 
+          {listing.vehicle_specs && Object.keys(listing.vehicle_specs).length > 0 && (
+            <div style={{ padding: 14, borderRadius: 12, background: '#06140c', border: '1px solid var(--border-subtle)' }}>
+              <div style={{ fontSize: '0.78rem', color: 'var(--green-bright)', textTransform: 'uppercase', fontWeight: 700, marginBottom: 8 }}>
+                {listing.transport_type === 'Van Rentals' ? 'Van Rental Specifications' : 'Vehicle Specifications'}
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 8, fontSize: '0.86rem' }}>
+                {listing.vehicle_specs.brand && (
+                  <div><span style={{ color: 'var(--text-muted)' }}>Brand:</span> <strong>{listing.vehicle_specs.brand}</strong></div>
+                )}
+                {listing.vehicle_specs.model && (
+                  <div><span style={{ color: 'var(--text-muted)' }}>Model:</span> <strong>{listing.vehicle_specs.model}</strong></div>
+                )}
+                {listing.vehicle_specs.year && (
+                  <div><span style={{ color: 'var(--text-muted)' }}>Year:</span> <strong>{listing.vehicle_specs.year}</strong></div>
+                )}
+                {listing.vehicle_specs.seating_capacity && (
+                  <div><span style={{ color: 'var(--text-muted)' }}>Seats:</span> <strong>{listing.vehicle_specs.seating_capacity}</strong></div>
+                )}
+                {listing.vehicle_specs.fuel_type && (
+                  <div><span style={{ color: 'var(--text-muted)' }}>Fuel:</span> <strong>{listing.vehicle_specs.fuel_type}</strong></div>
+                )}
+                {listing.vehicle_specs.transmission && (
+                  <div><span style={{ color: 'var(--text-muted)' }}>Transmission:</span> <strong>{listing.vehicle_specs.transmission}</strong></div>
+                )}
+                {listing.vehicle_specs.air_conditioning !== undefined && (
+                  <div><span style={{ color: 'var(--text-muted)' }}>A/C:</span> <strong>{listing.vehicle_specs.air_conditioning ? 'Yes' : 'No'}</strong></div>
+                )}
+                {listing.vehicle_specs.driver_included !== undefined && (
+                  <div><span style={{ color: 'var(--text-muted)' }}>Driver Included:</span> <strong>{listing.vehicle_specs.driver_included ? 'Yes' : 'No'}</strong></div>
+                )}
+                {listing.vehicle_specs.self_drive !== undefined && (
+                  <div><span style={{ color: 'var(--text-muted)' }}>Self-Drive:</span> <strong>{listing.vehicle_specs.self_drive ? 'Yes' : 'No'}</strong></div>
+                )}
+                {listing.vehicle_specs.luggage_capacity && (
+                  <div><span style={{ color: 'var(--text-muted)' }}>Luggage:</span> <strong>{listing.vehicle_specs.luggage_capacity}</strong></div>
+                )}
+              </div>
+            </div>
+          )}
+
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 'auto' }}>
             {listing.bookable && (
               <button type="button" className="btn btn-primary" onClick={() => onBook?.(listing)}>
@@ -214,9 +271,11 @@ export function ListingDetailPage({ onEnquire, onBook }) {
             <button type="button" className="btn btn-secondary" onClick={() => onEnquire?.(listing)}>
               <Send size={16} /> Send Enquiry
             </button>
-            <a href={waHref} target="_blank" rel="noopener noreferrer" className="btn btn-whatsapp">
-              <MessageCircle size={16} /> WhatsApp ({listing.whatsapp_number})
-            </a>
+            {waHref && (
+              <a href={waHref} target="_blank" rel="noopener noreferrer" className="btn btn-whatsapp">
+                <MessageCircle size={16} /> WhatsApp ({listing.whatsapp_number})
+              </a>
+            )}
             {user && (
               <button
                 type="button"
@@ -232,94 +291,112 @@ export function ListingDetailPage({ onEnquire, onBook }) {
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: 20, marginBottom: 24 }}>
-        <div className="panel">
-          <h3 style={{ marginTop: 0 }}>Sri Lanka Location & Contact</h3>
-          <div style={{ display: 'grid', gridTemplateColumns: '130px 1fr', rowGap: 8, fontSize: '0.9rem' }}>
-            <span style={{ color: 'var(--text-muted)' }}>Country:</span><strong>Sri Lanka</strong>
-            <span style={{ color: 'var(--text-muted)' }}>Province:</span><strong>{listing.province}</strong>
-            <span style={{ color: 'var(--text-muted)' }}>District:</span><strong>{listing.district}</strong>
-            <span style={{ color: 'var(--text-muted)' }}>DS Division:</span><strong>{listing.ds_division}</strong>
-            <span style={{ color: 'var(--text-muted)' }}>Town / Area:</span><strong>{listing.town}</strong>
-            <span style={{ color: 'var(--text-muted)' }}>Address:</span><span>{listing.address || `${listing.town}, ${listing.district}`}</span>
-          </div>
-
-          <hr style={{ border: 'none', borderTop: '1px solid var(--border-subtle)', margin: '16px 0' }} />
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: '0.9rem' }}>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-              <Phone size={15} color="#34d399" /> {listing.contact_phone}
-            </span>
-            {listing.contact_email && (
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                <Mail size={15} color="#34d399" /> {listing.contact_email}
-              </span>
+        {(hasLocationFields || hasContactFields || hasFacilities) && (
+          <div className="panel">
+            <h3 style={{ marginTop: 0 }}>Sri Lanka Location & Contact</h3>
+            {hasLocationFields && (
+              <div style={{ display: 'grid', gridTemplateColumns: '130px 1fr', rowGap: 8, fontSize: '0.9rem' }}>
+                <span style={{ color: 'var(--text-muted)' }}>Country:</span><strong>Sri Lanka</strong>
+                {listing.province && <><span style={{ color: 'var(--text-muted)' }}>Province:</span><strong>{listing.province}</strong></>}
+                {listing.district && <><span style={{ color: 'var(--text-muted)' }}>District:</span><strong>{listing.district}</strong></>}
+                {listing.ds_division && <><span style={{ color: 'var(--text-muted)' }}>DS Division:</span><strong>{listing.ds_division}</strong></>}
+                {listing.town && <><span style={{ color: 'var(--text-muted)' }}>Town / Area:</span><strong>{listing.town}</strong></>}
+                {listing.address && <><span style={{ color: 'var(--text-muted)' }}>Address:</span><span>{listing.address}</span></>}
+              </div>
             )}
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-              <MessageCircle size={15} color="#4ade80" /> WhatsApp: {listing.whatsapp_number}
-            </span>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                  <Globe size={15} color="#34d399" />
-                  <span>Website: </span>
-                  {listing.website_url ? (
-                    <a
-                      href={listing.website_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      style={{ color: 'var(--green-bright)', textDecoration: 'underline', wordBreak: 'break-all' }}
-                    >
-                      {listing.website_url}
-                    </a>
-                  ) : (
-                    <span style={{ color: 'var(--text-muted)' }}>Not provided yet</span>
-                  )}
-                </span>
-                {user && (user.role === 'admin' || user.id === listing.owner_id) && (
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    onClick={() => {
-                      setWebsiteDraft(listing.website_url || '');
-                      setWebsiteMsg('');
-                      setEditingWebsite((v) => !v);
-                    }}
-                  >
-                    {editingWebsite ? 'Cancel' : listing.website_url ? 'Edit Web Link' : 'Add Web Link'}
-                  </button>
+
+            {hasLocationFields && hasContactFields && (
+              <hr style={{ border: 'none', borderTop: '1px solid var(--border-subtle)', margin: '16px 0' }} />
+            )}
+
+            {hasContactFields && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: '0.9rem' }}>
+                {listing.contact_phone && (
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                    <Phone size={15} color="#34d399" /> {listing.contact_phone}
+                  </span>
+                )}
+                {listing.contact_email && (
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                    <Mail size={15} color="#34d399" /> {listing.contact_email}
+                  </span>
+                )}
+                {listing.whatsapp_number && (
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                    <MessageCircle size={15} color="#4ade80" /> WhatsApp: {listing.whatsapp_number}
+                  </span>
+                )}
+                {(listing.website_url || isOwnerOrAdmin) && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                        <Globe size={15} color="#34d399" />
+                        <span>Website: </span>
+                        {listing.website_url ? (
+                          <a
+                            href={listing.website_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            style={{ color: 'var(--green-bright)', textDecoration: 'underline', wordBreak: 'break-all' }}
+                          >
+                            {listing.website_url}
+                          </a>
+                        ) : (
+                          <span style={{ color: 'var(--text-muted)' }}>Not provided yet</span>
+                        )}
+                      </span>
+                      {isOwnerOrAdmin && (
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => {
+                            setWebsiteDraft(listing.website_url || '');
+                            setWebsiteMsg('');
+                            setEditingWebsite((v) => !v);
+                          }}
+                        >
+                          {editingWebsite ? 'Cancel' : listing.website_url ? 'Edit Web Link' : 'Add Web Link'}
+                        </button>
+                      )}
+                    </div>
+                    {websiteMsg && <div className="alert alert-info" style={{ margin: '4px 0 0' }}>{websiteMsg}</div>}
+                    {editingWebsite && (
+                      <form onSubmit={handleWebsiteSave} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
+                        <input
+                          className="input"
+                          style={{ flex: 1, minWidth: 200 }}
+                          placeholder="https://www.yourbusiness.lk"
+                          value={websiteDraft}
+                          onChange={(e) => setWebsiteDraft(e.target.value)}
+                        />
+                        <button type="submit" className="btn btn-primary btn-sm">Save Link</button>
+                      </form>
+                    )}
+                  </div>
                 )}
               </div>
-              {websiteMsg && <div className="alert alert-info" style={{ margin: '4px 0 0' }}>{websiteMsg}</div>}
-              {editingWebsite && (
-                <form onSubmit={handleWebsiteSave} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
-                  <input
-                    className="input"
-                    style={{ flex: 1, minWidth: 200 }}
-                    placeholder="https://www.yourbusiness.lk"
-                    value={websiteDraft}
-                    onChange={(e) => setWebsiteDraft(e.target.value)}
-                  />
-                  <button type="submit" className="btn btn-primary btn-sm">Save Link</button>
-                </form>
-              )}
-            </div>
-          </div>
+            )}
 
-          <h4 style={{ margin: '18px 0 10px' }}>Facilities & Highlights</h4>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-            {(listing.facilities || []).map((f) => (
-              <span key={f} className="badge badge-green">
-                <CheckCircle2 size={12} /> {f}
-              </span>
-            ))}
+            {hasFacilities && (
+              <>
+                <h4 style={{ margin: '18px 0 10px' }}>Facilities & Highlights</h4>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                  {(listing.facilities || []).map((f) => (
+                    <span key={f} className="badge badge-green">
+                      <CheckCircle2 size={12} /> {f}
+                    </span>
+                  ))}
+                </div>
+              </>
+            )}
           </div>
-        </div>
+        )}
 
         <div className="panel">
           <h3 style={{ marginTop: 0 }}>Location Map</h3>
           <div style={{ borderRadius: 12, overflow: 'hidden', border: '1px solid var(--border-subtle)', height: 260, background: '#05110b' }}>
             <iframe
-              title={`Map of ${listing.name}`}
+              title={`Map of ${displayName}`}
               width="100%"
               height="100%"
               style={{ border: 0 }}

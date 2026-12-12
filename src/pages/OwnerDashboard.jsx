@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { PlusCircle, Megaphone, UploadCloud, Building2, CalendarCheck, Send, MessageCircle, Pencil, Store, ShoppingBag, Trash2 } from 'lucide-react';
+import { PlusCircle, Megaphone, UploadCloud, Building2, CalendarCheck, Send, MessageCircle, Pencil, Store, ShoppingBag, Trash2, Car } from 'lucide-react';
 import {
   apiRequest,
   assetUrl,
@@ -23,6 +23,7 @@ export function OwnerDashboard() {
   const [bookings, setBookings] = useState([]);
   const [enquiries, setEnquiries] = useState([]);
   const [shop, setShop] = useState(null);
+  const [ownerProfile, setOwnerProfile] = useState(null);
   const [products, setProducts] = useState([]);
   const [marketEnquiries, setMarketEnquiries] = useState([]);
   const [bookingNotes, setBookingNotes] = useState({});
@@ -36,6 +37,21 @@ export function OwnerDashboard() {
   const [loc, setLoc] = useState({ province: '', district: '', ds_division: '', town: '' });
   const [shopLoc, setShopLoc] = useState({ province: '', district: '', ds_division: '', town: '' });
   const [adLoc, setAdLoc] = useState({ province: 'Western Province', district: 'Colombo', ds_division: '', town: '' });
+  const FUEL_TYPES = ['Diesel', 'Petrol', 'Hybrid', 'Electric'];
+  const TRANSMISSION_TYPES = ['Automatic', 'Manual'];
+  const defaultVehicleForm = (transportType = 'Car Rentals') => ({
+    brand: '',
+    model: '',
+    year: '',
+    seating_capacity: transportType === 'Van Rentals' ? 14 : transportType === 'Bike Rentals' ? 2 : 4,
+    fuel_type: transportType === 'Van Rentals' ? 'Diesel' : 'Petrol',
+    transmission: 'Automatic',
+    air_conditioning: transportType !== 'Bike Rentals',
+    driver_included: transportType !== 'Bike Rentals',
+    self_drive: transportType === 'Bike Rentals',
+    luggage_capacity: '',
+  });
+  const [vehicleForm, setVehicleForm] = useState(() => defaultVehicleForm('Car Rentals'));
   const [listingForm, setListingForm] = useState({
     name: '',
     category: 'hotels',
@@ -111,7 +127,7 @@ export function OwnerDashboard() {
 
   const loadOwnerData = useCallback(async () => {
     try {
-      const [lRes, aRes, bRes, eRes, sRes, pRes, meRes] = await Promise.all([
+      const [lRes, aRes, bRes, eRes, sRes, pRes, meRes, profRes] = await Promise.all([
         apiRequest('/api/owner/listings'),
         apiRequest('/api/owner/advertisements'),
         apiRequest('/api/owner/bookings'),
@@ -119,6 +135,7 @@ export function OwnerDashboard() {
         apiRequest('/api/owner/shop'),
         apiRequest('/api/owner/products'),
         apiRequest('/api/owner/marketplace-enquiries'),
+        apiRequest('/api/owner/profile').catch(() => ({ profile: null })),
       ]);
       setListings(lRes.listings || []);
       setAds(aRes.advertisements || []);
@@ -126,6 +143,7 @@ export function OwnerDashboard() {
       setEnquiries(eRes.enquiries || []);
       setProducts(pRes.products || []);
       setMarketEnquiries(meRes.enquiries || []);
+      setOwnerProfile(profRes?.profile || null);
       const activeShop = sRes.shop || null;
       setShop(activeShop);
       if (activeShop) {
@@ -210,41 +228,56 @@ export function OwnerDashboard() {
     }
   };
 
-  const resetListingForm = () => {
+  const resetListingForm = (category = 'hotels', transportType = TRANSPORT_TYPES[0]) => {
     setEditingListingId(null);
     setListingForm((prev) => ({
       ...prev,
       name: '',
-      category: 'hotels',
-      transport_type: TRANSPORT_TYPES[0],
+      category,
+      transport_type: transportType,
       short_description: '',
       description: '',
       address: '',
-      facilities: 'Wi-Fi, Parking, A/C',
-      price_lkr: 15000,
-      price_unit: 'per night',
+      facilities: category === 'transport' ? 'A/C, GPS, Insurance Included' : 'Wi-Fi, Parking, A/C',
+      price_lkr: category === 'transport' ? 18000 : 15000,
+      price_unit: category === 'transport' ? 'per day' : 'per night',
       bookable: true,
       availability: 'Available Daily',
       website_url: '',
       images: [],
     }));
+    setVehicleForm(defaultVehicleForm(transportType));
     setLoc({ province: '', district: '', ds_division: '', town: '' });
+  };
+
+  const openListingPreset = (preset) => {
+    setError('');
+    setMessage('');
+    if (preset === 'van') {
+      resetListingForm('transport', 'Van Rentals');
+    } else if (preset === 'vehicle') {
+      resetListingForm('transport', 'Car Rentals');
+    } else {
+      resetListingForm('hotels', TRANSPORT_TYPES[0]);
+    }
+    switchTab('add-listing');
   };
 
   const startEditListing = (l) => {
     setError('');
     setMessage('');
     setEditingListingId(l.id);
+    const tType = l.transport_type || TRANSPORT_TYPES[0];
     setListingForm({
       name: l.name || '',
       category: l.category || 'hotels',
-      transport_type: l.transport_type || TRANSPORT_TYPES[0],
+      transport_type: tType,
       short_description: l.short_description || '',
       description: l.description || '',
       address: l.address || '',
       facilities: Array.isArray(l.facilities) ? l.facilities.join(', ') : '',
       price_lkr: Number(l.price_lkr || 0),
-      price_unit: l.price_unit || 'per night',
+      price_unit: l.price_unit || (l.category === 'transport' ? 'per day' : 'per night'),
       bookable: Boolean(l.bookable),
       availability: l.availability || 'Available Daily',
       contact_phone: l.contact_phone || user.phone || '',
@@ -253,13 +286,19 @@ export function OwnerDashboard() {
       website_url: l.website_url || '',
       images: Array.isArray(l.images) ? l.images : [],
     });
+    const specs = l.vehicle_specs && typeof l.vehicle_specs === 'object' ? l.vehicle_specs : {};
+    setVehicleForm({
+      ...defaultVehicleForm(tType),
+      ...specs,
+      seating_capacity: specs.seating_capacity ?? (tType === 'Van Rentals' ? 14 : tType === 'Bike Rentals' ? 2 : 4),
+    });
     setLoc({
       province: l.province || '',
       district: l.district || '',
       ds_division: l.ds_division || '',
       town: l.town || '',
     });
-    setTab('add-listing');
+    switchTab('add-listing');
   };
 
   const handleCreateOrUpdateListing = async (e) => {
@@ -267,10 +306,18 @@ export function OwnerDashboard() {
     setError('');
     setMessage('');
     try {
+      const isTransport = listingForm.category === 'transport';
       const payload = {
         ...listingForm,
         ...loc,
-        transport_type: listingForm.category === 'transport' ? listingForm.transport_type : null,
+        transport_type: isTransport ? listingForm.transport_type : null,
+        vehicle_specs: isTransport
+          ? {
+              ...vehicleForm,
+              vehicle_type: listingForm.transport_type,
+              seating_capacity: Number(vehicleForm.seating_capacity || 0),
+            }
+          : undefined,
       };
       if (editingListingId) {
         const res = await apiRequest(`/api/owner/listings/${editingListingId}`, {
@@ -278,17 +325,17 @@ export function OwnerDashboard() {
           body: payload,
         });
         setMessage(
-          `Listing "${res.listing.name}" updated and resubmitted as ${res.listing.status} for Admin review.`
+          `Listing "${res.listing.name}" updated — Status: PENDING ADMIN APPROVAL. Public visitors will see the updates once an Admin approves it.`
         );
       } else {
         const res = await apiRequest('/api/owner/listings', { method: 'POST', body: payload });
         setMessage(
-          `Listing "${res.listing.name}" submitted with status ${res.listing.status}. It will remain hidden from public search until approved by an Admin.`
+          `Listing "${res.listing.name}" submitted — Status: PENDING ADMIN APPROVAL. It will remain hidden from public search until approved by an Admin.`
         );
       }
       resetListingForm();
       await loadOwnerData();
-      setTab('listings');
+      switchTab('listings');
     } catch (err) {
       setError(err.message);
     }
@@ -508,6 +555,13 @@ export function OwnerDashboard() {
               {user.name}
             </h1>
             <p className="section-sub">Submit Sri Lankan listings & promotions — Admin approval required before going live</p>
+            {ownerProfile && (
+              <p className="section-sub" style={{ marginTop: 4, color: 'var(--green-bright)' }}>
+                Registered Business: <strong>{ownerProfile.business_name}</strong> ({ownerProfile.business_type}) •{' '}
+                {ownerProfile.town}, {ownerProfile.district}, {ownerProfile.province}
+                {ownerProfile.registration_number ? ` • Reg No: ${ownerProfile.registration_number}` : ''}
+              </p>
+            )}
           </div>
         </div>
       </div>
@@ -547,7 +601,25 @@ export function OwnerDashboard() {
 
       {tab === 'listings' && (
         <div className="panel">
-          <h2 style={{ marginTop: 0 }}>Submitted Business Listings</h2>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
+            <div>
+              <h2 style={{ margin: 0 }}>Submitted Business & Vehicle Listings</h2>
+              <p style={{ margin: '4px 0 0', fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+                Public visibility of listing fields and photos is controlled by Admin approval.
+              </p>
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button type="button" className="btn btn-primary btn-sm" onClick={() => openListingPreset('business')}>
+                <PlusCircle size={14} /> + Add Business
+              </button>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => openListingPreset('vehicle')}>
+                <Car size={14} /> + Add Vehicle
+              </button>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => openListingPreset('van')}>
+                <Car size={14} /> + Add Van Rental
+              </button>
+            </div>
+          </div>
           <div className="table-wrap">
             <table className="data-table">
               <thead>
@@ -601,7 +673,13 @@ export function OwnerDashboard() {
         <form onSubmit={handleCreateOrUpdateListing} className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
             <h2 style={{ margin: 0 }}>
-              {editingListingId ? `Edit & Resubmit Listing #${editingListingId}` : 'Submit New Sri Lankan Business / Service'}
+              {editingListingId
+                ? `Edit & Resubmit Listing #${editingListingId}`
+                : listingForm.category === 'transport' && listingForm.transport_type === 'Van Rentals'
+                  ? 'Submit New Van Rental Listing'
+                  : listingForm.category === 'transport'
+                    ? 'Submit New Vehicle / Transport Listing'
+                    : 'Submit New Sri Lankan Business / Service'}
             </h2>
             {editingListingId && (
               <button
@@ -609,24 +687,65 @@ export function OwnerDashboard() {
                 className="btn btn-secondary btn-sm"
                 onClick={() => {
                   resetListingForm();
-                  setTab('listings');
+                  switchTab('listings');
                 }}
               >
                 Cancel Edit
               </button>
             )}
           </div>
-          <div className="alert alert-info" style={{ marginBottom: 0 }}>
+
+          {!editingListingId && (
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)', fontWeight: 600 }}>Listing Type:</span>
+              <button
+                type="button"
+                className={`pill-tab ${listingForm.category !== 'transport' ? 'active' : ''}`}
+                onClick={() => openListingPreset('business')}
+              >
+                + Add Business
+              </button>
+              <button
+                type="button"
+                className={`pill-tab ${listingForm.category === 'transport' && listingForm.transport_type !== 'Van Rentals' ? 'active' : ''}`}
+                onClick={() => openListingPreset('vehicle')}
+              >
+                + Add Vehicle
+              </button>
+              <button
+                type="button"
+                className={`pill-tab ${listingForm.category === 'transport' && listingForm.transport_type === 'Van Rentals' ? 'active' : ''}`}
+                onClick={() => openListingPreset('van')}
+              >
+                + Add Van Rental
+              </button>
+            </div>
+          )}
+
+          <div className="alert alert-info" style={{ marginBottom: 0, fontSize: '0.85rem' }}>
             {editingListingId
               ? 'Saving edits resets the listing status to PENDING until an Admin approves the updated submission.'
-              : <>Every new submission starts as <strong>PENDING</strong> and will not appear on public search or category pages until an Admin approves it.</>}
+              : <><strong>Simple Flow:</strong> Choose Listing Type → Enter Details & Location → Upload & Preview Photos → Submit (<strong>PENDING ADMIN APPROVAL</strong> before going live).</>}
           </div>
 
           <div className="form-grid">
             <div className="field">
-              <label>Business / Service Name *</label>
+              <label>
+                {listingForm.category === 'transport' && listingForm.transport_type === 'Van Rentals'
+                  ? 'Van Name / Rental Title *'
+                  : listingForm.category === 'transport'
+                    ? 'Vehicle / Transport Name *'
+                    : 'Business / Service Name *'}
+              </label>
               <input
                 className="input"
+                placeholder={
+                  listingForm.category === 'transport' && listingForm.transport_type === 'Van Rentals'
+                    ? 'e.g., Lanka KDH High-Roof 14-Seater Van'
+                    : listingForm.category === 'transport'
+                      ? 'e.g., Colombo Hybrid Sedan Rental'
+                      : 'e.g., Cinnamon Crest Sanctuary'
+                }
                 value={listingForm.name}
                 onChange={(e) => setListingForm({ ...listingForm, name: e.target.value })}
                 required
@@ -637,7 +756,14 @@ export function OwnerDashboard() {
               <select
                 className="select"
                 value={listingForm.category}
-                onChange={(e) => setListingForm({ ...listingForm, category: e.target.value })}
+                onChange={(e) => {
+                  const nextCat = e.target.value;
+                  setListingForm({
+                    ...listingForm,
+                    category: nextCat,
+                    price_unit: nextCat === 'transport' ? 'per day' : 'per night',
+                  });
+                }}
               >
                 <option value="hotels">Hotels</option>
                 <option value="restaurants">Restaurants</option>
@@ -653,7 +779,15 @@ export function OwnerDashboard() {
                 <select
                   className="select"
                   value={listingForm.transport_type}
-                  onChange={(e) => setListingForm({ ...listingForm, transport_type: e.target.value })}
+                  onChange={(e) => {
+                    const nextType = e.target.value;
+                    setListingForm({ ...listingForm, transport_type: nextType });
+                    setVehicleForm((prev) => ({
+                      ...prev,
+                      seating_capacity: nextType === 'Van Rentals' ? 14 : nextType === 'Bike Rentals' ? 2 : prev.seating_capacity || 4,
+                      air_conditioning: nextType === 'Bike Rentals' ? false : prev.air_conditioning,
+                    }));
+                  }}
                 >
                   {TRANSPORT_TYPES.map((t) => (
                     <option key={t} value={t}>{t}</option>
@@ -662,7 +796,7 @@ export function OwnerDashboard() {
               </div>
             )}
             <div className="field">
-              <label>Price (LKR)</label>
+              <label>{listingForm.category === 'transport' ? 'Rental Rate (LKR)' : 'Price (LKR)'}</label>
               <input
                 type="number"
                 min={0}
@@ -675,7 +809,7 @@ export function OwnerDashboard() {
               <label>Price Unit</label>
               <input
                 className="input"
-                placeholder="per night / per day / per person"
+                placeholder={listingForm.category === 'transport' ? 'per day / per transfer / per km' : 'per night / per day / per person'}
                 value={listingForm.price_unit}
                 onChange={(e) => setListingForm({ ...listingForm, price_unit: e.target.value })}
               />
@@ -690,16 +824,148 @@ export function OwnerDashboard() {
             </div>
           </div>
 
+          {listingForm.category === 'transport' && (
+            <div
+              style={{
+                padding: 16,
+                borderRadius: 12,
+                background: '#06140c',
+                border: '1px solid var(--border-strong)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 12,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--green-bright)', fontWeight: 700, fontSize: '0.96rem' }}>
+                <Car size={16} />{' '}
+                {listingForm.transport_type === 'Van Rentals'
+                  ? 'Van Rental Specifications'
+                  : `${listingForm.transport_type} — Vehicle Specifications`}
+              </div>
+              <div className="form-grid">
+                <div className="field">
+                  <label>Vehicle Brand *</label>
+                  <input
+                    className="input"
+                    placeholder={listingForm.transport_type === 'Van Rentals' ? 'e.g., Toyota, Nissan' : 'e.g., Toyota, Honda, Suzuki'}
+                    value={vehicleForm.brand}
+                    onChange={(e) => setVehicleForm({ ...vehicleForm, brand: e.target.value })}
+                    required
+                  />
+                </div>
+                <div className="field">
+                  <label>{listingForm.transport_type === 'Van Rentals' ? 'Van Model *' : 'Vehicle Model *'}</label>
+                  <input
+                    className="input"
+                    placeholder={listingForm.transport_type === 'Van Rentals' ? 'e.g., KDH High Roof / Caravan' : 'e.g., Prius / Axio / Dio'}
+                    value={vehicleForm.model}
+                    onChange={(e) => setVehicleForm({ ...vehicleForm, model: e.target.value })}
+                    required
+                  />
+                </div>
+                <div className="field">
+                  <label>Year</label>
+                  <input
+                    className="input"
+                    placeholder="e.g., 2022"
+                    maxLength={4}
+                    value={vehicleForm.year}
+                    onChange={(e) => setVehicleForm({ ...vehicleForm, year: e.target.value })}
+                  />
+                </div>
+                <div className="field">
+                  <label>Seating Capacity *</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={80}
+                    className="input"
+                    value={vehicleForm.seating_capacity}
+                    onChange={(e) => setVehicleForm({ ...vehicleForm, seating_capacity: Number(e.target.value) })}
+                    required
+                  />
+                </div>
+                <div className="field">
+                  <label>Fuel Type *</label>
+                  <select
+                    className="select"
+                    value={vehicleForm.fuel_type}
+                    onChange={(e) => setVehicleForm({ ...vehicleForm, fuel_type: e.target.value })}
+                    required
+                  >
+                    {FUEL_TYPES.map((f) => (
+                      <option key={f} value={f}>{f}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="field">
+                  <label>Transmission *</label>
+                  <select
+                    className="select"
+                    value={vehicleForm.transmission}
+                    onChange={(e) => setVehicleForm({ ...vehicleForm, transmission: e.target.value })}
+                    required
+                  >
+                    {TRANSMISSION_TYPES.map((tr) => (
+                      <option key={tr} value={tr}>{tr}</option>
+                    ))}
+                  </select>
+                </div>
+                {listingForm.transport_type !== 'Bike Rentals' && (
+                  <div className="field">
+                    <label>Luggage Capacity</label>
+                    <input
+                      className="input"
+                      placeholder={listingForm.transport_type === 'Van Rentals' ? 'e.g., 10 large suitcases' : 'e.g., 3 suitcases'}
+                      value={vehicleForm.luggage_capacity}
+                      onChange={(e) => setVehicleForm({ ...vehicleForm, luggage_capacity: e.target.value })}
+                    />
+                  </div>
+                )}
+              </div>
+              <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', fontSize: '0.88rem' }}>
+                {listingForm.transport_type !== 'Bike Rentals' && (
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(vehicleForm.air_conditioning)}
+                      onChange={(e) => setVehicleForm({ ...vehicleForm, air_conditioning: e.target.checked })}
+                    />
+                    Air Conditioning (A/C)
+                  </label>
+                )}
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(vehicleForm.driver_included)}
+                    onChange={(e) => setVehicleForm({ ...vehicleForm, driver_included: e.target.checked })}
+                  />
+                  Driver Included
+                </label>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(vehicleForm.self_drive)}
+                    onChange={(e) => setVehicleForm({ ...vehicleForm, self_drive: e.target.checked })}
+                  />
+                  Self-Drive Available
+                </label>
+              </div>
+            </div>
+          )}
+
           <h3 style={{ margin: '4px 0 0', fontSize: '1rem' }}>Cascading Sri Lanka Location *</h3>
           <LocationCascader value={loc} onChange={setLoc} includeSpecificPlace={false} required />
 
           <div className="form-grid">
             <div className="field">
-              <label>Street Address</label>
+              <label>Street Address *</label>
               <input
                 className="input"
+                placeholder="Street, building, or pickup yard address"
                 value={listingForm.address}
                 onChange={(e) => setListingForm({ ...listingForm, address: e.target.value })}
+                required
               />
             </div>
             <div className="field">
@@ -773,14 +1039,19 @@ export function OwnerDashboard() {
 
           <div className="field">
             <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <UploadCloud size={15} /> Upload Business Photos (stored in /uploads)
+              <UploadCloud size={15} /> Upload Photos — JPG, JPEG, PNG, WEBP (max 6 files, 5 MB each)
             </label>
-            <input type="file" multiple accept="image/*" className="input" onChange={handlePhotoUpload} />
+            <input type="file" multiple accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" className="input" onChange={handlePhotoUpload} />
             {listingForm.images.length > 0 && (
-              <div style={{ display: 'flex', gap: 10, marginTop: 8, flexWrap: 'wrap' }}>
-                {listingForm.images.map((u) => (
-                  <img key={u} src={assetUrl(u)} alt="Uploaded" style={{ width: 96, height: 64, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--border-strong)' }} />
-                ))}
+              <div style={{ marginTop: 10 }}>
+                <div style={{ fontSize: '0.8rem', color: 'var(--green-bright)', fontWeight: 600, marginBottom: 6 }}>
+                  Photo Previews Before Submission ({listingForm.images.length})
+                </div>
+                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                  {listingForm.images.map((u, idx) => (
+                    <img key={u + idx} src={assetUrl(u)} alt={`Preview ${idx + 1}`} style={{ width: 96, height: 64, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--border-strong)' }} />
+                  ))}
+                </div>
               </div>
             )}
           </div>
