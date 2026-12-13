@@ -245,6 +245,9 @@ export function AdminDashboard() {
   const [issuedResetInfo, setIssuedResetInfo] = useState(null);
   const [deleteModal, setDeleteModal] = useState(null);
   const [productDeleteModal, setProductDeleteModal] = useState(null);
+  const [cleanupSummary, setCleanupSummary] = useState(null);
+  const [notificationCleanupMode, setNotificationCleanupMode] = useState('read_or_old');
+  const [cleanupModal, setCleanupModal] = useState(null);
 
   const switchTab = (nextTab) => {
     setTab(nextTab);
@@ -260,12 +263,14 @@ export function AdminDashboard() {
 
   const loadAdmin = useCallback(async () => {
     try {
-      const [overview, sys] = await Promise.all([
+      const [overview, sys, cleanupRes] = await Promise.all([
         apiRequest('/api/admin/overview'),
         apiRequest('/api/system/integrations'),
+        apiRequest('/api/admin/cleanup/summary'),
       ]);
       setData(overview);
       setIntegrations(sys);
+      setCleanupSummary(cleanupRes?.summary || null);
       setError('');
     } catch (err) {
       setError(err.message);
@@ -593,6 +598,75 @@ export function AdminDashboard() {
     }
   };
 
+  const openCleanupModal = async ({ kind, title, previewUrl, deleteUrl, extraBody = {} }) => {
+    setFeedback('');
+    setError('');
+    const modalKey = `${kind}:${deleteUrl}`;
+    setCleanupModal({
+      modalKey,
+      kind,
+      title,
+      deleteUrl,
+      extraBody,
+      loading: true,
+      preview: null,
+      previewError: '',
+      confirmPhrase: '',
+      submitting: false,
+      submitError: '',
+    });
+    try {
+      const preview = await apiRequest(previewUrl);
+      setCleanupModal((prev) =>
+        prev && prev.modalKey === modalKey ? { ...prev, loading: false, preview } : prev
+      );
+    } catch (err) {
+      setCleanupModal((prev) =>
+        prev && prev.modalKey === modalKey ? { ...prev, loading: false, previewError: err.message } : prev
+      );
+    }
+  };
+
+  const handleConfirmCleanup = async (e) => {
+    e.preventDefault();
+    if (!cleanupModal || cleanupModal.submitting) return;
+    setCleanupModal((prev) => ({ ...prev, submitting: true, submitError: '' }));
+    try {
+      const res = await apiRequest(cleanupModal.deleteUrl, {
+        method: 'DELETE',
+        body: {
+          ...cleanupModal.extraBody,
+          confirm_phrase: cleanupModal.confirmPhrase,
+        },
+      });
+      const kind = cleanupModal.kind;
+      setCleanupModal(null);
+      if (kind === 'orphaned-uploads') {
+        setFeedback(
+          `Purged ${res.summary?.deleted_count || 0} orphaned upload(s) (${((res.summary?.total_size_bytes || 0) / 1024).toFixed(1)} KB).`
+        );
+      } else if (kind === 'password-reset-tokens') {
+        setFeedback(`Purged ${res.summary?.deleted_count || 0} expired/used password reset token(s).`);
+      } else if (kind === 'notifications') {
+        setFeedback(
+          `Pruned ${res.summary?.deleted_count || 0} notification(s) across ${res.summary?.affected_users_count || 0} user(s).`
+        );
+      } else if (kind === 'enquiry') {
+        setFeedback(`Enquiry #${res.id} deleted permanently.`);
+      } else if (kind === 'product-enquiry') {
+        setFeedback(`Product Enquiry #${res.id} deleted permanently.`);
+      } else if (kind === 'advertisement') {
+        const extraFlagNote = res.listing_flag_report?.has_listing ? ` ${res.listing_flag_report.note}` : '';
+        setFeedback(
+          `Advertisement #${res.id} deleted (unlinked files: ${res.summary?.unlinked_files || 0}).${extraFlagNote}`
+        );
+      }
+      await loadAdmin();
+    } catch (err) {
+      setCleanupModal((prev) => (prev ? { ...prev, submitting: false, submitError: err.message } : prev));
+    }
+  };
+
   const updateMarketEnquiryStatus = async (id, status) => {
     setFeedback('');
     setError('');
@@ -774,6 +848,9 @@ export function AdminDashboard() {
         </button>
         <button type="button" className={`pill-tab ${tab === 'reviews' ? 'active' : ''}`} onClick={() => switchTab('reviews')}>
           Reviews ({data?.reviews?.length || 0})
+        </button>
+        <button type="button" className={`pill-tab ${tab === 'cleanup' ? 'active' : ''}`} onClick={() => switchTab('cleanup')}>
+          <Trash2 size={13} style={{ verticalAlign: 'middle', marginRight: 4 }} /> Data Cleanup
         </button>
         <button type="button" className={`pill-tab ${tab === 'integrations' ? 'active' : ''}`} onClick={() => switchTab('integrations')}>
           <Server size={13} style={{ verticalAlign: 'middle', marginRight: 4 }} /> API & Integrations
@@ -1900,6 +1977,314 @@ export function AdminDashboard() {
         </div>
       )}
 
+      {tab === 'cleanup' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+          <div className="panel">
+            <h2 style={{ marginTop: 0 }}>Section A — Safe Housekeeping</h2>
+            <p style={{ color: 'var(--text-muted)', fontSize: '0.88rem' }}>
+              Preview each housekeeping target first and confirm with <code>DELETE</code>. Active reset tokens, unread recent notifications (&lt; 30 days), referenced uploads, and <code>/seed-images/*</code> are strictly protected.
+            </p>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: 14 }}>
+              <div style={{ padding: 16, borderRadius: 12, background: '#06140c', border: '1px solid var(--border-subtle)', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div>
+                  <h3 style={{ margin: '0 0 4px', fontSize: '1rem' }}>Orphaned Uploads (&gt; 24h)</h3>
+                  <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
+                    <strong>{cleanupSummary?.orphaned_uploads ?? 0}</strong> file(s) ({((cleanupSummary?.orphaned_uploads_bytes || 0) / 1024).toFixed(1)} KB)
+                  </p>
+                  {(cleanupSummary?.recent_unreferenced_uploads_under_24h ?? 0) > 0 && (
+                    <p style={{ margin: '4px 0 0', fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+                      {cleanupSummary.recent_unreferenced_uploads_under_24h} recent file(s) &le; 24h retained automatically.
+                    </p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() =>
+                    openCleanupModal({
+                      kind: 'orphaned-uploads',
+                      title: 'Preview & Purge Orphaned Uploads',
+                      previewUrl: '/api/admin/cleanup/orphaned-uploads/preview',
+                      deleteUrl: '/api/admin/cleanup/orphaned-uploads',
+                    })
+                  }
+                >
+                  Preview &amp; Clean Uploads
+                </button>
+              </div>
+
+              <div style={{ padding: 16, borderRadius: 12, background: '#06140c', border: '1px solid var(--border-subtle)', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div>
+                  <h3 style={{ margin: '0 0 4px', fontSize: '1rem' }}>Expired / Used Reset Tokens</h3>
+                  <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
+                    <strong>{cleanupSummary?.expired_or_used_reset_tokens ?? 0}</strong> removable token(s)
+                  </p>
+                  <p style={{ margin: '4px 0 0', fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+                    Active unexpired unused tokens ({cleanupSummary?.active_reset_tokens_retained ?? 0}) are untouched.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() =>
+                    openCleanupModal({
+                      kind: 'password-reset-tokens',
+                      title: 'Preview & Purge Expired / Used Reset Tokens',
+                      previewUrl: '/api/admin/cleanup/password-reset-tokens/preview',
+                      deleteUrl: '/api/admin/cleanup/password-reset-tokens',
+                    })
+                  }
+                >
+                  Preview &amp; Purge Tokens
+                </button>
+              </div>
+
+              <div style={{ padding: 16, borderRadius: 12, background: '#06140c', border: '1px solid var(--border-subtle)', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div>
+                  <h3 style={{ margin: '0 0 4px', fontSize: '1rem' }}>Read / Old Notifications</h3>
+                  <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
+                    Read: <strong>{cleanupSummary?.read_notifications ?? 0}</strong> • &gt;30d: <strong>{cleanupSummary?.notifications_older_than_30d ?? 0}</strong> • Eligible: <strong>{cleanupSummary?.prunable_notifications ?? 0}</strong>
+                  </p>
+                </div>
+                <select
+                  aria-label="Notification prune filter"
+                  className="select"
+                  value={notificationCleanupMode}
+                  onChange={(e) => setNotificationCleanupMode(e.target.value)}
+                >
+                  <option value="read_or_old">Read or older than 30 days</option>
+                  <option value="read">Read notifications only</option>
+                  <option value="old">Older than 30 days only</option>
+                </select>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() =>
+                    openCleanupModal({
+                      kind: 'notifications',
+                      title: 'Preview & Prune Notifications',
+                      previewUrl: `/api/admin/cleanup/notifications/preview?mode=${encodeURIComponent(notificationCleanupMode)}`,
+                      deleteUrl: '/api/admin/cleanup/notifications',
+                      extraBody: { mode: notificationCleanupMode },
+                    })
+                  }
+                >
+                  Preview &amp; Prune Notifications
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="panel">
+            <h2 style={{ marginTop: 0 }}>Section B — Individual Content Cleanup</h2>
+            <p style={{ color: 'var(--text-muted)', fontSize: '0.88rem' }}>
+              Select a specific enquiry, product enquiry, or advertisement to preview dependencies and permanently delete with explicit <code>DELETE</code> confirmation.
+            </p>
+
+            <h3 style={{ marginBottom: 8 }}>Listing Enquiries ({data?.enquiries?.length || 0})</h3>
+            {(data?.enquiries || []).length === 0 ? (
+              <p style={{ color: 'var(--text-muted)', marginBottom: 16 }}>No listing enquiries present.</p>
+            ) : (
+              <div className="table-wrap" style={{ marginBottom: 18 }}>
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>ID</th>
+                      <th>Customer</th>
+                      <th>Listing</th>
+                      <th>Status</th>
+                      <th>Created</th>
+                      <th>Cleanup</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(data?.enquiries || []).map((e) => (
+                      <tr key={e.id}>
+                        <td>#{e.id}</td>
+                        <td>
+                          <strong>{e.customer_name}</strong>
+                          <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                            {e.customer_email || 'No Email'} • {e.customer_phone || '—'}
+                          </div>
+                        </td>
+                        <td>{e.listing_name}</td>
+                        <td><span className="badge badge-amber">{e.status}</span></td>
+                        <td style={{ fontSize: '0.8rem' }}>{e.created_at}</td>
+                        <td>
+                          <button
+                            type="button"
+                            className="btn btn-danger btn-sm"
+                            onClick={() =>
+                              openCleanupModal({
+                                kind: 'enquiry',
+                                title: `Preview & Delete Enquiry #${e.id}`,
+                                previewUrl: `/api/admin/cleanup/enquiries/${e.id}/preview`,
+                                deleteUrl: `/api/admin/cleanup/enquiries/${e.id}`,
+                              })
+                            }
+                          >
+                            <Trash2 size={13} /> Preview &amp; Delete
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            <h3 style={{ marginBottom: 8 }}>Marketplace Product Enquiries ({data?.productEnquiries?.length || 0})</h3>
+            {(data?.productEnquiries || []).length === 0 ? (
+              <p style={{ color: 'var(--text-muted)', marginBottom: 16 }}>No marketplace product enquiries present.</p>
+            ) : (
+              <div className="table-wrap" style={{ marginBottom: 18 }}>
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>ID</th>
+                      <th>Customer</th>
+                      <th>Product / Shop</th>
+                      <th>Status</th>
+                      <th>Created</th>
+                      <th>Cleanup</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(data?.productEnquiries || []).map((pe) => (
+                      <tr key={pe.id}>
+                        <td>#{pe.id}</td>
+                        <td>
+                          <strong>{pe.customer_name}</strong>
+                          <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                            {pe.customer_email || 'No Email'} • {pe.customer_phone || '—'}
+                          </div>
+                        </td>
+                        <td>{pe.product_name} ({pe.shop_name})</td>
+                        <td><span className="badge badge-amber">{pe.status}</span></td>
+                        <td style={{ fontSize: '0.8rem' }}>{pe.created_at}</td>
+                        <td>
+                          <button
+                            type="button"
+                            className="btn btn-danger btn-sm"
+                            onClick={() =>
+                              openCleanupModal({
+                                kind: 'product-enquiry',
+                                title: `Preview & Delete Product Enquiry #${pe.id}`,
+                                previewUrl: `/api/admin/cleanup/product-enquiries/${pe.id}/preview`,
+                                deleteUrl: `/api/admin/cleanup/product-enquiries/${pe.id}`,
+                              })
+                            }
+                          >
+                            <Trash2 size={13} /> Preview &amp; Delete
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            <h3 style={{ marginBottom: 8 }}>Advertisements ({data?.advertisements?.length || 0})</h3>
+            {(data?.advertisements || []).length === 0 ? (
+              <p style={{ color: 'var(--text-muted)' }}>No advertisements present.</p>
+            ) : (
+              <div className="table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>ID</th>
+                      <th>Advertisement</th>
+                      <th>Owner / Listing</th>
+                      <th>Status</th>
+                      <th>Dates</th>
+                      <th>Cleanup</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(data?.advertisements || []).map((a) => (
+                      <tr key={a.id}>
+                        <td>#{a.id}</td>
+                        <td>
+                          <strong>{a.title}</strong>
+                          <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>{a.ad_type}</div>
+                        </td>
+                        <td>
+                          {a.owner_name}
+                          <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>{a.listing_name || 'No linked listing'}</div>
+                        </td>
+                        <td><span className={`badge ${statusBadge(a.status)}`}>{a.status}</span></td>
+                        <td style={{ fontSize: '0.8rem' }}>{a.start_date || '—'} → {a.end_date || '—'}</td>
+                        <td>
+                          <button
+                            type="button"
+                            className="btn btn-danger btn-sm"
+                            onClick={() =>
+                              openCleanupModal({
+                                kind: 'advertisement',
+                                title: `Preview & Delete Advertisement #${a.id}`,
+                                previewUrl: `/api/admin/cleanup/advertisements/${a.id}/preview`,
+                                deleteUrl: `/api/admin/cleanup/advertisements/${a.id}`,
+                              })
+                            }
+                          >
+                            <Trash2 size={13} /> Preview &amp; Delete
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          <div className="panel">
+            <h2 style={{ marginTop: 0 }}>Section C — Content Status Overview (Read-Only)</h2>
+            <p style={{ color: 'var(--text-muted)', fontSize: '0.88rem' }}>
+              Phase A read-only inventory. Rejected accounts and pending/rejected listings, shops, and products are reviewed individually in their dedicated moderation tabs.
+            </p>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 12 }}>
+              <div style={{ padding: 14, borderRadius: 12, background: '#06140c', border: '1px solid var(--border-subtle)' }}>
+                <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Rejected Customers</div>
+                <strong style={{ fontSize: '1.35rem', color: '#fda4af' }}>{cleanupSummary?.rejected_customers ?? 0}</strong>
+                <div style={{ marginTop: 8 }}>
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => switchTab('users')}>Open Users</button>
+                </div>
+              </div>
+              <div style={{ padding: 14, borderRadius: 12, background: '#06140c', border: '1px solid var(--border-subtle)' }}>
+                <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Rejected Business Owners</div>
+                <strong style={{ fontSize: '1.35rem', color: '#fda4af' }}>{cleanupSummary?.rejected_business_owners ?? 0}</strong>
+                <div style={{ marginTop: 8 }}>
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => switchTab('users')}>Open Users</button>
+                </div>
+              </div>
+              <div style={{ padding: 14, borderRadius: 12, background: '#06140c', border: '1px solid var(--border-subtle)' }}>
+                <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Pending / Rejected Listings</div>
+                <strong style={{ fontSize: '1.35rem', color: '#fbbf24' }}>{cleanupSummary?.pending_or_rejected_listings ?? 0}</strong>
+                <div style={{ marginTop: 8 }}>
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => switchTab('all-listings')}>Open Listings</button>
+                </div>
+              </div>
+              <div style={{ padding: 14, borderRadius: 12, background: '#06140c', border: '1px solid var(--border-subtle)' }}>
+                <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Pending / Rejected Shops</div>
+                <strong style={{ fontSize: '1.35rem', color: '#fbbf24' }}>{cleanupSummary?.pending_or_rejected_shops ?? 0}</strong>
+                <div style={{ marginTop: 8 }}>
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => switchTab('shops')}>Open Shops</button>
+                </div>
+              </div>
+              <div style={{ padding: 14, borderRadius: 12, background: '#06140c', border: '1px solid var(--border-subtle)' }}>
+                <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Pending / Rejected Products</div>
+                <strong style={{ fontSize: '1.35rem', color: '#fbbf24' }}>{cleanupSummary?.pending_or_rejected_products ?? 0}</strong>
+                <div style={{ marginTop: 8 }}>
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => switchTab('products')}>Open Products</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {tab === 'integrations' && integrations && (
         <div className="panel">
           <h2 style={{ marginTop: 0 }}>Live Backend, Database & External Integration Status</h2>
@@ -2194,6 +2579,196 @@ export function AdminDashboard() {
           </div>
         </div>
       )}
+      {cleanupModal && (() => {
+        const preview = cleanupModal.preview;
+        const zeroHousekeepingCount =
+          (cleanupModal.kind === 'orphaned-uploads' && (preview?.count ?? 0) === 0) ||
+          (cleanupModal.kind === 'password-reset-tokens' && (preview?.count ?? 0) === 0) ||
+          (cleanupModal.kind === 'notifications' && (preview?.total_count ?? 0) === 0);
+
+        return (
+          <div
+            className="modal-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="cleanup-modal-title"
+            onClick={(e) => {
+              if (e.target === e.currentTarget && !cleanupModal.submitting) {
+                setCleanupModal(null);
+              }
+            }}
+          >
+            <div className="modal-box" style={{ borderColor: 'rgba(244, 63, 94, 0.65)', maxWidth: 640 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
+                <h2
+                  id="cleanup-modal-title"
+                  style={{ margin: 0, color: '#fecdd3', display: 'flex', alignItems: 'center', gap: 8, fontSize: '1.12rem' }}
+                >
+                  <AlertTriangle size={20} color="#f43f5e" /> {cleanupModal.title}
+                </h2>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={cleanupModal.submitting}
+                  onClick={() => setCleanupModal(null)}
+                >
+                  Cancel
+                </button>
+              </div>
+
+              {cleanupModal.loading ? (
+                <p style={{ color: 'var(--text-secondary)', margin: '16px 0' }}>Loading cleanup preview...</p>
+              ) : cleanupModal.previewError ? (
+                <div className="alert alert-error" style={{ marginTop: 12 }}>
+                  {cleanupModal.previewError}
+                </div>
+              ) : (
+                <form onSubmit={handleConfirmCleanup} style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 12 }}>
+                  {cleanupModal.kind === 'orphaned-uploads' && (
+                    <div style={{ padding: 12, borderRadius: 10, background: '#050e09', border: '1px solid var(--border-subtle)', fontSize: '0.85rem' }}>
+                      <div><strong>Removable Orphaned Files (&gt; 24h):</strong> {preview.count} ({((preview.total_size_bytes || 0) / 1024).toFixed(1)} KB)</div>
+                      <div><strong>Recent Unreferenced Files (&le; 24h, retained):</strong> {preview.recent_unreferenced_under_24h || 0}</div>
+                      {preview.files?.length > 0 ? (
+                        <ul style={{ margin: '8px 0 0', paddingLeft: 18, maxHeight: 160, overflowY: 'auto' }}>
+                          {preview.files.map((f) => (
+                            <li key={f.filename}>
+                              <code>{f.url}</code> — {(f.size_bytes / 1024).toFixed(1)} KB, age {f.age_hours}h ({f.reason})
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p style={{ margin: '8px 0 0', color: 'var(--text-muted)' }}>No removable orphaned files found.</p>
+                      )}
+                    </div>
+                  )}
+
+                  {cleanupModal.kind === 'password-reset-tokens' && (
+                    <div style={{ padding: 12, borderRadius: 10, background: '#050e09', border: '1px solid var(--border-subtle)', fontSize: '0.85rem' }}>
+                      <div><strong>Removable Tokens:</strong> {preview.count} (Expired: {preview.expired_count}, Used: {preview.used_count})</div>
+                      <div><strong>Active Tokens Retained:</strong> {preview.active_retained_count}</div>
+                      {preview.tokens?.length > 0 ? (
+                        <ul style={{ margin: '8px 0 0', paddingLeft: 18, maxHeight: 160, overflowY: 'auto' }}>
+                          {preview.tokens.map((t) => (
+                            <li key={t.id}>
+                              Token #{t.id} — {t.user_name || `User #${t.user_id}`} • {t.reason} • Expires: {t.expires_at}
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p style={{ margin: '8px 0 0', color: 'var(--text-muted)' }}>No expired or used reset tokens found.</p>
+                      )}
+                    </div>
+                  )}
+
+                  {cleanupModal.kind === 'notifications' && (
+                    <div style={{ padding: 12, borderRadius: 10, background: '#050e09', border: '1px solid var(--border-subtle)', fontSize: '0.85rem', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      <div><strong>Filter:</strong> {preview.label}</div>
+                      <div><strong>Eligible Notifications:</strong> {preview.total_count} (Unread recent retained: {preview.unread_recent_retained_count})</div>
+                      <div>
+                        <strong>Date Range:</strong>{' '}
+                        {preview.date_range?.oldest_created_at
+                          ? `${preview.date_range.oldest_created_at} → ${preview.date_range.newest_created_at}`
+                          : '—'}
+                      </div>
+                      {preview.by_user?.length > 0 && (
+                        <div>
+                          <strong>Count by User:</strong>{' '}
+                          {preview.by_user.map((u) => `${u.user_name} (${u.count})`).join(', ')}
+                        </div>
+                      )}
+                      {preview.total_count === 0 && (
+                        <p style={{ margin: 0, color: 'var(--text-muted)' }}>No read or 30+ day notifications match.</p>
+                      )}
+                    </div>
+                  )}
+
+                  {cleanupModal.kind === 'enquiry' && preview?.enquiry && (
+                    <div style={{ padding: 12, borderRadius: 10, background: '#050e09', border: '1px solid var(--border-subtle)', fontSize: '0.85rem', display: 'flex', flexDirection: 'column', gap: 4 }}>
+                      <div><strong>Enquiry ID:</strong> #{preview.enquiry.id}</div>
+                      <div><strong>Customer:</strong> {preview.enquiry.customer_name}</div>
+                      <div><strong>Email / Phone:</strong> {preview.enquiry.customer_email || 'No Email'} • {preview.enquiry.customer_phone || '—'}</div>
+                      <div><strong>Listing:</strong> {preview.enquiry.listing_name || `#${preview.enquiry.listing_id}`}</div>
+                      <div><strong>Status:</strong> {preview.enquiry.status} • <strong>Created:</strong> {preview.enquiry.created_at}</div>
+                      <div><strong>Message:</strong> {preview.enquiry.message}</div>
+                    </div>
+                  )}
+
+                  {cleanupModal.kind === 'product-enquiry' && preview?.productEnquiry && (
+                    <div style={{ padding: 12, borderRadius: 10, background: '#050e09', border: '1px solid var(--border-subtle)', fontSize: '0.85rem', display: 'flex', flexDirection: 'column', gap: 4 }}>
+                      <div><strong>Product Enquiry ID:</strong> #{preview.productEnquiry.id}</div>
+                      <div><strong>Customer:</strong> {preview.productEnquiry.customer_name}</div>
+                      <div><strong>Email / Phone:</strong> {preview.productEnquiry.customer_email || 'No Email'} • {preview.productEnquiry.customer_phone || '—'}</div>
+                      <div><strong>Product / Shop:</strong> {preview.productEnquiry.product_name} ({preview.productEnquiry.shop_name})</div>
+                      <div><strong>Status:</strong> {preview.productEnquiry.status} • <strong>Created:</strong> {preview.productEnquiry.created_at}</div>
+                      <div><strong>Message:</strong> {preview.productEnquiry.message}</div>
+                    </div>
+                  )}
+
+                  {cleanupModal.kind === 'advertisement' && preview?.advertisement && (
+                    <div style={{ padding: 12, borderRadius: 10, background: '#050e09', border: '1px solid var(--border-subtle)', fontSize: '0.85rem', display: 'flex', flexDirection: 'column', gap: 4 }}>
+                      <div><strong>Advertisement ID:</strong> #{preview.advertisement.id}</div>
+                      <div><strong>Title:</strong> {preview.advertisement.title} ({preview.advertisement.ad_type})</div>
+                      <div><strong>Owner:</strong> {preview.advertisement.owner_name || `#${preview.advertisement.owner_id}`}</div>
+                      <div><strong>Listing:</strong> {preview.advertisement.listing_name || '—'}</div>
+                      <div><strong>Status:</strong> {preview.advertisement.status} • <strong>Dates:</strong> {preview.advertisement.start_date || '—'} → {preview.advertisement.end_date || '—'}</div>
+                      <div>
+                        <strong>Banner Image:</strong> <code>{preview.advertisement.banner_image || '—'}</code>{' '}
+                        {preview.banner_analysis?.is_seed_image ? '(Seed image — will NOT be deleted)' : preview.banner_analysis?.is_upload ? '(Upload — unlinked only if unreferenced)' : ''}
+                      </div>
+                      {preview.listing_flag_report && (
+                        <div className="alert alert-info" style={{ marginTop: 6, marginBottom: 0 }}>
+                          {preview.listing_flag_report.note}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {!zeroHousekeepingCount && (
+                    <div className="field">
+                      <label htmlFor="cleanup-confirm-phrase">
+                        Type exact confirmation phrase: <code>DELETE</code>
+                      </label>
+                      <input
+                        id="cleanup-confirm-phrase"
+                        className="input"
+                        autoComplete="off"
+                        placeholder="DELETE"
+                        value={cleanupModal.confirmPhrase}
+                        onChange={(e) => setCleanupModal((prev) => ({ ...prev, confirmPhrase: e.target.value }))}
+                      />
+                    </div>
+                  )}
+
+                  {cleanupModal.submitError && (
+                    <div className="alert alert-error">{cleanupModal.submitError}</div>
+                  )}
+
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      disabled={cleanupModal.submitting}
+                      onClick={() => setCleanupModal(null)}
+                    >
+                      Close
+                    </button>
+                    {!zeroHousekeepingCount && (
+                      <button
+                        type="submit"
+                        className="btn btn-danger btn-sm"
+                        disabled={cleanupModal.submitting || cleanupModal.confirmPhrase !== 'DELETE'}
+                      >
+                        <Trash2 size={14} />{' '}
+                        {cleanupModal.submitting ? 'Executing...' : 'CONFIRM DELETE'}
+                      </button>
+                    )}
+                  </div>
+                </form>
+              )}
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

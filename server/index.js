@@ -24,6 +24,7 @@ import { seedDatabase } from './seed.js';
 import { SRI_LANKA_LOCATIONS, matchesLocation, getCanonicalLocation } from './locations.js';
 import { createMarketplaceRouter } from './marketplace.js';
 import { createNotification, notifyAdmins, createNotificationsRouter } from './notifications.js';
+import { createAdminCleanupRouter } from './cleanup.js';
 import { getWhatsAppConfigStatus, maskWhatsAppByConsent, normalizeSriLankaPhone } from './whatsapp.js';
 import { getEmailIntegrationStatus, isSmtpConfigured, sendPasswordResetEmail } from './email.js';
 import {
@@ -3133,6 +3134,19 @@ app.use(
     classifyUploadCandidate,
     getAllReferencedUploadUrls,
     recordAdminAuditLog,
+  })
+);
+
+app.use(
+  '/api',
+  createAdminCleanupRouter({
+    db,
+    UPLOADS_DIR,
+    requireRole,
+    classifyUploadCandidate,
+    getAllReferencedUploadUrls,
+    recordAdminAuditLog,
+    maskWhatsAppByConsent,
   })
 );
 
