@@ -326,7 +326,7 @@ export function RegisterPage() {
     name: '',
     email: '',
     password: '',
-    role: 'customer',
+    role: 'business_owner',
     phone: '',
     whatsapp: '',
   });
@@ -454,7 +454,7 @@ export function RegisterPage() {
         </div>
         <h1 style={{ margin: '0 0 6px', textAlign: 'center', fontSize: '1.55rem' }}>Create Your Account</h1>
         <p style={{ margin: '0 0 14px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.88rem' }}>
-          Register as a Traveler / Customer or as a Sri Lankan Business Owner.
+          Register as a Sri Lankan Business Owner / Partner.
         </p>
 
         <div className="alert alert-info" style={{ fontSize: '0.84rem' }}>
@@ -512,20 +512,9 @@ export function RegisterPage() {
           <div className="field">
             <label>Account Type</label>
             <div className="pill-tabs">
-              <button
-                type="button"
-                className={`pill-tab ${form.role === 'customer' ? 'active' : ''}`}
-                onClick={() => setForm({ ...form, role: 'customer' })}
-              >
-                Traveler / Customer
-              </button>
-              <button
-                type="button"
-                className={`pill-tab ${form.role === 'business_owner' ? 'active' : ''}`}
-                onClick={() => setForm({ ...form, role: 'business_owner' })}
-              >
+              <span className="pill-tab active" aria-current="true">
                 Business Owner / Partner
-              </button>
+              </span>
             </div>
           </div>
 

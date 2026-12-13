@@ -219,9 +219,6 @@ export function BookingModal({ listing, onClose }) {
             <Link to={`/login?next=/listing/${listing.id}`} className="btn btn-primary" onClick={onClose}>
               Login
             </Link>
-            <Link to={`/register?next=/listing/${listing.id}`} className="btn btn-secondary" onClick={onClose}>
-              Create Customer Account
-            </Link>
           </div>
         </div>
       </div>

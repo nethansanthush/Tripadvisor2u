@@ -393,18 +393,14 @@ function normalizeAndValidatePhone(rawPhone) {
 app.post('/api/auth/register', uploadRegisterProfilePhotosMiddleware, (req, res) => {
   const body = req.body || {};
   const { name, email, password, role, phone, whatsapp } = body;
-  const uploadedFiles = collectUploadedFiles(req);
-  const safeRole = role === 'business_owner' ? 'business_owner' : 'customer';
-
-  if (safeRole !== 'business_owner') {
-    const hasStringPhotoFields = ['profile_photo_1', 'profile_photo_2', 'profile_photo_3'].some(
-      (k) => body[k] !== undefined && String(body[k]).trim() !== ''
-    );
-    if (uploadedFiles.length > 0 || hasStringPhotoFields) {
-      cleanupRequestTempUploads(req);
-      return res.status(400).json({ error: 'Business Profile Photos are only allowed for Business Owner registration.' });
-    }
+  const requestedRole = String(role || '').trim();
+  if (requestedRole !== 'business_owner') {
+    cleanupRequestTempUploads(req);
+    return res.status(403).json({
+      error: 'Traveler / Customer registration is disabled. Only Business Owner / Partner registration is available.',
+    });
   }
+  const safeRole = 'business_owner';
 
   if (!String(name || '').trim() || !password) {
     cleanupRequestTempUploads(req);
