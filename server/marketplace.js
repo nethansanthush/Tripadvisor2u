@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import express from 'express';
 import { getProvinceVariants, getDistrictVariants } from './locations.js';
 
@@ -46,6 +47,18 @@ export function createMarketplaceRouter({
   createNotification = () => null,
   notifyAdmins = () => [],
   maskWhatsAppByConsent = (row) => (row ? { ...row, customer_whatsapp: row.whatsapp_consent ? row.customer_whatsapp : '' } : row),
+  parseSafeJsonArray = (raw) => {
+    if (Array.isArray(raw)) return raw;
+    try {
+      const parsed = JSON.parse(raw || '[]');
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  },
+  classifyUploadCandidate = () => ({ isUploadUrl: false, safe: false, canonicalUrl: '', diskPath: '' }),
+  getAllReferencedUploadUrls = () => new Set(),
+  recordAdminAuditLog = () => {},
 }) {
   const router = express.Router();
 
@@ -984,12 +997,108 @@ export function createMarketplaceRouter({
 
   router.delete('/admin/products/:id', requireRole('admin'), (req, res) => {
     const id = Number(req.params.id);
-    const existing = db.prepare('SELECT id FROM products WHERE id = ?').get(id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return res.status(400).json({ error: 'Invalid product ID.' });
+    }
+
+    const body = req.body;
+    if (body && typeof body === 'object' && Object.prototype.hasOwnProperty.call(body, 'confirm_phrase')) {
+      if (String(body.confirm_phrase || '').trim() !== 'DELETE') {
+        return res.status(400).json({ error: 'Confirmation phrase must be exactly DELETE.' });
+      }
+    }
+
+    const existing = db.prepare('SELECT id, shop_id, owner_id, name, images_json FROM products WHERE id = ?').get(id);
     if (!existing) {
       return res.status(404).json({ error: 'Product not found.' });
     }
-    db.prepare('DELETE FROM products WHERE id = ?').run(id);
-    res.json({ ok: true, id });
+
+    let filesToUnlink = [];
+    let auditDetails = {};
+
+    try {
+      db.exec('BEGIN IMMEDIATE');
+      const txProduct = db.prepare('SELECT id, shop_id, owner_id, images_json FROM products WHERE id = ?').get(id);
+      if (!txProduct) {
+        db.exec('ROLLBACK');
+        return res.status(404).json({ error: 'Product not found.' });
+      }
+
+      const enquiriesCount = db
+        .prepare('SELECT COUNT(*) as c FROM product_enquiries WHERE product_id = ?')
+        .get(id).c;
+      const favoritesCount = db
+        .prepare('SELECT COUNT(*) as c FROM favorites WHERE product_id = ?')
+        .get(id).c;
+
+      const safeCandidates = new Map();
+      let unresolvedCount = 0;
+      for (const rawUrl of parseSafeJsonArray(txProduct.images_json)) {
+        const info = classifyUploadCandidate(rawUrl);
+        if (!info.isUploadUrl) continue;
+        if (!info.safe) {
+          unresolvedCount += 1;
+          continue;
+        }
+        safeCandidates.set(info.canonicalUrl, info.diskPath);
+      }
+
+      db.prepare('DELETE FROM products WHERE id = ?').run(id);
+
+      const stillReferenced = getAllReferencedUploadUrls(db);
+      for (const [canonicalUrl, diskPath] of safeCandidates.entries()) {
+        if (!stillReferenced.has(canonicalUrl) && fs.existsSync(diskPath)) {
+          filesToUnlink.push(diskPath);
+        }
+      }
+
+      auditDetails = {
+        shop_id: Number(txProduct.shop_id),
+        owner_id: Number(txProduct.owner_id),
+        enquiries_cascaded: enquiriesCount,
+        favorites_cascaded: favoritesCount,
+        unlinked_files: filesToUnlink.length,
+        ...(unresolvedCount > 0 ? { unresolved_files_skipped: unresolvedCount } : {}),
+      };
+
+      recordAdminAuditLog(db, {
+        adminUserId: req.user.id,
+        action: 'PRODUCT_DELETED',
+        targetEntityType: 'product',
+        targetEntityId: id,
+        targetRole: 'product',
+        details: auditDetails,
+      });
+
+      db.exec('COMMIT');
+    } catch {
+      try {
+        db.exec('ROLLBACK');
+      } catch {}
+      filesToUnlink = [];
+      return res.status(500).json({
+        error: 'Unable to delete product safely. No data or files were modified.',
+      });
+    }
+
+    let actualUnlinkedCount = 0;
+    for (const diskPath of filesToUnlink) {
+      try {
+        if (fs.existsSync(diskPath)) {
+          fs.unlinkSync(diskPath);
+          actualUnlinkedCount += 1;
+        }
+      } catch {}
+    }
+
+    res.json({
+      ok: true,
+      id,
+      summary: {
+        ...auditDetails,
+        unlinked_files: actualUnlinkedCount,
+      },
+    });
   });
 
   router.patch('/admin/marketplace-enquiries/:id/status', requireRole('admin'), (req, res) => {

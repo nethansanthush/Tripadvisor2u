@@ -244,6 +244,7 @@ export function AdminDashboard() {
   const [editingProduct, setEditingProduct] = useState(null);
   const [issuedResetInfo, setIssuedResetInfo] = useState(null);
   const [deleteModal, setDeleteModal] = useState(null);
+  const [productDeleteModal, setProductDeleteModal] = useState(null);
 
   const switchTab = (nextTab) => {
     setTab(nextTab);
@@ -560,16 +561,35 @@ export function AdminDashboard() {
     }
   };
 
-  const deleteProduct = async (id) => {
+  const openProductDeleteModal = (product) => {
     setFeedback('');
     setError('');
+    setProductDeleteModal({
+      product,
+      confirmPhrase: '',
+      submitting: false,
+      submitError: '',
+    });
+  };
+
+  const handleConfirmProductDelete = async (e) => {
+    e.preventDefault();
+    if (!productDeleteModal || productDeleteModal.submitting) return;
+    setProductDeleteModal((prev) => ({ ...prev, submitting: true, submitError: '' }));
     try {
-      await apiRequest(`/api/admin/products/${id}`, { method: 'DELETE' });
-      setFeedback(`Product #${id} deleted.`);
-      if (editingProduct?.id === id) setEditingProduct(null);
+      const target = productDeleteModal.product;
+      const res = await apiRequest(`/api/admin/products/${target.id}`, {
+        method: 'DELETE',
+        body: { confirm_phrase: productDeleteModal.confirmPhrase },
+      });
+      setProductDeleteModal(null);
+      setFeedback(
+        `Product "${target.name}" (#${target.id}) deleted. Unlinked ${res.summary?.unlinked_files || 0} uploaded file(s).`
+      );
+      if (editingProduct?.id === target.id) setEditingProduct(null);
       await loadAdmin();
     } catch (err) {
-      setError(err.message);
+      setProductDeleteModal((prev) => (prev ? { ...prev, submitting: false, submitError: err.message } : prev));
     }
   };
 
@@ -1471,7 +1491,7 @@ export function AdminDashboard() {
                       >
                         {p.is_featured ? 'Unfeature' : 'Feature'}
                       </button>
-                      <button type="button" className="btn btn-danger btn-sm" onClick={() => deleteProduct(p.id)}>
+                      <button type="button" className="btn btn-danger btn-sm" onClick={() => openProductDeleteModal(p)}>
                         <Trash2 size={13} /> Delete
                       </button>
                     </div>
@@ -2076,6 +2096,101 @@ export function AdminDashboard() {
                 </div>
               </form>
             )}
+          </div>
+        </div>
+      )}
+      {productDeleteModal && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="product-delete-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !productDeleteModal.submitting) {
+              setProductDeleteModal(null);
+            }
+          }}
+        >
+          <div className="modal-box" style={{ borderColor: 'rgba(244, 63, 94, 0.65)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
+              <h2
+                id="product-delete-title"
+                style={{ margin: 0, color: '#fecdd3', display: 'flex', alignItems: 'center', gap: 8, fontSize: '1.15rem' }}
+              >
+                <AlertTriangle size={20} color="#f43f5e" /> DELETE MARKETPLACE PRODUCT
+              </h2>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={productDeleteModal.submitting}
+                onClick={() => setProductDeleteModal(null)}
+              >
+                Cancel
+              </button>
+            </div>
+
+            <div className="alert alert-error" style={{ marginTop: 12 }}>
+              <strong>Warning: This action cannot be undone.</strong> Deleting this product permanently removes it along with any associated product enquiries, favorites, and unreferenced uploaded product images.
+            </div>
+
+            <form onSubmit={handleConfirmProductDelete} style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 12 }}>
+              <div
+                style={{
+                  padding: 12,
+                  borderRadius: 10,
+                  background: '#050e09',
+                  border: '1px solid var(--border-subtle)',
+                  fontSize: '0.86rem',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 4,
+                }}
+              >
+                <div><strong>Product ID:</strong> #{productDeleteModal.product.id}</div>
+                <div><strong>Product Name:</strong> {productDeleteModal.product.name}</div>
+                <div><strong>Shop:</strong> {productDeleteModal.product.shop_name || '—'}</div>
+                <div><strong>Seller:</strong> {productDeleteModal.product.owner_name || '—'}</div>
+                <div><strong>Category:</strong> {productDeleteModal.product.category}</div>
+                <div><strong>Images:</strong> {(productDeleteModal.product.images || []).length}</div>
+              </div>
+
+              <div className="field">
+                <label htmlFor="product-delete-confirm-phrase">
+                  Type exact confirmation phrase: <code>DELETE</code>
+                </label>
+                <input
+                  id="product-delete-confirm-phrase"
+                  className="input"
+                  autoComplete="off"
+                  placeholder="DELETE"
+                  value={productDeleteModal.confirmPhrase}
+                  onChange={(e) => setProductDeleteModal((prev) => ({ ...prev, confirmPhrase: e.target.value }))}
+                />
+              </div>
+
+              {productDeleteModal.submitError && (
+                <div className="alert alert-error">{productDeleteModal.submitError}</div>
+              )}
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={productDeleteModal.submitting}
+                  onClick={() => setProductDeleteModal(null)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="btn btn-danger btn-sm"
+                  disabled={productDeleteModal.submitting || productDeleteModal.confirmPhrase !== 'DELETE'}
+                >
+                  <Trash2 size={14} />{' '}
+                  {productDeleteModal.submitting ? 'Deleting...' : 'DELETE PRODUCT PERMANENTLY'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

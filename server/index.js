@@ -2059,28 +2059,6 @@ app.patch('/api/owner/enquiries/:id/status', requireRole('business_owner', 'admi
   res.json({ enquiry: maskWhatsAppByConsent(updated) });
 });
 
-app.patch('/api/admin/reviews/:id/visibility', requireRole('admin'), (req, res) => {
-  const id = Number(req.params.id);
-  const existing = db.prepare('SELECT * FROM reviews WHERE id = ?').get(id);
-  if (!existing) {
-    return res.status(404).json({ error: 'Review not found.' });
-  }
-  const nextHidden = req.body?.is_hidden ? 1 : 0;
-  db.prepare('UPDATE reviews SET is_hidden = ? WHERE id = ?').run(nextHidden, id);
-
-  const stats = db
-    .prepare('SELECT AVG(rating) as avg_r, COUNT(*) as cnt FROM reviews WHERE listing_id = ? AND IFNULL(is_hidden, 0) = 0')
-    .get(existing.listing_id);
-  db.prepare('UPDATE listings SET rating_avg = ?, review_count = ? WHERE id = ?').run(
-    stats.cnt > 0 ? Number((stats.avg_r || 5).toFixed(1)) : 4.8,
-    stats.cnt,
-    existing.listing_id
-  );
-
-  const updated = db.prepare('SELECT * FROM reviews WHERE id = ?').get(id);
-  res.json({ review: updated });
-});
-
 app.patch('/api/listings/:id/website', requireAuth, (req, res) => {
   const id = Number(req.params.id);
   const existing = db.prepare('SELECT * FROM listings WHERE id = ?').get(id);
@@ -2289,7 +2267,6 @@ app.get('/api/admin/overview', requireRole('admin'), (_req, res) => {
       FROM reviews r
       JOIN listings l ON l.id = r.listing_id
       ORDER BY r.id DESC
-      LIMIT 100
     `)
     .all();
 
@@ -3152,6 +3129,10 @@ app.use(
     createNotification,
     notifyAdmins,
     maskWhatsAppByConsent,
+    parseSafeJsonArray,
+    classifyUploadCandidate,
+    getAllReferencedUploadUrls,
+    recordAdminAuditLog,
   })
 );
 
