@@ -100,13 +100,13 @@ export function EnquiryModal({ listing, onClose }) {
                 />
               </div>
               <div className="field">
-                <label>Email *</label>
+                <label>Email (Optional)</label>
                 <input
                   type="email"
                   className="input"
+                  placeholder="you@example.lk (optional)"
                   value={form.customer_email}
                   onChange={(e) => setForm({ ...form, customer_email: e.target.value })}
-                  required
                 />
               </div>
               <div className="field">

@@ -1679,7 +1679,7 @@ export function AdminDashboard() {
                     <tr key={e.id}>
                       <td>
                         <strong>{e.customer_name}</strong>
-                        <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>{e.customer_email}</div>
+                        <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>{e.customer_email || 'No Email'}</div>
                         <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>{e.customer_whatsapp || e.customer_phone}</div>
                       </td>
                       <td>

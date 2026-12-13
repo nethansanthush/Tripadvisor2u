@@ -1176,13 +1176,17 @@ app.post('/api/enquiries', (req, res) => {
   }
 
   const name = String(customer_name || req.user?.name || '').trim();
-  const email = String(customer_email || req.user?.email || '').trim();
+  const rawEmail = customer_email === undefined || customer_email === null ? (req.user?.email || '') : customer_email;
+  const email = String(rawEmail || '').trim();
   const phone = String(customer_phone || req.user?.phone || '').trim();
   const consent = whatsapp_consent ? 1 : 0;
   const whatsapp = consent ? String(customer_whatsapp || req.user?.whatsapp || phone).trim() : '';
 
-  if (!name || !email || !phone || !String(message || '').trim()) {
-    return res.status(400).json({ error: 'Name, email, phone, and enquiry message are required.' });
+  if (!name || !phone || !String(message || '').trim()) {
+    return res.status(400).json({ error: 'Name, phone, and enquiry message are required.' });
+  }
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return res.status(400).json({ error: 'Please enter a valid email address or leave email blank.' });
   }
 
   const info = db
