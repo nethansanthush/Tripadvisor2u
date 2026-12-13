@@ -243,6 +243,7 @@ export function AdminDashboard() {
   const [editingShop, setEditingShop] = useState(null);
   const [editingProduct, setEditingProduct] = useState(null);
   const [issuedResetInfo, setIssuedResetInfo] = useState(null);
+  const [deleteModal, setDeleteModal] = useState(null);
 
   const switchTab = (nextTab) => {
     setTab(nextTab);
@@ -438,6 +439,58 @@ export function AdminDashboard() {
       setFeedback(`One-time password reset token issued for ${targetUser.email} (valid ${res.expiresInMinutes} mins).`);
     } catch (err) {
       setError(err.message);
+    }
+  };
+
+  const openPermanentDeleteModal = async (targetUser) => {
+    setFeedback('');
+    setError('');
+    setDeleteModal({
+      user: targetUser,
+      loading: true,
+      preview: null,
+      previewError: '',
+      confirmEmail: '',
+      confirmPhrase: '',
+      submitting: false,
+      submitError: '',
+    });
+    try {
+      const res = await apiRequest(`/api/admin/users/${targetUser.id}/delete-preview`);
+      setDeleteModal((prev) =>
+        prev && prev.user.id === targetUser.id
+          ? { ...prev, loading: false, preview: res }
+          : prev
+      );
+    } catch (err) {
+      setDeleteModal((prev) =>
+        prev && prev.user.id === targetUser.id
+          ? { ...prev, loading: false, previewError: err.message }
+          : prev
+      );
+    }
+  };
+
+  const handleConfirmPermanentDelete = async (e) => {
+    e.preventDefault();
+    if (!deleteModal || deleteModal.submitting) return;
+    setDeleteModal((prev) => ({ ...prev, submitting: true, submitError: '' }));
+    try {
+      const target = deleteModal.user;
+      const res = await apiRequest(`/api/admin/users/${target.id}/permanent`, {
+        method: 'DELETE',
+        body: {
+          confirm_email: deleteModal.confirmEmail,
+          confirm_phrase: deleteModal.confirmPhrase,
+        },
+      });
+      setDeleteModal(null);
+      setFeedback(
+        `Permanently deleted Business Owner "${target.name}" (#${target.id}). Removed ${res.summary?.listings || 0} listing(s), ${res.summary?.shops || 0} shop(s), ${res.summary?.products || 0} product(s), ${res.summary?.advertisements || 0} ad(s), and ${res.summary?.unlinked_files || 0} uploaded file(s).`
+      );
+      await loadAdmin();
+    } catch (err) {
+      setDeleteModal((prev) => (prev ? { ...prev, submitting: false, submitError: err.message } : prev));
     }
   };
 
@@ -1009,6 +1062,16 @@ export function AdminDashboard() {
                     {u.status === 'APPROVED' && (
                       <button type="button" className="btn btn-secondary btn-sm" onClick={() => issuePasswordResetToken(u)}>
                         <KeyRound size={14} /> Issue Reset Token
+                      </button>
+                    )}
+                    {u.role === 'business_owner' && (
+                      <button
+                        type="button"
+                        className="btn btn-danger btn-sm"
+                        style={{ marginLeft: 'auto', border: '1px solid rgba(244, 63, 94, 0.7)' }}
+                        onClick={() => openPermanentDeleteModal(u)}
+                      >
+                        <Trash2 size={14} /> Permanent Delete
                       </button>
                     )}
                   </div>
@@ -1832,6 +1895,183 @@ export function AdminDashboard() {
           >
             {JSON.stringify(integrations, null, 2)}
           </pre>
+        </div>
+      )}
+      {deleteModal && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="permanent-delete-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !deleteModal.submitting) {
+              setDeleteModal(null);
+            }
+          }}
+        >
+          <div className="modal-box" style={{ borderColor: 'rgba(244, 63, 94, 0.65)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
+              <h2
+                id="permanent-delete-title"
+                style={{ margin: 0, color: '#fecdd3', display: 'flex', alignItems: 'center', gap: 8, fontSize: '1.15rem' }}
+              >
+                <AlertTriangle size={20} color="#f43f5e" /> PERMANENTLY DELETE BUSINESS OWNER
+              </h2>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={deleteModal.submitting}
+                onClick={() => setDeleteModal(null)}
+              >
+                Cancel
+              </button>
+            </div>
+
+            <div className="alert alert-error" style={{ marginTop: 12 }}>
+              <strong>Warning: This action cannot be undone.</strong> Permanently deleting this Business Owner account removes the account, Business Owner profile, listings, shops, products, advertisements, notifications, and unreferenced uploaded files, and anonymizes cross-user reviews/enquiries.
+            </div>
+
+            {deleteModal.loading ? (
+              <p style={{ color: 'var(--text-secondary)', margin: '16px 0' }}>Loading affected records summary...</p>
+            ) : deleteModal.previewError ? (
+              <div className="alert alert-error" style={{ marginTop: 12 }}>
+                {deleteModal.previewError}
+              </div>
+            ) : (
+              <form onSubmit={handleConfirmPermanentDelete} style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 12 }}>
+                <div
+                  style={{
+                    padding: 12,
+                    borderRadius: 10,
+                    background: '#050e09',
+                    border: '1px solid var(--border-subtle)',
+                    fontSize: '0.86rem',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 4,
+                  }}
+                >
+                  <div><strong>User ID:</strong> #{deleteModal.preview?.user?.id ?? deleteModal.user.id}</div>
+                  <div><strong>Business Owner Name:</strong> {deleteModal.preview?.user?.name ?? deleteModal.user.name}</div>
+                  <div><strong>Email:</strong> {deleteModal.preview?.user?.email ?? deleteModal.user.email}</div>
+                  <div><strong>Business Name:</strong> {deleteModal.preview?.owner_profile?.business_name || deleteModal.user.owner_profile?.business_name || '—'}</div>
+                  <div><strong>Business Type:</strong> {deleteModal.preview?.owner_profile?.business_type || deleteModal.user.owner_profile?.business_type || '—'}</div>
+                </div>
+
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
+                    gap: 8,
+                    fontSize: '0.82rem',
+                  }}
+                >
+                  <div style={{ padding: 10, borderRadius: 8, background: '#05120b', border: '1px solid var(--border-subtle)' }}>
+                    <div style={{ color: 'var(--text-muted)' }}>Listings</div>
+                    <strong>{deleteModal.preview?.summary?.listingsCount ?? 0}</strong>
+                  </div>
+                  <div style={{ padding: 10, borderRadius: 8, background: '#05120b', border: '1px solid var(--border-subtle)' }}>
+                    <div style={{ color: 'var(--text-muted)' }}>Bookings</div>
+                    <strong>
+                      {deleteModal.preview?.summary?.bookingsCount ?? 0}
+                      {(deleteModal.preview?.summary?.activeBookingsCount ?? 0) > 0
+                        ? ` (${deleteModal.preview.summary.activeBookingsCount} CONFIRMED/upcoming)`
+                        : ''}
+                    </strong>
+                  </div>
+                  <div style={{ padding: 10, borderRadius: 8, background: '#05120b', border: '1px solid var(--border-subtle)' }}>
+                    <div style={{ color: 'var(--text-muted)' }}>Shops</div>
+                    <strong>{deleteModal.preview?.summary?.shopsCount ?? 0}</strong>
+                  </div>
+                  <div style={{ padding: 10, borderRadius: 8, background: '#05120b', border: '1px solid var(--border-subtle)' }}>
+                    <div style={{ color: 'var(--text-muted)' }}>Products</div>
+                    <strong>{deleteModal.preview?.summary?.productsCount ?? 0}</strong>
+                  </div>
+                  <div style={{ padding: 10, borderRadius: 8, background: '#05120b', border: '1px solid var(--border-subtle)' }}>
+                    <div style={{ color: 'var(--text-muted)' }}>Advertisements</div>
+                    <strong>{deleteModal.preview?.summary?.advertisementsCount ?? 0}</strong>
+                  </div>
+                  <div style={{ padding: 10, borderRadius: 8, background: '#05120b', border: '1px solid var(--border-subtle)' }}>
+                    <div style={{ color: 'var(--text-muted)' }}>Profile / Uploaded Photos</div>
+                    <strong>
+                      {deleteModal.preview?.summary?.profilePhotosCount ?? 0} profile / {deleteModal.preview?.summary?.uploadedFilesCount ?? 0} uploaded
+                    </strong>
+                  </div>
+                </div>
+
+                {deleteModal.preview?.blockedByActiveBookings ? (
+                  <div className="alert alert-error">
+                    <strong>Blocked by active customer bookings:</strong> This Business Owner has{' '}
+                    {deleteModal.preview.summary.activeBookingsCount} CONFIRMED or upcoming booking(s) on their listings. Permanent deletion is blocked until active bookings are resolved or cancelled.
+                  </div>
+                ) : (
+                  <>
+                    {(deleteModal.preview?.summary?.bookingsCount ?? 0) > 0 && (
+                      <div className="alert alert-info">
+                        This owner has {deleteModal.preview.summary.bookingsCount} historical/non-active booking record(s) that will be permanently removed with their listings once you confirm below.
+                      </div>
+                    )}
+
+                    <div className="field">
+                      <label htmlFor="delete-confirm-email">
+                        Type exact target email (<code>{deleteModal.user.email}</code>)
+                      </label>
+                      <input
+                        id="delete-confirm-email"
+                        className="input"
+                        autoComplete="off"
+                        placeholder={deleteModal.user.email}
+                        value={deleteModal.confirmEmail}
+                        onChange={(e) => setDeleteModal((prev) => ({ ...prev, confirmEmail: e.target.value }))}
+                      />
+                    </div>
+
+                    <div className="field">
+                      <label htmlFor="delete-confirm-phrase">
+                        Type exact confirmation phrase: <code>DELETE</code>
+                      </label>
+                      <input
+                        id="delete-confirm-phrase"
+                        className="input"
+                        autoComplete="off"
+                        placeholder="DELETE"
+                        value={deleteModal.confirmPhrase}
+                        onChange={(e) => setDeleteModal((prev) => ({ ...prev, confirmPhrase: e.target.value }))}
+                      />
+                    </div>
+                  </>
+                )}
+
+                {deleteModal.submitError && (
+                  <div className="alert alert-error">{deleteModal.submitError}</div>
+                )}
+
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    disabled={deleteModal.submitting}
+                    onClick={() => setDeleteModal(null)}
+                  >
+                    Close
+                  </button>
+                  <button
+                    type="submit"
+                    className="btn btn-danger btn-sm"
+                    disabled={
+                      deleteModal.submitting ||
+                      Boolean(deleteModal.preview?.blockedByActiveBookings) ||
+                      deleteModal.confirmEmail.trim().toLowerCase() !== String(deleteModal.user.email || '').trim().toLowerCase() ||
+                      deleteModal.confirmPhrase !== 'DELETE'
+                    }
+                  >
+                    <Trash2 size={14} />{' '}
+                    {deleteModal.submitting ? 'Deleting...' : 'PERMANENTLY DELETE BUSINESS OWNER'}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
         </div>
       )}
     </div>

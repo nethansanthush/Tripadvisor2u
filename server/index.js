@@ -2447,6 +2447,391 @@ app.patch('/api/admin/users/:id/owner-profile/featured', requireRole('admin'), (
   res.json({ owner_profile: hydrateOwnerProfile(updatedProfile) });
 });
 
+function parseSafeJsonArray(raw) {
+  if (Array.isArray(raw)) return raw;
+  try {
+    const parsed = JSON.parse(raw || '[]');
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function classifyUploadCandidate(rawUrl) {
+  const raw = String(rawUrl || '').trim();
+  if (!raw || !raw.startsWith('/uploads/')) {
+    return { isUploadUrl: false, safe: false, canonicalUrl: '', diskPath: '' };
+  }
+  const base = path.basename(raw);
+  if (!base || base === '.' || base === '..' || `/uploads/${base}` !== raw) {
+    return { isUploadUrl: true, safe: false, canonicalUrl: raw, diskPath: '' };
+  }
+  const uploadsRoot = path.resolve(UPLOADS_DIR);
+  const resolvedPath = path.resolve(uploadsRoot, base);
+  const rel = path.relative(uploadsRoot, resolvedPath);
+  const safe = Boolean(rel && !rel.startsWith('..') && !path.isAbsolute(rel));
+  return { isUploadUrl: true, safe, canonicalUrl: `/uploads/${base}`, diskPath: resolvedPath };
+}
+
+function collectOwnerUploadCandidates(database, userId) {
+  const safeCandidates = new Map();
+  const unresolvedUrls = [];
+  const profilePhotoSet = new Set();
+
+  const recordCandidate = (rawUrl, isProfilePhoto = false) => {
+    const info = classifyUploadCandidate(rawUrl);
+    if (!info.isUploadUrl) return;
+    if (isProfilePhoto) profilePhotoSet.add(info.canonicalUrl);
+    if (!info.safe) {
+      unresolvedUrls.push(info.canonicalUrl);
+      return;
+    }
+    safeCandidates.set(info.canonicalUrl, info.diskPath);
+  };
+
+  const opRow = database
+    .prepare(
+      'SELECT profile_photo_1, profile_photo_2, profile_photo_3, verification_document FROM owner_profiles WHERE user_id = ?'
+    )
+    .get(userId);
+  if (opRow) {
+    recordCandidate(opRow.profile_photo_1, true);
+    recordCandidate(opRow.profile_photo_2, true);
+    recordCandidate(opRow.profile_photo_3, true);
+    recordCandidate(opRow.verification_document, false);
+  }
+
+  const listingRows = database.prepare('SELECT images_json FROM listings WHERE owner_id = ?').all(userId);
+  for (const row of listingRows) {
+    for (const img of parseSafeJsonArray(row.images_json)) {
+      recordCandidate(img, false);
+    }
+  }
+
+  const shopRows = database.prepare('SELECT logo_image, banner_image FROM shops WHERE owner_id = ?').all(userId);
+  for (const row of shopRows) {
+    recordCandidate(row.logo_image, false);
+    recordCandidate(row.banner_image, false);
+  }
+
+  const productRows = database
+    .prepare(
+      'SELECT images_json FROM products WHERE owner_id = ? OR shop_id IN (SELECT id FROM shops WHERE owner_id = ?)'
+    )
+    .all(userId, userId);
+  for (const row of productRows) {
+    for (const img of parseSafeJsonArray(row.images_json)) {
+      recordCandidate(img, false);
+    }
+  }
+
+  const adRows = database.prepare('SELECT banner_image FROM advertisements WHERE owner_id = ?').all(userId);
+  for (const row of adRows) {
+    recordCandidate(row.banner_image, false);
+  }
+
+  return {
+    safeCandidates,
+    unresolvedUrls,
+    profilePhotosCount: profilePhotoSet.size,
+    uploadedFilesCount: safeCandidates.size + unresolvedUrls.length,
+  };
+}
+
+function getAllReferencedUploadUrls(database) {
+  const referenced = new Set();
+  const addUrl = (raw) => {
+    const info = classifyUploadCandidate(raw);
+    if (info.isUploadUrl) referenced.add(info.canonicalUrl);
+  };
+
+  for (const row of database
+    .prepare('SELECT profile_photo_1, profile_photo_2, profile_photo_3, verification_document FROM owner_profiles')
+    .all()) {
+    addUrl(row.profile_photo_1);
+    addUrl(row.profile_photo_2);
+    addUrl(row.profile_photo_3);
+    addUrl(row.verification_document);
+  }
+  for (const row of database.prepare('SELECT images_json FROM listings').all()) {
+    for (const img of parseSafeJsonArray(row.images_json)) addUrl(img);
+  }
+  for (const row of database.prepare('SELECT logo_image, banner_image FROM shops').all()) {
+    addUrl(row.logo_image);
+    addUrl(row.banner_image);
+  }
+  for (const row of database.prepare('SELECT images_json FROM products').all()) {
+    for (const img of parseSafeJsonArray(row.images_json)) addUrl(img);
+  }
+  for (const row of database.prepare('SELECT banner_image FROM advertisements').all()) {
+    addUrl(row.banner_image);
+  }
+  return referenced;
+}
+
+function getBusinessOwnerDeleteSummary(database, userId) {
+  const ownerProfile = database
+    .prepare(
+      'SELECT id, business_name, business_type, is_featured, featured_order FROM owner_profiles WHERE user_id = ?'
+    )
+    .get(userId);
+  const listingsCount = database
+    .prepare('SELECT COUNT(*) as c FROM listings WHERE owner_id = ?')
+    .get(userId).c;
+  const bookingsCount = database
+    .prepare('SELECT COUNT(*) as c FROM bookings b JOIN listings l ON l.id = b.listing_id WHERE l.owner_id = ?')
+    .get(userId).c;
+  const confirmedBookingsCount = database
+    .prepare(
+      "SELECT COUNT(*) as c FROM bookings b JOIN listings l ON l.id = b.listing_id WHERE l.owner_id = ? AND b.status = 'CONFIRMED'"
+    )
+    .get(userId).c;
+  const upcomingBookingsCount = database
+    .prepare(
+      `SELECT COUNT(*) as c
+       FROM bookings b
+       JOIN listings l ON l.id = b.listing_id
+       WHERE l.owner_id = ?
+         AND b.status != 'CANCELLED'
+         AND (
+           b.check_in_date >= date('now')
+           OR (IFNULL(b.check_out_date, '') != '' AND b.check_out_date >= date('now'))
+         )`
+    )
+    .get(userId).c;
+  const activeBookingsCount = database
+    .prepare(
+      `SELECT COUNT(*) as c
+       FROM bookings b
+       JOIN listings l ON l.id = b.listing_id
+       WHERE l.owner_id = ?
+         AND (
+           b.status = 'CONFIRMED'
+           OR (
+             b.status != 'CANCELLED'
+             AND (
+               b.check_in_date >= date('now')
+               OR (IFNULL(b.check_out_date, '') != '' AND b.check_out_date >= date('now'))
+             )
+           )
+         )`
+    )
+    .get(userId).c;
+  const shopsCount = database.prepare('SELECT COUNT(*) as c FROM shops WHERE owner_id = ?').get(userId).c;
+  const productsCount = database
+    .prepare(
+      'SELECT COUNT(*) as c FROM products WHERE owner_id = ? OR shop_id IN (SELECT id FROM shops WHERE owner_id = ?)'
+    )
+    .get(userId, userId).c;
+  const advertisementsCount = database
+    .prepare('SELECT COUNT(*) as c FROM advertisements WHERE owner_id = ?')
+    .get(userId).c;
+  const uploadInfo = collectOwnerUploadCandidates(database, userId);
+
+  return {
+    ownerProfile: ownerProfile || null,
+    listingsCount,
+    bookingsCount,
+    confirmedBookingsCount,
+    upcomingBookingsCount,
+    activeBookingsCount,
+    shopsCount,
+    productsCount,
+    advertisementsCount,
+    profilePhotosCount: uploadInfo.profilePhotosCount,
+    uploadedFilesCount: uploadInfo.uploadedFilesCount,
+    uploadInfo,
+  };
+}
+
+app.get('/api/admin/users/:id/delete-preview', requireRole('admin'), (req, res) => {
+  const userId = Number(req.params.id);
+  if (!Number.isInteger(userId) || userId <= 0) {
+    return res.status(400).json({ error: 'Invalid user ID.' });
+  }
+  const targetUser = db
+    .prepare('SELECT id, name, email, role, status FROM users WHERE id = ?')
+    .get(userId);
+  if (!targetUser) {
+    return res.status(404).json({ error: 'User not found.' });
+  }
+  if (targetUser.id === req.user.id || targetUser.role === 'admin') {
+    return res.status(400).json({ error: 'Admin accounts cannot be permanently deleted.' });
+  }
+  if (targetUser.role !== 'business_owner') {
+    return res.status(400).json({ error: 'Permanent delete is restricted to Business Owner accounts.' });
+  }
+
+  const fullSummary = getBusinessOwnerDeleteSummary(db, userId);
+  const { uploadInfo: _uploadInfo, ownerProfile, ...summary } = fullSummary;
+  res.json({
+    user: targetUser,
+    owner_profile: ownerProfile
+      ? {
+          id: ownerProfile.id,
+          business_name: ownerProfile.business_name || '',
+          business_type: ownerProfile.business_type || '',
+          is_featured: Boolean(ownerProfile.is_featured),
+          featured_order: Number(ownerProfile.featured_order || 0),
+        }
+      : null,
+    summary,
+    blockedByActiveBookings: summary.activeBookingsCount > 0,
+  });
+});
+
+app.delete('/api/admin/users/:id/permanent', requireRole('admin'), (req, res) => {
+  const userId = Number(req.params.id);
+  if (!Number.isInteger(userId) || userId <= 0) {
+    return res.status(400).json({ error: 'Invalid user ID.' });
+  }
+  if (userId === req.user.id) {
+    return res.status(400).json({ error: 'Cannot delete the currently logged-in Admin account.' });
+  }
+
+  const targetUser = db
+    .prepare('SELECT id, name, email, role, status FROM users WHERE id = ?')
+    .get(userId);
+  if (!targetUser) {
+    return res.status(404).json({ error: 'User not found.' });
+  }
+  if (targetUser.role === 'admin') {
+    return res.status(403).json({ error: 'Admin accounts cannot be deleted.' });
+  }
+  if (targetUser.role !== 'business_owner') {
+    return res.status(400).json({ error: 'Only Business Owner accounts can be permanently deleted.' });
+  }
+
+  const remainingApprovedAdmins = db
+    .prepare("SELECT COUNT(*) as c FROM users WHERE role = 'admin' AND status = 'APPROVED' AND id != ?")
+    .get(userId).c;
+  if (remainingApprovedAdmins < 1) {
+    return res.status(400).json({ error: 'Cannot delete the last active Admin account.' });
+  }
+
+  const body = req.body;
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return res.status(400).json({ error: 'Confirmation payload is required.' });
+  }
+
+  const confirmEmail = String(body.confirm_email || '').trim().toLowerCase();
+  const confirmPhrase = String(body.confirm_phrase || '').trim();
+  if (!confirmEmail || confirmEmail !== String(targetUser.email || '').trim().toLowerCase()) {
+    return res.status(400).json({ error: 'Confirmation email does not match the selected Business Owner account.' });
+  }
+  if (confirmPhrase !== 'DELETE') {
+    return res.status(400).json({ error: 'Confirmation phrase must be exactly DELETE.' });
+  }
+
+  let filesToUnlink = [];
+  let unresolvedFileCount = 0;
+  let auditCounts = null;
+
+  try {
+    db.exec('BEGIN IMMEDIATE');
+
+    const txTarget = db
+      .prepare('SELECT id, role, status FROM users WHERE id = ?')
+      .get(userId);
+    if (!txTarget) {
+      db.exec('ROLLBACK');
+      return res.status(404).json({ error: 'User not found.' });
+    }
+    if (txTarget.id === req.user.id || txTarget.role === 'admin') {
+      db.exec('ROLLBACK');
+      return res.status(403).json({ error: 'Admin accounts cannot be deleted.' });
+    }
+    if (txTarget.role !== 'business_owner') {
+      db.exec('ROLLBACK');
+      return res.status(400).json({ error: 'Only Business Owner accounts can be permanently deleted.' });
+    }
+
+    const summary = getBusinessOwnerDeleteSummary(db, userId);
+    if (summary.activeBookingsCount > 0) {
+      db.exec('ROLLBACK');
+      const { uploadInfo: _u, ownerProfile: _op, ...safeSummary } = summary;
+      return res.status(409).json({
+        error: `Cannot permanently delete this Business Owner because ${summary.activeBookingsCount} CONFIRMED or upcoming customer booking(s) exist on their listings.`,
+        summary: safeSummary,
+      });
+    }
+
+    unresolvedFileCount = summary.uploadInfo.unresolvedUrls.length;
+
+    // 1. Scrub personal identity / contact fields on cross-user activity created by this user on OTHER businesses
+    db.prepare(
+      "UPDATE reviews SET user_id = NULL, author_name = 'Former Member' WHERE user_id = ?"
+    ).run(userId);
+    db.prepare(
+      "UPDATE enquiries SET customer_id = NULL, customer_name = 'Deleted Account', customer_email = '', customer_phone = '', customer_whatsapp = '', whatsapp_consent = 0 WHERE customer_id = ?"
+    ).run(userId);
+    db.prepare(
+      "UPDATE product_enquiries SET customer_id = NULL, customer_name = 'Deleted Account', customer_email = '', customer_phone = '', customer_whatsapp = '', whatsapp_consent = 0 WHERE customer_id = ?"
+    ).run(userId);
+
+    // 2. Delete the Business Owner account (cascades owner_profiles, listings, shops, products, ads, favorites, notifications, password_reset_tokens, and listing/shop-scoped children)
+    db.prepare('DELETE FROM users WHERE id = ?').run(userId);
+
+    // 3. Determine which candidate /uploads/ files are now completely unreferenced
+    const stillReferenced = getAllReferencedUploadUrls(db);
+    for (const [canonicalUrl, diskPath] of summary.uploadInfo.safeCandidates.entries()) {
+      if (!stillReferenced.has(canonicalUrl) && fs.existsSync(diskPath)) {
+        filesToUnlink.push(diskPath);
+      }
+    }
+
+    auditCounts = {
+      listings: summary.listingsCount,
+      shops: summary.shopsCount,
+      products: summary.productsCount,
+      advertisements: summary.advertisementsCount,
+      bookings: summary.bookingsCount,
+      unlinked_files: filesToUnlink.length,
+      ...(unresolvedFileCount > 0 ? { unresolved_files_skipped: unresolvedFileCount } : {}),
+    };
+
+    // 4. Record non-PII admin audit log
+    recordAdminAuditLog(db, {
+      adminUserId: req.user.id,
+      action: 'USER_PERMANENTLY_DELETED',
+      targetEntityType: 'user',
+      targetEntityId: userId,
+      targetRole: 'business_owner',
+      details: auditCounts,
+    });
+
+    db.exec('COMMIT');
+  } catch (err) {
+    try {
+      db.exec('ROLLBACK');
+    } catch {}
+    filesToUnlink = [];
+    return res.status(500).json({
+      error: 'Unable to permanently delete Business Owner safely. No data or files were modified.',
+    });
+  }
+
+  let actualUnlinkedCount = 0;
+  for (const diskPath of filesToUnlink) {
+    try {
+      if (fs.existsSync(diskPath)) {
+        fs.unlinkSync(diskPath);
+        actualUnlinkedCount++;
+      }
+    } catch {}
+  }
+
+  res.json({
+    ok: true,
+    deletedUserId: userId,
+    summary: {
+      ...auditCounts,
+      unlinked_files: actualUnlinkedCount,
+    },
+    message: 'Business Owner account and owned assets permanently deleted.',
+  });
+});
+
 app.patch('/api/admin/listings/:id/status', requireRole('admin'), (req, res) => {
   const id = Number(req.params.id);
   const { status, admin_notes, is_featured, is_deal, deal_title, deal_discount_percent } = req.body || {};
