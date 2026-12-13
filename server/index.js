@@ -24,7 +24,7 @@ import { seedDatabase } from './seed.js';
 import { SRI_LANKA_LOCATIONS, matchesLocation, getCanonicalLocation } from './locations.js';
 import { createMarketplaceRouter } from './marketplace.js';
 import { createNotification, notifyAdmins, createNotificationsRouter } from './notifications.js';
-import { getWhatsAppConfigStatus, maskWhatsAppByConsent } from './whatsapp.js';
+import { getWhatsAppConfigStatus, maskWhatsAppByConsent, normalizeSriLankaPhone } from './whatsapp.js';
 import { getEmailIntegrationStatus, isSmtpConfigured, sendPasswordResetEmail } from './email.js';
 import {
   hashPassword,
@@ -368,6 +368,27 @@ app.get('/api/locations', (_req, res) => {
   res.json(SRI_LANKA_LOCATIONS);
 });
 
+function normalizeAndValidatePhone(rawPhone) {
+  const trimmed = String(rawPhone || '').trim();
+  if (!trimmed) {
+    return { ok: false, error: 'Phone number is required.' };
+  }
+  if (!/^[+\d\s\-().]+$/.test(trimmed)) {
+    return {
+      ok: false,
+      error: 'Please enter a valid phone number (digits, +, spaces, hyphens, or parentheses only).',
+    };
+  }
+  const normalized = normalizeSriLankaPhone(trimmed);
+  if (!normalized) {
+    return {
+      ok: false,
+      error: 'Please enter a valid phone number (e.g., +94 77 123 4567 or 077 123 4567).',
+    };
+  }
+  return { ok: true, normalized, display: trimmed };
+}
+
 app.post('/api/auth/register', uploadRegisterProfilePhotosMiddleware, (req, res) => {
   const body = req.body || {};
   const { name, email, password, role, phone, whatsapp } = body;
@@ -384,20 +405,42 @@ app.post('/api/auth/register', uploadRegisterProfilePhotosMiddleware, (req, res)
     }
   }
 
-  if (!name || !email || !password) {
+  if (!String(name || '').trim() || !password) {
     cleanupRequestTempUploads(req);
-    return res.status(400).json({ error: 'Name, email, and password are required.' });
+    return res.status(400).json({ error: 'Full name and password are required.' });
   }
   if (String(password).length < 6) {
     cleanupRequestTempUploads(req);
     return res.status(400).json({ error: 'Password must be at least 6 characters.' });
   }
-  const normalizedEmail = String(email).trim().toLowerCase();
 
-  const existing = db.prepare('SELECT id FROM users WHERE email = ?').get(normalizedEmail);
-  if (existing) {
+  const phoneCheck = normalizeAndValidatePhone(phone);
+  if (!phoneCheck.ok) {
     cleanupRequestTempUploads(req);
-    return res.status(409).json({ error: 'An account with this email already exists.' });
+    return res.status(400).json({ error: phoneCheck.error });
+  }
+
+  const rawEmail = String(email || '').trim().toLowerCase();
+  let normalizedEmail = null;
+  if (rawEmail) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)) {
+      cleanupRequestTempUploads(req);
+      return res.status(400).json({ error: 'Please enter a valid email address or leave email blank.' });
+    }
+    normalizedEmail = rawEmail;
+    const existingEmail = db.prepare('SELECT id FROM users WHERE LOWER(email) = ?').get(normalizedEmail);
+    if (existingEmail) {
+      cleanupRequestTempUploads(req);
+      return res.status(409).json({ error: 'An account with this email already exists.' });
+    }
+  }
+
+  const existingPhone = db
+    .prepare('SELECT id FROM users WHERE normalized_phone = ?')
+    .get(phoneCheck.normalized);
+  if (existingPhone) {
+    cleanupRequestTempUploads(req);
+    return res.status(409).json({ error: 'An account with this phone number already exists.' });
   }
 
   let parsedBpObj = body.businessProfile && typeof body.businessProfile === 'object' ? body.businessProfile : null;
@@ -455,15 +498,16 @@ app.post('/api/auth/register', uploadRegisterProfilePhotosMiddleware, (req, res)
     db.exec('BEGIN IMMEDIATE');
     const info = db
       .prepare(
-        "INSERT INTO users (name, email, password_hash, role, phone, whatsapp, status) VALUES (?, ?, ?, ?, ?, ?, 'PENDING')"
+        "INSERT INTO users (name, email, password_hash, role, phone, normalized_phone, whatsapp, status) VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING')"
       )
       .run(
         String(name).trim(),
         normalizedEmail,
         hashPassword(password),
         safeRole,
-        String(phone || '').trim(),
-        String(whatsapp || phone || '').trim()
+        phoneCheck.display,
+        phoneCheck.normalized,
+        String(whatsapp || phoneCheck.display).trim()
       );
     createdUserId = Number(info.lastInsertRowid);
 
@@ -513,10 +557,11 @@ app.post('/api/auth/register', uploadRegisterProfilePhotosMiddleware, (req, res)
       : null;
   const ownerProfile = hydrateOwnerProfile(rawOwnerProfile);
 
+  const contactSummary = [user.email, user.phone].filter(Boolean).join(' • ');
   notifyAdmins(db, {
     type: 'ACCOUNT_STATUS',
     title: 'New User Registration',
-    message: `${user.name} (${user.email}, ${user.role.replace('_', ' ')}${ownerProfile?.business_name ? ` — ${ownerProfile.business_name}` : ''}) is awaiting approval.`,
+    message: `${user.name} (${contactSummary}, ${user.role.replace('_', ' ')}${ownerProfile?.business_name ? ` — ${ownerProfile.business_name}` : ''}) is awaiting approval.`,
     link: '/admin?tab=users',
   });
 
@@ -530,22 +575,32 @@ app.post('/api/auth/register', uploadRegisterProfilePhotosMiddleware, (req, res)
 });
 
 app.post('/api/auth/login', (req, res) => {
-  const { email, password } = req.body || {};
-  if (!email || !password) {
-    return res.status(400).json({ error: 'Email and password are required.' });
+  const { identifier, email, phone, password } = req.body || {};
+  const rawIdentifier = String(identifier ?? email ?? phone ?? '').trim();
+  if (!rawIdentifier || !password) {
+    return res.status(400).json({ error: 'Email or phone number and password are required.' });
   }
-  const normalizedInput = String(email).trim().toLowerCase();
+  const normalizedInput = rawIdentifier.toLowerCase();
   let row = null;
   if (normalizedInput === 'admin' || normalizedInput === 'admin@trip2u.lk') {
     const envAdminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
     row = envAdminEmail
       ? db.prepare('SELECT * FROM users WHERE email = ?').get(envAdminEmail)
       : db.prepare("SELECT * FROM users WHERE role = 'admin' ORDER BY id ASC LIMIT 1").get();
+  } else if (rawIdentifier.includes('@')) {
+    row = db.prepare('SELECT * FROM users WHERE LOWER(email) = ?').get(normalizedInput);
   } else {
-    row = db.prepare('SELECT * FROM users WHERE email = ?').get(normalizedInput);
+    const normPhone = normalizeSriLankaPhone(rawIdentifier);
+    if (normPhone) {
+      row = db
+        .prepare('SELECT * FROM users WHERE normalized_phone = ? OR phone = ?')
+        .get(normPhone, rawIdentifier);
+    } else {
+      row = db.prepare('SELECT * FROM users WHERE phone = ?').get(rawIdentifier);
+    }
   }
   if (!row || !verifyPassword(password, row.password_hash)) {
-    return res.status(401).json({ error: 'Invalid email or password.' });
+    return res.status(401).json({ error: 'Invalid email/phone number or password.' });
   }
   if (row.status === 'PENDING') {
     return res.status(403).json({
@@ -588,12 +643,28 @@ app.patch('/api/auth/profile', requireAuth, (req, res) => {
   if (!nextName) {
     return res.status(400).json({ error: 'Name is required.' });
   }
-  const nextPhone = String(phone ?? req.user.phone ?? '').trim();
+  let nextPhone = String(req.user.phone ?? '').trim();
+  let nextNormPhone = normalizeSriLankaPhone(nextPhone);
+  if (phone !== undefined) {
+    const phoneCheck = normalizeAndValidatePhone(phone);
+    if (!phoneCheck.ok) {
+      return res.status(400).json({ error: phoneCheck.error });
+    }
+    const conflict = db
+      .prepare('SELECT id FROM users WHERE normalized_phone = ? AND id != ?')
+      .get(phoneCheck.normalized, req.user.id);
+    if (conflict) {
+      return res.status(409).json({ error: 'An account with this phone number already exists.' });
+    }
+    nextPhone = phoneCheck.display;
+    nextNormPhone = phoneCheck.normalized;
+  }
   const nextWhatsapp = String(whatsapp ?? req.user.whatsapp ?? '').trim();
 
-  db.prepare('UPDATE users SET name = ?, phone = ?, whatsapp = ? WHERE id = ?').run(
+  db.prepare('UPDATE users SET name = ?, phone = ?, normalized_phone = ?, whatsapp = ? WHERE id = ?').run(
     nextName,
     nextPhone,
+    nextNormPhone,
     nextWhatsapp,
     req.user.id
   );
@@ -630,10 +701,17 @@ app.patch('/api/auth/password', requireAuth, (req, res) => {
 });
 
 app.post('/api/auth/forgot-password', async (req, res) => {
-  const normalizedEmail = String(req.body?.email || '').trim().toLowerCase();
-  if (!normalizedEmail) {
+  const rawInput = String(req.body?.email || '').trim();
+  if (!rawInput) {
     return res.status(400).json({ error: 'Email address is required.' });
   }
+  if (!rawInput.includes('@')) {
+    return res.status(400).json({
+      error:
+        'Email password reset is only available for accounts registered with an email address. Users registered without an email cannot receive reset emails — please contact Platform Admin for assistance.',
+    });
+  }
+  const normalizedEmail = rawInput.toLowerCase();
 
   const clientIp = req.ip || 'unknown';
   const ipOk = checkRateLimit(resetIpBuckets, clientIp, 10);
@@ -643,10 +721,10 @@ app.post('/api/auth/forgot-password', async (req, res) => {
   }
 
   const user = db
-    .prepare("SELECT id, name, email, status FROM users WHERE email = ? AND status = 'APPROVED'")
+    .prepare("SELECT id, name, email, status FROM users WHERE LOWER(email) = ? AND IFNULL(email, '') != '' AND status = 'APPROVED'")
     .get(normalizedEmail);
 
-  if (user) {
+  if (user && user.email) {
     const code = String(crypto.randomInt(100000, 1000000));
     const codeHash = hashResetSecret(user.id, code);
     db.prepare("UPDATE password_reset_tokens SET used_at = datetime('now') WHERE user_id = ? AND used_at IS NULL").run(
@@ -683,11 +761,11 @@ app.post('/api/auth/forgot-password', async (req, res) => {
 });
 
 app.post('/api/auth/reset-password', (req, res) => {
-  const { email, token, code, newPassword, confirmPassword } = req.body || {};
-  const normalizedEmail = String(email || '').trim().toLowerCase();
+  const { identifier, email, phone, token, code, newPassword, confirmPassword } = req.body || {};
+  const rawIdentifier = String(identifier ?? email ?? phone ?? '').trim();
   const rawToken = String(token ?? code ?? '').trim();
-  if (!normalizedEmail || !rawToken || !newPassword) {
-    return res.status(400).json({ error: 'Email, verification code/token, and new password are required.' });
+  if (!rawIdentifier || !rawToken || !newPassword) {
+    return res.status(400).json({ error: 'Email or phone number, verification code/token, and new password are required.' });
   }
   if (confirmPassword !== undefined && String(newPassword) !== String(confirmPassword)) {
     return res.status(400).json({ error: 'New password and confirmation password do not match.' });
@@ -696,12 +774,27 @@ app.post('/api/auth/reset-password', (req, res) => {
     return res.status(400).json({ error: 'New password must be at least 6 characters.' });
   }
 
-  const verifyKey = `${req.ip || 'unknown'}:${normalizedEmail}`;
+  const normalizedKey = rawIdentifier.includes('@')
+    ? rawIdentifier.toLowerCase()
+    : normalizeSriLankaPhone(rawIdentifier) || rawIdentifier;
+  const verifyKey = `${req.ip || 'unknown'}:${normalizedKey}`;
   if (!checkRateLimit(resetVerifyBuckets, verifyKey, 12)) {
     return res.status(429).json({ error: 'Too many verification attempts. Please request a new code later.' });
   }
 
-  const user = db.prepare("SELECT id, name, email FROM users WHERE email = ? AND status = 'APPROVED'").get(normalizedEmail);
+  let user = null;
+  if (rawIdentifier.includes('@')) {
+    user = db
+      .prepare("SELECT id, name, email, phone FROM users WHERE LOWER(email) = ? AND IFNULL(email, '') != '' AND status = 'APPROVED'")
+      .get(rawIdentifier.toLowerCase());
+  } else {
+    const normPhone = normalizeSriLankaPhone(rawIdentifier);
+    if (normPhone) {
+      user = db
+        .prepare("SELECT id, name, email, phone FROM users WHERE (normalized_phone = ? OR phone = ?) AND status = 'APPROVED'")
+        .get(normPhone, rawIdentifier);
+    }
+  }
   if (!user) {
     return res.status(400).json({ error: 'Invalid or expired verification code.' });
   }
@@ -1207,7 +1300,7 @@ app.post('/api/bookings', requireAuth, (req, res) => {
       listing.id,
       req.user.id,
       String(customer_name || req.user.name).trim(),
-      String(customer_email || req.user.email).trim(),
+      String(customer_email || req.user.email || '').trim(),
       String(customer_phone || req.user.phone || '').trim(),
       bookingWhatsapp,
       consent,
@@ -1758,7 +1851,7 @@ app.post('/api/owner/listings', requireRole('business_owner', 'admin'), (req, re
       body.bookable === false ? 0 : 1,
       String(body.availability || 'Available Daily').trim(),
       String(body.contact_phone).trim(),
-      String(body.contact_email || req.user.email).trim(),
+      String(body.contact_email || req.user.email || '').trim(),
       String(body.whatsapp_number).trim(),
       websiteUrl,
       JSON.stringify(images),
@@ -1885,7 +1978,7 @@ app.patch('/api/owner/listings/:id', requireRole('business_owner', 'admin'), (re
     body.bookable === false ? 0 : 1,
     String(body.availability || 'Available Daily').trim(),
     String(body.contact_phone).trim(),
-    String(body.contact_email || req.user.email).trim(),
+    String(body.contact_email || req.user.email || '').trim(),
     String(body.whatsapp_number).trim(),
     websiteUrl,
     JSON.stringify(images),
@@ -2201,7 +2294,7 @@ app.get('/api/admin/overview', requireRole('admin'), (_req, res) => {
 
 app.post('/api/admin/users/:id/reset-token', requireRole('admin'), (req, res) => {
   const id = Number(req.params.id);
-  const targetUser = db.prepare("SELECT id, name, email, status FROM users WHERE id = ? AND status = 'APPROVED'").get(id);
+  const targetUser = db.prepare("SELECT id, name, email, phone, status FROM users WHERE id = ? AND status = 'APPROVED'").get(id);
   if (!targetUser) {
     return res.status(404).json({ error: 'Approved user not found.' });
   }
@@ -2259,7 +2352,7 @@ app.patch('/api/admin/users/:id/profile-photos/visibility', requireRole('admin')
   }
 
   const targetUser = db
-    .prepare('SELECT id, name, email, role, status FROM users WHERE id = ?')
+    .prepare('SELECT id, name, email, phone, role, status FROM users WHERE id = ?')
     .get(userId);
   if (!targetUser) {
     return res.status(404).json({ error: 'User not found.' });
@@ -2650,7 +2743,7 @@ app.get('/api/admin/users/:id/delete-preview', requireRole('admin'), (req, res) 
     return res.status(400).json({ error: 'Invalid user ID.' });
   }
   const targetUser = db
-    .prepare('SELECT id, name, email, role, status FROM users WHERE id = ?')
+    .prepare('SELECT id, name, email, phone, role, status FROM users WHERE id = ?')
     .get(userId);
   if (!targetUser) {
     return res.status(404).json({ error: 'User not found.' });
@@ -2690,7 +2783,7 @@ app.delete('/api/admin/users/:id/permanent', requireRole('admin'), (req, res) =>
   }
 
   const targetUser = db
-    .prepare('SELECT id, name, email, role, status FROM users WHERE id = ?')
+    .prepare('SELECT id, name, email, phone, role, status FROM users WHERE id = ?')
     .get(userId);
   if (!targetUser) {
     return res.status(404).json({ error: 'User not found.' });
@@ -2714,10 +2807,24 @@ app.delete('/api/admin/users/:id/permanent', requireRole('admin'), (req, res) =>
     return res.status(400).json({ error: 'Confirmation payload is required.' });
   }
 
-  const confirmEmail = String(body.confirm_email || '').trim().toLowerCase();
+  const confirmInput = String(body.confirm_email ?? body.confirm_identifier ?? '').trim();
   const confirmPhrase = String(body.confirm_phrase || '').trim();
-  if (!confirmEmail || confirmEmail !== String(targetUser.email || '').trim().toLowerCase()) {
-    return res.status(400).json({ error: 'Confirmation email does not match the selected Business Owner account.' });
+  const targetEmail = String(targetUser.email || '').trim().toLowerCase();
+  if (targetEmail) {
+    if (!confirmInput || confirmInput.toLowerCase() !== targetEmail) {
+      return res.status(400).json({ error: 'Confirmation email does not match the selected Business Owner account.' });
+    }
+  } else {
+    const targetNormPhone = normalizeSriLankaPhone(targetUser.phone);
+    const inputNormPhone = normalizeSriLankaPhone(confirmInput);
+    const matchesPhone = Boolean(
+      confirmInput &&
+        ((targetNormPhone && inputNormPhone && inputNormPhone === targetNormPhone) ||
+          confirmInput === String(targetUser.phone || '').trim())
+    );
+    if (!matchesPhone) {
+      return res.status(400).json({ error: 'Confirmation phone number does not match the selected Business Owner account.' });
+    }
   }
   if (confirmPhrase !== 'DELETE') {
     return res.status(400).json({ error: 'Confirmation phrase must be exactly DELETE.' });

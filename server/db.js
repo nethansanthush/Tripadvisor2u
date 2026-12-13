@@ -1,6 +1,7 @@
 import path from 'node:path';
 import fs from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
+import { normalizeSriLankaPhone } from './whatsapp.js';
 
 export const DATA_DIR = process.env.DATA_DIR?.trim()
   ? path.resolve(process.env.DATA_DIR.trim())
@@ -18,10 +19,11 @@ export function initSchema() {
     CREATE TABLE IF NOT EXISTS users (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL,
-      email TEXT NOT NULL UNIQUE,
+      email TEXT UNIQUE,
       password_hash TEXT NOT NULL,
       role TEXT NOT NULL CHECK (role IN ('customer', 'business_owner', 'admin')),
       phone TEXT DEFAULT '',
+      normalized_phone TEXT DEFAULT '',
       whatsapp TEXT DEFAULT '',
       status TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING', 'APPROVED', 'REJECTED')),
       approval_notes TEXT DEFAULT '',
@@ -323,6 +325,109 @@ export function initSchema() {
   }
   if (!userCols.includes('session_version')) {
     db.exec('ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 1;');
+  }
+
+  // Safely migrate users table so email can be NULL when a user registers with Phone only,
+  // and add normalized_phone without losing any existing user records, IDs, or foreign keys.
+  const usersTableInfo = db.prepare('PRAGMA table_info(users)').all();
+  const emailColInfo = usersTableInfo.find((c) => c.name === 'email');
+  const hasNormalizedPhoneCol = usersTableInfo.some((c) => c.name === 'normalized_phone');
+  if (emailColInfo && emailColInfo.notnull === 1) {
+    db.exec('PRAGMA foreign_keys = OFF;');
+    try {
+      db.exec('BEGIN IMMEDIATE;');
+      const existingCount = db.prepare('SELECT COUNT(*) as c FROM users').get().c;
+      db.exec(`
+        CREATE TABLE users_new (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          name TEXT NOT NULL,
+          email TEXT UNIQUE,
+          password_hash TEXT NOT NULL,
+          role TEXT NOT NULL CHECK (role IN ('customer', 'business_owner', 'admin')),
+          phone TEXT DEFAULT '',
+          normalized_phone TEXT DEFAULT '',
+          whatsapp TEXT DEFAULT '',
+          status TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING', 'APPROVED', 'REJECTED')),
+          approval_notes TEXT DEFAULT '',
+          approved_by TEXT DEFAULT '',
+          session_version INTEGER NOT NULL DEFAULT 1,
+          created_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+      `);
+      const existingRows = db
+        .prepare(
+          'SELECT id, name, email, password_hash, role, phone, whatsapp, status, approval_notes, approved_by, session_version, created_at FROM users'
+        )
+        .all();
+      const insertStmt = db.prepare(`
+        INSERT INTO users_new (
+          id, name, email, password_hash, role, phone, normalized_phone, whatsapp,
+          status, approval_notes, approved_by, session_version, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+      for (const r of existingRows) {
+        const cleanEmail = String(r.email || '').trim().toLowerCase();
+        const normPhone = normalizeSriLankaPhone(r.phone);
+        insertStmt.run(
+          r.id,
+          r.name,
+          cleanEmail || null,
+          r.password_hash,
+          r.role,
+          r.phone || '',
+          normPhone || '',
+          r.whatsapp || '',
+          r.status,
+          r.approval_notes || '',
+          r.approved_by || '',
+          Number(r.session_version ?? 1),
+          r.created_at
+        );
+      }
+      const migratedCount = db.prepare('SELECT COUNT(*) as c FROM users_new').get().c;
+      if (migratedCount !== existingCount) {
+        throw new Error('Users migration count mismatch.');
+      }
+      db.exec('DROP TABLE users;');
+      db.exec('ALTER TABLE users_new RENAME TO users;');
+      const fkErrors = db.prepare('PRAGMA foreign_key_check').all();
+      if (fkErrors.length > 0) {
+        throw new Error('Foreign key check failed after users migration.');
+      }
+      db.exec('COMMIT;');
+    } catch (err) {
+      try {
+        db.exec('ROLLBACK;');
+      } catch {}
+      db.exec('PRAGMA foreign_keys = ON;');
+      throw err;
+    }
+    db.exec('PRAGMA foreign_keys = ON;');
+  } else if (!hasNormalizedPhoneCol) {
+    db.exec("ALTER TABLE users ADD COLUMN normalized_phone TEXT DEFAULT '';");
+  }
+
+  const usersToBackfill = db
+    .prepare("SELECT id, email, phone, normalized_phone FROM users WHERE IFNULL(phone, '') != '' AND IFNULL(normalized_phone, '') = ''")
+    .all();
+  if (usersToBackfill.length > 0) {
+    const updPhoneStmt = db.prepare('UPDATE users SET normalized_phone = ? WHERE id = ?');
+    for (const row of usersToBackfill) {
+      const norm = normalizeSriLankaPhone(row.phone);
+      if (norm) updPhoneStmt.run(norm, row.id);
+    }
+  }
+  db.exec("UPDATE users SET email = NULL WHERE email IS NOT NULL AND TRIM(email) = '';");
+  db.exec('CREATE INDEX IF NOT EXISTS idx_users_normalized_phone ON users(normalized_phone);');
+  const dupPhoneRow = db
+    .prepare(
+      "SELECT normalized_phone FROM users WHERE IFNULL(normalized_phone, '') != '' GROUP BY normalized_phone HAVING COUNT(*) > 1 LIMIT 1"
+    )
+    .get();
+  if (!dupPhoneRow) {
+    db.exec(
+      "CREATE UNIQUE INDEX IF NOT EXISTS idx_users_normalized_phone_unique ON users(normalized_phone) WHERE IFNULL(normalized_phone, '') != '';"
+    );
   }
 
   const resetTokenCols = db.prepare('PRAGMA table_info(password_reset_tokens)').all().map((c) => c.name);

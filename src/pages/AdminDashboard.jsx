@@ -389,7 +389,7 @@ export function AdminDashboard() {
         method: 'PATCH',
         body: { status, approval_notes: notesById[`u_${id}`] || '' },
       });
-      setFeedback(`Account "${res.user.email}" updated to ${status} by ${user.name}.`);
+      setFeedback(`Account "${res.user.email || res.user.phone || res.user.name}" updated to ${status} by ${user.name}.`);
       await loadAdmin();
     } catch (err) {
       setError(err.message);
@@ -436,7 +436,7 @@ export function AdminDashboard() {
     try {
       const res = await apiRequest(`/api/admin/users/${targetUser.id}/reset-token`, { method: 'POST' });
       setIssuedResetInfo(res);
-      setFeedback(`One-time password reset token issued for ${targetUser.email} (valid ${res.expiresInMinutes} mins).`);
+      setFeedback(`One-time password reset token issued for ${targetUser.email || targetUser.phone || targetUser.name} (valid ${res.expiresInMinutes} mins).`);
     } catch (err) {
       setError(err.message);
     }
@@ -615,9 +615,10 @@ export function AdminDashboard() {
     const needle = userSearch.trim().toLowerCase();
     const bp = u.owner_profile;
     return (
-      u.name.toLowerCase().includes(needle) ||
-      u.email.toLowerCase().includes(needle) ||
-      u.role.toLowerCase().includes(needle) ||
+      (u.name || '').toLowerCase().includes(needle) ||
+      (u.email || '').toLowerCase().includes(needle) ||
+      (u.phone || '').toLowerCase().includes(needle) ||
+      (u.role || '').toLowerCase().includes(needle) ||
       (bp?.business_name || '').toLowerCase().includes(needle) ||
       (bp?.business_type || '').toLowerCase().includes(needle) ||
       (bp?.registration_number || '').toLowerCase().includes(needle) ||
@@ -768,7 +769,7 @@ export function AdminDashboard() {
 
           {issuedResetInfo && (
             <div className="alert alert-info">
-              <strong>One-Time Reset Token for {issuedResetInfo.user?.email}:</strong>{' '}
+              <strong>One-Time Reset Token for {issuedResetInfo.user?.email || issuedResetInfo.user?.phone || issuedResetInfo.user?.name}:</strong>{' '}
               <code>{issuedResetInfo.resetToken}</code> (expires in {issuedResetInfo.expiresInMinutes} minutes). Share securely with the account holder.
             </div>
           )}
@@ -798,7 +799,7 @@ export function AdminDashboard() {
                     <span className="badge badge-green">{u.role.replace('_', ' ')}</span>
                     <h3 style={{ margin: '8px 0 4px' }}>{u.name}</h3>
                     <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
-                      {u.email} • Phone: {u.phone || '—'} • WhatsApp: {u.whatsapp || '—'} • Registered: {u.created_at}
+                      {u.email || 'No Email (Phone Account)'} • Phone: {u.phone || '—'} • WhatsApp: {u.whatsapp || '—'} • Registered: {u.created_at}
                     </p>
                     {u.owner_profile && (
                       <div
@@ -1953,7 +1954,7 @@ export function AdminDashboard() {
                 >
                   <div><strong>User ID:</strong> #{deleteModal.preview?.user?.id ?? deleteModal.user.id}</div>
                   <div><strong>Business Owner Name:</strong> {deleteModal.preview?.user?.name ?? deleteModal.user.name}</div>
-                  <div><strong>Email:</strong> {deleteModal.preview?.user?.email ?? deleteModal.user.email}</div>
+                  <div><strong>Email:</strong> {deleteModal.preview?.user?.email || deleteModal.user.email || '— (Phone-only account)'}</div>
                   <div><strong>Business Name:</strong> {deleteModal.preview?.owner_profile?.business_name || deleteModal.user.owner_profile?.business_name || '—'}</div>
                   <div><strong>Business Type:</strong> {deleteModal.preview?.owner_profile?.business_type || deleteModal.user.owner_profile?.business_type || '—'}</div>
                 </div>
@@ -2014,13 +2015,15 @@ export function AdminDashboard() {
 
                     <div className="field">
                       <label htmlFor="delete-confirm-email">
-                        Type exact target email (<code>{deleteModal.user.email}</code>)
+                        {deleteModal.user.email
+                          ? <>Type exact target email (<code>{deleteModal.user.email}</code>)</>
+                          : <>Type exact target phone number (<code>{deleteModal.user.phone}</code>)</>}
                       </label>
                       <input
                         id="delete-confirm-email"
                         className="input"
                         autoComplete="off"
-                        placeholder={deleteModal.user.email}
+                        placeholder={deleteModal.user.email || deleteModal.user.phone}
                         value={deleteModal.confirmEmail}
                         onChange={(e) => setDeleteModal((prev) => ({ ...prev, confirmEmail: e.target.value }))}
                       />
@@ -2061,7 +2064,9 @@ export function AdminDashboard() {
                     disabled={
                       deleteModal.submitting ||
                       Boolean(deleteModal.preview?.blockedByActiveBookings) ||
-                      deleteModal.confirmEmail.trim().toLowerCase() !== String(deleteModal.user.email || '').trim().toLowerCase() ||
+                      (deleteModal.user.email
+                        ? deleteModal.confirmEmail.trim().toLowerCase() !== String(deleteModal.user.email || '').trim().toLowerCase()
+                        : deleteModal.confirmEmail.replace(/\s+/g, '') !== String(deleteModal.user.phone || '').replace(/\s+/g, '')) ||
                       deleteModal.confirmPhrase !== 'DELETE'
                     }
                   >

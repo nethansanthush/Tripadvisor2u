@@ -60,11 +60,11 @@ export function LoginPage() {
 
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div className="field">
-            <label>Email or Admin Username</label>
+            <label>Email Address, Phone Number, or Admin Username</label>
             <input
               type="text"
               className="input"
-              placeholder="you@example.lk or admin"
+              placeholder="you@example.lk, +94 77 123 4567, or admin"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
@@ -138,9 +138,14 @@ export function ForgotPasswordPage() {
           <BrandLogo size="lg" subtitle="Password Recovery" to={null} />
         </div>
         <h1 style={{ margin: '0 0 6px', textAlign: 'center', fontSize: '1.55rem' }}>Forgot Password</h1>
-        <p style={{ margin: '0 0 18px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.88rem' }}>
+        <p style={{ margin: '0 0 14px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.88rem' }}>
           Enter your registered email address to receive a password reset verification code.
         </p>
+
+        <div className="alert alert-info" style={{ fontSize: '0.83rem', marginBottom: 14 }}>
+          <strong>Registered without an email (phone only)?</strong> Email password reset is unavailable without an email address. Please contact Platform Admin (<strong>Nilanpriya Dissanayaka</strong>) for an Admin-issued one-time reset token, then enter your phone number and token on{' '}
+          <Link to="/reset-password" style={{ color: 'var(--green-bright)', textDecoration: 'underline' }}>Reset Password</Link>.
+        </div>
 
         {infoMsg && (
           <div className="alert alert-success">
@@ -236,18 +241,18 @@ export function ResetPasswordPage() {
         </div>
         <h1 style={{ margin: '0 0 6px', textAlign: 'center', fontSize: '1.55rem' }}>Reset Your Password</h1>
         <p style={{ margin: '0 0 18px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.88rem' }}>
-          Enter your registered email, the verification code sent to your inbox, and your new password.
+          Enter your registered email or phone number, verification code/token, and your new password.
         </p>
 
         {error && <div className="alert alert-error">{error}</div>}
 
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div className="field">
-            <label>Registered Email Address *</label>
+            <label>Registered Email Address or Phone Number *</label>
             <input
-              type="email"
+              type="text"
               className="input"
-              placeholder="you@example.lk"
+              placeholder="you@example.lk or +94 77 123 4567"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
@@ -466,7 +471,7 @@ export function RegisterPage() {
               <p style={{ margin: '6px 0 0' }}>{pendingResult.message}</p>
             </div>
             <p style={{ fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
-              Account: <strong>{pendingResult.user?.email}</strong> ({pendingResult.user?.role?.replace('_', ' ')})
+              Account: <strong>{pendingResult.user?.email || pendingResult.user?.phone}</strong> ({pendingResult.user?.role?.replace('_', ' ')})
             </p>
             {pendingResult.ownerProfile && (
               <div style={{ padding: 12, borderRadius: 10, background: '#06140c', border: '1px solid var(--border-subtle)', fontSize: '0.84rem', marginBottom: 12 }}>
@@ -535,22 +540,24 @@ export function RegisterPage() {
               />
             </div>
             <div className="field">
-              <label>Email Address *</label>
+              <label>Email Address (Optional)</label>
               <input
                 type="email"
                 className="input"
+                placeholder="you@example.lk (optional)"
                 value={form.email}
                 onChange={(e) => setForm({ ...form, email: e.target.value })}
-                required
               />
             </div>
             <div className="field">
-              <label>Phone Number</label>
+              <label>Phone Number *</label>
               <input
+                type="tel"
                 className="input"
-                placeholder="+94 77 123 4567"
+                placeholder="+94 77 123 4567 or 077 123 4567"
                 value={form.phone}
                 onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                required
               />
             </div>
             <div className="field">

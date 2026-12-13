@@ -156,7 +156,7 @@ export function CustomerDashboard() {
           <BrandLogo subtitle="Customer Dashboard" to={null} />
           <div>
             <h1 className="section-title" style={{ margin: 0 }}>Welcome, {user.name}</h1>
-            <p className="section-sub">{user.email} • Saved Bookings, Enquiries, Favorites & Profile</p>
+            <p className="section-sub">{user.email || user.phone || 'Phone Account'} • Saved Bookings, Enquiries, Favorites & Profile</p>
           </div>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -419,7 +419,7 @@ export function CustomerDashboard() {
                 </h2>
                 <div className="field">
                   <label>Email Address</label>
-                  <input className="input" value={user.email} readOnly />
+                  <input className="input" value={user.email || 'Not provided (Phone-only account)'} readOnly />
                 </div>
                 <div className="field">
                   <label>Full Name *</label>
