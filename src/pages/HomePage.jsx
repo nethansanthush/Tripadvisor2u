@@ -58,7 +58,6 @@ export function HomePage({ onEnquire, onBook }) {
   };
 
   const byCategory = (cat) => listings.filter((l) => l.category === cat).slice(0, 4);
-  const featured = listings.filter((l) => l.is_featured).slice(0, 4);
   const deals = listings.filter((l) => l.is_deal).slice(0, 4);
   const highlyRated = [...listings].sort((a, b) => (b.rating_avg || 0) - (a.rating_avg || 0)).slice(0, 4);
 
@@ -349,7 +348,6 @@ export function HomePage({ onEnquire, onBook }) {
         </section>
       )}
 
-      {renderSection('Featured Businesses', 'Admin-verified featured Sri Lankan hospitality & travel partners', '/search?featured=1', featured, <Sparkles size={20} color="#34d399" />)}
       {renderSection('Recommended Hotels', 'Boutique lakeside pavilions, mountain chalets & heritage villas', '/hotels', byCategory('hotels'))}
       {renderSection('Restaurants', 'Authentic Sri Lankan spice verandahs, seafood decks & royal cuisine', '/restaurants', byCategory('restaurants'))}
       {renderSection('Things to Do', 'Dawn leopard safaris, ethical whale voyages & highland tea trails', '/things-to-do', byCategory('things-to-do'))}
