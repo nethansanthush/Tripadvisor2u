@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Search, Compass, Sparkles, Star, ArrowRight, ShieldCheck } from 'lucide-react';
-import { apiRequest, TRANSPORT_TYPES } from '../lib/api';
+import { Search, Compass, Sparkles, Star, ArrowRight, ShieldCheck, Building2, MapPin } from 'lucide-react';
+import { apiRequest, assetUrl, TRANSPORT_TYPES } from '../lib/api';
 import { BrandLogo } from '../components/BrandLogo';
 import { LocationCascader } from '../components/LocationCascader';
 import { ListingCard } from '../components/ListingCard';
@@ -21,16 +21,22 @@ export function HomePage({ onEnquire, onBook }) {
   const navigate = useNavigate();
   const [listings, setListings] = useState([]);
   const [ads, setAds] = useState([]);
+  const [featuredPartners, setFeaturedPartners] = useState([]);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('all');
   const [loc, setLoc] = useState({ province: '', district: '', ds_division: '', town: '', listing_id: '' });
 
   useEffect(() => {
-    Promise.all([apiRequest('/api/listings'), apiRequest('/api/ads/public')])
-      .then(([lData, aData]) => {
+    Promise.all([
+      apiRequest('/api/listings'),
+      apiRequest('/api/ads/public'),
+      apiRequest('/api/owner-profiles/featured').catch(() => ({ featured_owners: [] })),
+    ])
+      .then(([lData, aData, fData]) => {
         setListings(lData.listings || []);
         setAds(aData.advertisements || []);
+        setFeaturedPartners(fData.featured_owners || []);
       })
       .finally(() => setLoading(false));
   }, []);
@@ -80,6 +86,13 @@ export function HomePage({ onEnquire, onBook }) {
         </div>
       )}
     </section>
+  );
+
+  const validFeaturedPartners = featuredPartners.filter(
+    (partner) =>
+      partner &&
+      partner.primary_listing_id &&
+      (partner.business_name || (Array.isArray(partner.verified_photos) && partner.verified_photos.length > 0))
   );
 
   return (
@@ -192,7 +205,14 @@ export function HomePage({ onEnquire, onBook }) {
             if (d.district) p.set('district', d.district);
             if (d.ds_division) p.set('ds_division', d.ds_division);
             if (d.town) p.set('town', d.town);
-            return (
+            const validFeaturedPartners = featuredPartners.filter(
+    (partner) =>
+      partner &&
+      partner.primary_listing_id &&
+      (partner.business_name || (Array.isArray(partner.verified_photos) && partner.verified_photos.length > 0))
+  );
+
+  return (
               <Link
                 key={d.name}
                 to={`/search?${p.toString()}`}
@@ -209,6 +229,125 @@ export function HomePage({ onEnquire, onBook }) {
           })}
         </div>
       </section>
+
+      {validFeaturedPartners.length > 0 && (
+        <section className="section" data-testid="featured-business-partners-section">
+          <div className="section-head">
+            <div>
+              <h2 className="section-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Building2 size={20} color="#34d399" />
+                Featured Business Partners
+              </h2>
+              <p className="section-sub">
+                Admin-featured approved Sri Lankan business owners and verified partner profiles
+              </p>
+            </div>
+          </div>
+          <div className="grid-cards">
+            {validFeaturedPartners.map((partner) => {
+              const locParts = [
+                partner.province,
+                partner.district,
+                partner.ds_division,
+                partner.town,
+              ].filter(Boolean);
+              const visiblePhotos = Array.isArray(partner.verified_photos)
+                ? partner.verified_photos
+                : [];
+              const validFeaturedPartners = featuredPartners.filter(
+    (partner) =>
+      partner &&
+      partner.primary_listing_id &&
+      (partner.business_name || (Array.isArray(partner.verified_photos) && partner.verified_photos.length > 0))
+  );
+
+  return (
+                <article key={partner.id} className="listing-card" data-testid="featured-partner-card">
+                  <div className="card-body">
+                    <div className="card-meta" style={{ flexWrap: 'wrap' }}>
+                      <span className="badge badge-green">
+                        <Sparkles size={12} /> Featured Partner
+                      </span>
+                      {partner.business_type && (
+                        <span className="badge" style={{ fontSize: '0.7rem' }}>
+                          {partner.business_type}
+                        </span>
+                      )}
+                    </div>
+
+                    <h3 className="card-title" style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                      <Building2 size={16} color="#34d399" style={{ flexShrink: 0 }} />
+                      <span>{partner.business_name}</span>
+                    </h3>
+
+                    {locParts.length > 0 && (
+                      <p
+                        style={{
+                          margin: 0,
+                          fontSize: '0.78rem',
+                          color: 'var(--text-secondary)',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 5,
+                        }}
+                      >
+                        <MapPin size={13} color="#34d399" style={{ flexShrink: 0 }} />
+                        <span>{locParts.join(' • ')}</span>
+                      </p>
+                    )}
+
+                    {partner.business_description && (
+                      <p className="card-desc">{partner.business_description}</p>
+                    )}
+
+                    {visiblePhotos.length > 0 && (
+                      <div
+                        style={{
+                          display: 'grid',
+                          gridTemplateColumns: `repeat(${Math.min(visiblePhotos.length, 3)}, minmax(0, 1fr))`,
+                          gap: 6,
+                          marginTop: 4,
+                        }}
+                      >
+                        {visiblePhotos.slice(0, 3).map((photoUrl, idx) => (
+                          <div
+                            key={`${photoUrl}_${idx}`}
+                            style={{
+                              height: 76,
+                              borderRadius: 8,
+                              overflow: 'hidden',
+                              border: '1px solid var(--border-subtle)',
+                              background: '#040d08',
+                            }}
+                          >
+                            <img
+                              src={assetUrl(photoUrl)}
+                              alt={`${partner.business_name} profile ${idx + 1}`}
+                              loading="lazy"
+                              style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {partner.primary_listing_id && (
+                      <div className="card-actions" style={{ marginTop: 'auto' }}>
+                        <Link
+                          to={`/listing/${partner.primary_listing_id}`}
+                          className="btn btn-primary btn-sm"
+                        >
+                          View Listings <ArrowRight size={13} />
+                        </Link>
+                      </div>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {renderSection('Featured Businesses', 'Admin-verified featured Sri Lankan hospitality & travel partners', '/search?featured=1', featured, <Sparkles size={20} color="#34d399" />)}
       {renderSection('Recommended Hotels', 'Boutique lakeside pavilions, mountain chalets & heritage villas', '/hotels', byCategory('hotels'))}

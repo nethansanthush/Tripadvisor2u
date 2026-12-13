@@ -15,6 +15,7 @@ import {
   Trash2,
   Eye,
   EyeOff,
+  Sparkles,
 } from 'lucide-react';
 import {
   apiRequest,
@@ -223,6 +224,7 @@ export function AdminDashboard() {
   const [selectedListing, setSelectedListing] = useState(null);
   const [selectedAllListingId, setSelectedAllListingId] = useState(null);
   const [notesById, setNotesById] = useState({});
+  const [featuredOrderByUser, setFeaturedOrderByUser] = useState({});
   const [feedback, setFeedback] = useState('');
   const [error, setError] = useState('');
 
@@ -402,6 +404,25 @@ export function AdminDashboard() {
         body: patch,
       });
       setFeedback(`Business Profile Photo visibility updated for Owner #${userId}.`);
+      await loadAdmin();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const updateOwnerFeaturedProfile = async (userId, payload, successMessage) => {
+    setFeedback('');
+    setError('');
+    try {
+      const res = await apiRequest(`/api/admin/users/${userId}/owner-profile/featured`, {
+        method: 'PATCH',
+        body: payload,
+      });
+      setFeaturedOrderByUser((prev) => ({
+        ...prev,
+        [userId]: String(res.owner_profile?.featured_order ?? 0),
+      }));
+      setFeedback(successMessage || `Featured status updated for Owner #${userId}.`);
       await loadAdmin();
     } catch (err) {
       setError(err.message);
@@ -842,6 +863,123 @@ export function AdminDashboard() {
                         </div>
                       </div>
                     )}
+                    {u.role === 'business_owner' && (() => {
+                      const isFeaturedOwner = Boolean(u.owner_profile?.is_featured);
+                      const currentFeaturedOrder = Number(u.owner_profile?.featured_order ?? 0);
+                      const draftOrder =
+                        featuredOrderByUser[u.id] !== undefined
+                          ? featuredOrderByUser[u.id]
+                          : String(currentFeaturedOrder);
+                      const displayOwnerLabel = u.owner_profile?.business_name || u.name;
+                      return (
+                        <div
+                          style={{
+                            marginTop: 10,
+                            padding: 12,
+                            borderRadius: 10,
+                            background: '#040d08',
+                            border: '1px solid var(--border-subtle)',
+                            display: 'flex',
+                            flexWrap: 'wrap',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: 10,
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                            <strong style={{ fontSize: '0.82rem', color: 'var(--green-bright)' }}>
+                              FEATURE STATUS:
+                            </strong>
+                            <span className={`badge ${isFeaturedOwner ? 'badge-green' : ''}`}>
+                              {isFeaturedOwner ? 'FEATURED' : 'NOT FEATURED'}
+                            </span>
+                            <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                              Current Order: #{currentFeaturedOrder}
+                            </span>
+                            {!u.owner_profile && (
+                              <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                                • Legacy Business Owner (defaults applied if featured)
+                              </span>
+                            )}
+                          </div>
+
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                            {u.status === 'APPROVED' ? (
+                              <>
+                                <label
+                                  htmlFor={`featured-order-${u.id}`}
+                                  style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', fontWeight: 600 }}
+                                >
+                                  Display Order:
+                                </label>
+                                <input
+                                  id={`featured-order-${u.id}`}
+                                  type="number"
+                                  min="0"
+                                  step="1"
+                                  className="input"
+                                  style={{ width: 82, padding: '5px 8px', fontSize: '0.84rem' }}
+                                  value={draftOrder}
+                                  onChange={(e) =>
+                                    setFeaturedOrderByUser((prev) => ({ ...prev, [u.id]: e.target.value }))
+                                  }
+                                />
+                                <button
+                                  type="button"
+                                  className="btn btn-secondary btn-sm"
+                                  onClick={() =>
+                                    updateOwnerFeaturedProfile(
+                                      u.id,
+                                      { featured_order: Number(draftOrder) },
+                                      `Display Order saved (#${Number(draftOrder)}) for "${displayOwnerLabel}".`
+                                    )
+                                  }
+                                >
+                                  Save Order
+                                </button>
+                                <button
+                                  type="button"
+                                  className={`btn btn-sm ${isFeaturedOwner ? 'btn-danger' : 'btn-primary'}`}
+                                  onClick={() =>
+                                    updateOwnerFeaturedProfile(
+                                      u.id,
+                                      { is_featured: !isFeaturedOwner },
+                                      !isFeaturedOwner
+                                        ? `Featured Business Owner "${displayOwnerLabel}" on Homepage.`
+                                        : `Unfeatured Business Owner "${displayOwnerLabel}".`
+                                    )
+                                  }
+                                >
+                                  <Sparkles size={13} />{' '}
+                                  {isFeaturedOwner ? 'Unfeature Profile' : 'Feature Profile'}
+                                </button>
+                              </>
+                            ) : (
+                              <>
+                                {isFeaturedOwner && (
+                                  <button
+                                    type="button"
+                                    className="btn btn-danger btn-sm"
+                                    onClick={() =>
+                                      updateOwnerFeaturedProfile(
+                                        u.id,
+                                        { is_featured: false },
+                                        `Unfeatured Business Owner "${displayOwnerLabel}".`
+                                      )
+                                    }
+                                  >
+                                    <Sparkles size={13} /> Unfeature Profile
+                                  </button>
+                                )}
+                                <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                                  Approve Business Owner account to enable public Featuring.
+                                </span>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })()}
                     {u.approved_by && (
                       <p style={{ margin: '4px 0 0', fontSize: '0.78rem', color: 'var(--text-muted)' }}>
                         Reviewed by: {u.approved_by} {u.approval_notes ? `• Note: ${u.approval_notes}` : ''}

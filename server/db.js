@@ -276,8 +276,21 @@ export function initSchema() {
       profile_photo_2 TEXT DEFAULT '',
       profile_photo_3 TEXT DEFAULT '',
       profile_photos_visibility_json TEXT NOT NULL DEFAULT '{"photo_1":false,"photo_2":false,"photo_3":false}',
+      is_featured INTEGER NOT NULL DEFAULT 0,
+      featured_order INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS admin_audit_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      admin_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      action TEXT NOT NULL,
+      target_entity_type TEXT NOT NULL,
+      target_entity_id INTEGER NOT NULL,
+      target_role TEXT DEFAULT '',
+      details_json TEXT NOT NULL DEFAULT '{}',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
     CREATE UNIQUE INDEX IF NOT EXISTS idx_favorites_user_listing
@@ -359,6 +372,16 @@ export function initSchema() {
       `ALTER TABLE owner_profiles ADD COLUMN profile_photos_visibility_json TEXT NOT NULL DEFAULT '{"photo_1":false,"photo_2":false,"photo_3":false}';`
     );
   }
+  if (!ownerProfileCols.includes('is_featured')) {
+    db.exec('ALTER TABLE owner_profiles ADD COLUMN is_featured INTEGER NOT NULL DEFAULT 0;');
+  }
+  if (!ownerProfileCols.includes('featured_order')) {
+    db.exec('ALTER TABLE owner_profiles ADD COLUMN featured_order INTEGER NOT NULL DEFAULT 0;');
+  }
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_owner_profiles_featured
+      ON owner_profiles(is_featured, featured_order);
+  `);
 }
 
 export const OWNER_PROFILE_PHOTO_SLOTS = ['photo_1', 'photo_2', 'photo_3'];
@@ -400,6 +423,8 @@ export function hydrateOwnerProfile(row) {
     profile_photo_2: row.profile_photo_2 || '',
     profile_photo_3: row.profile_photo_3 || '',
     profile_photos_visibility: parseOwnerPhotosVisibility(row.profile_photos_visibility_json),
+    is_featured: Boolean(row.is_featured),
+    featured_order: Number(row.featured_order || 0),
     created_at: row.created_at,
     updated_at: row.updated_at,
   };
@@ -409,6 +434,10 @@ export function sanitizeOwnerProfileForPublic(profile, options = {}) {
   if (!profile) return null;
   const ownerStatus = options.ownerStatus ?? profile.owner_status ?? profile.status;
   if (ownerStatus !== 'APPROVED') return null;
+  const ownerRole = options.ownerRole ?? profile.owner_role ?? profile.role;
+  if (ownerRole !== undefined && ownerRole !== null && ownerRole !== 'business_owner') {
+    return null;
+  }
 
   const vis = parseOwnerPhotosVisibility(
     profile.profile_photos_visibility ?? profile.profile_photos_visibility_json
@@ -449,7 +478,35 @@ export function sanitizeOwnerProfileForPublic(profile, options = {}) {
     ...(dsDivision ? { ds_division: dsDivision } : {}),
     ...(town ? { town } : {}),
     verified_photos: verifiedPhotos,
+    is_featured: Boolean(profile.is_featured),
+    featured_order: Number(profile.featured_order || 0),
   };
+}
+
+export function recordAdminAuditLog(database, {
+  adminUserId = null,
+  action,
+  targetEntityType,
+  targetEntityId,
+  targetRole = '',
+  details = {},
+}) {
+  if (!database || !action || !targetEntityType || !Number.isInteger(Number(targetEntityId))) {
+    return;
+  }
+  database
+    .prepare(`
+      INSERT INTO admin_audit_logs (admin_user_id, action, target_entity_type, target_entity_id, target_role, details_json)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `)
+    .run(
+      adminUserId ? Number(adminUserId) : null,
+      String(action).trim(),
+      String(targetEntityType).trim(),
+      Number(targetEntityId),
+      String(targetRole || '').trim(),
+      JSON.stringify(details && typeof details === 'object' ? details : {})
+    );
 }
 
 export const ALLOWED_VISIBILITY_FIELDS = [

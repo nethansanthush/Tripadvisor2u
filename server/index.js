@@ -18,6 +18,7 @@ import {
   parseOwnerPhotosVisibility,
   hydrateOwnerProfile,
   sanitizeOwnerProfileForPublic,
+  recordAdminAuditLog,
 } from './db.js';
 import { seedDatabase } from './seed.js';
 import { SRI_LANKA_LOCATIONS, matchesLocation, getCanonicalLocation } from './locations.js';
@@ -750,6 +751,145 @@ app.post('/api/upload', requireAuth, uploadPhotosMiddleware, (req, res) => {
   res.json({ urls });
 });
 
+const LISTING_WITH_OWNER_SELECT = `
+  SELECT l.*, u.name as owner_name, u.status as _owner_status,
+         op.business_name as _op_business_name, op.business_type as _op_business_type,
+         op.business_description as _op_business_description, op.province as _op_province,
+         op.district as _op_district, op.ds_division as _op_ds_division, op.town as _op_town,
+         op.profile_photo_1 as _op_profile_photo_1, op.profile_photo_2 as _op_profile_photo_2,
+         op.profile_photo_3 as _op_profile_photo_3, op.profile_photos_visibility_json as _op_profile_photos_visibility_json,
+         op.is_featured as _op_is_featured, op.featured_order as _op_featured_order
+  FROM listings l
+  LEFT JOIN users u ON u.id = l.owner_id
+  LEFT JOIN owner_profiles op ON op.user_id = l.owner_id
+`;
+
+function extractListingAndOwnerProfile(row) {
+  const ownerStatus = row._owner_status;
+  const rawOpForPublic =
+    row._op_business_name || row._op_profile_photo_1 || row._op_profile_photo_2 || row._op_profile_photo_3
+      ? {
+          business_name: row._op_business_name,
+          business_type: row._op_business_type,
+          business_description: row._op_business_description,
+          province: row._op_province,
+          district: row._op_district,
+          ds_division: row._op_ds_division,
+          town: row._op_town,
+          profile_photo_1: row._op_profile_photo_1,
+          profile_photo_2: row._op_profile_photo_2,
+          profile_photo_3: row._op_profile_photo_3,
+          profile_photos_visibility_json: row._op_profile_photos_visibility_json,
+          is_featured: row._op_is_featured,
+          featured_order: row._op_featured_order,
+        }
+      : null;
+  const publicOwnerProfile =
+    row.status === 'APPROVED'
+      ? sanitizeOwnerProfileForPublic(rawOpForPublic, {
+          ownerStatus,
+          fileExists: uploadedPublicFileExists,
+        })
+      : null;
+
+  const cleanListingRow = { ...row };
+  for (const key of Object.keys(cleanListingRow)) {
+    if (key.startsWith('_op_') || key === '_owner_status') {
+      delete cleanListingRow[key];
+    }
+  }
+  return { cleanListingRow, publicOwnerProfile };
+}
+
+app.get('/api/owner-profiles/featured', (_req, res) => {
+  const rows = db
+    .prepare(`
+      SELECT op.id as profile_id,
+             op.user_id as owner_user_id,
+             op.business_name,
+             op.business_type,
+             op.business_description,
+             op.province,
+             op.district,
+             op.ds_division,
+             op.town,
+             op.profile_photo_1,
+             op.profile_photo_2,
+             op.profile_photo_3,
+             op.profile_photos_visibility_json,
+             op.is_featured,
+             op.featured_order,
+             u.status as owner_status,
+             u.role as owner_role
+      FROM owner_profiles op
+      JOIN users u ON u.id = op.user_id
+      WHERE u.role = 'business_owner'
+        AND u.status = 'APPROVED'
+        AND op.is_featured = 1
+      ORDER BY op.featured_order ASC, op.updated_at DESC, op.id DESC
+    `)
+    .all();
+
+  const selectPrimaryApprovedListing = db.prepare(`
+    SELECT *
+    FROM listings
+    WHERE owner_id = ? AND status = 'APPROVED'
+    ORDER BY is_featured DESC, rating_avg DESC, id DESC
+    LIMIT 1
+  `);
+
+  const featuredOwners = [];
+  for (const row of rows) {
+    const primaryRaw = selectPrimaryApprovedListing.get(row.owner_user_id);
+    if (!primaryRaw) continue;
+
+    const sanitizedListing = sanitizeListingForPublic(hydrateListing(primaryRaw));
+    const clean = sanitizeOwnerProfileForPublic(row, {
+      ownerStatus: row.owner_status,
+      ownerRole: row.owner_role,
+      fileExists: uploadedPublicFileExists,
+    });
+    if (!clean) continue;
+
+    const fallbackBusinessType =
+      sanitizedListing?.transport_type ||
+      (sanitizedListing?.category
+        ? String(sanitizedListing.category).replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+        : '');
+
+    const publicCard = {
+      id: Number(row.profile_id),
+      business_name: clean.business_name || sanitizedListing?.name || '',
+      business_type: clean.business_type || fallbackBusinessType,
+      ...(clean.business_description || sanitizedListing?.short_description
+        ? { business_description: clean.business_description || sanitizedListing.short_description }
+        : {}),
+      ...(clean.province || sanitizedListing?.province
+        ? { province: clean.province || sanitizedListing.province }
+        : {}),
+      ...(clean.district || sanitizedListing?.district
+        ? { district: clean.district || sanitizedListing.district }
+        : {}),
+      ...(clean.ds_division || sanitizedListing?.ds_division
+        ? { ds_division: clean.ds_division || sanitizedListing.ds_division }
+        : {}),
+      ...(clean.town || sanitizedListing?.town ? { town: clean.town || sanitizedListing.town } : {}),
+      verified_photos: clean.verified_photos,
+      is_featured: clean.is_featured,
+      featured_order: clean.featured_order,
+      primary_listing_id: Number(sanitizedListing.id),
+    };
+
+    if (!publicCard.business_name && publicCard.verified_photos.length === 0) {
+      continue;
+    }
+
+    featuredOwners.push(publicCard);
+  }
+
+  res.json({ featured_owners: featuredOwners });
+});
+
 app.get('/api/listings', (req, res) => {
   const {
     q = '',
@@ -794,14 +934,19 @@ app.get('/api/listings', (req, res) => {
   else if (sort === 'newest') orderBy = 'l.id DESC';
 
   const sql = `
-    SELECT l.*, u.name as owner_name
-    FROM listings l
-    LEFT JOIN users u ON u.id = l.owner_id
+    ${LISTING_WITH_OWNER_SELECT}
     WHERE ${clauses.join(' AND ')}
     ORDER BY ${orderBy}
   `;
   const rows = db.prepare(sql).all(...params);
-  let publicListings = rows.map((r) => sanitizeListingForPublic(hydrateListing(r)));
+  let publicListings = rows.map((r) => {
+    const { cleanListingRow, publicOwnerProfile } = extractListingAndOwnerProfile(r);
+    const out = sanitizeListingForPublic(hydrateListing(cleanListingRow));
+    if (publicOwnerProfile) {
+      out.owner_profile = publicOwnerProfile;
+    }
+    return out;
+  });
 
   if (province || district || ds_division || town) {
     publicListings = publicListings.filter((item) =>
@@ -840,15 +985,7 @@ app.get('/api/listings/:id', (req, res) => {
   const id = Number(req.params.id);
   const row = db
     .prepare(`
-      SELECT l.*, u.name as owner_name, u.status as _owner_status,
-             op.business_name as _op_business_name, op.business_type as _op_business_type,
-             op.business_description as _op_business_description, op.province as _op_province,
-             op.district as _op_district, op.ds_division as _op_ds_division, op.town as _op_town,
-             op.profile_photo_1 as _op_profile_photo_1, op.profile_photo_2 as _op_profile_photo_2,
-             op.profile_photo_3 as _op_profile_photo_3, op.profile_photos_visibility_json as _op_profile_photos_visibility_json
-      FROM listings l
-      LEFT JOIN users u ON u.id = l.owner_id
-      LEFT JOIN owner_profiles op ON op.user_id = l.owner_id
+      ${LISTING_WITH_OWNER_SELECT}
       WHERE l.id = ?
     `)
     .get(id);
@@ -861,36 +998,7 @@ app.get('/api/listings/:id', (req, res) => {
     return res.status(404).json({ error: 'Listing is not publicly available.' });
   }
 
-  const ownerStatus = row._owner_status;
-  const rawOpForPublic = row._op_business_name || row._op_profile_photo_1 || row._op_profile_photo_2 || row._op_profile_photo_3
-    ? {
-        business_name: row._op_business_name,
-        business_type: row._op_business_type,
-        business_description: row._op_business_description,
-        province: row._op_province,
-        district: row._op_district,
-        ds_division: row._op_ds_division,
-        town: row._op_town,
-        profile_photo_1: row._op_profile_photo_1,
-        profile_photo_2: row._op_profile_photo_2,
-        profile_photo_3: row._op_profile_photo_3,
-        profile_photos_visibility_json: row._op_profile_photos_visibility_json,
-      }
-    : null;
-  const publicOwnerProfile =
-    row.status === 'APPROVED'
-      ? sanitizeOwnerProfileForPublic(rawOpForPublic, {
-          ownerStatus,
-          fileExists: uploadedPublicFileExists,
-        })
-      : null;
-
-  const cleanListingRow = { ...row };
-  for (const key of Object.keys(cleanListingRow)) {
-    if (key.startsWith('_op_') || key === '_owner_status') {
-      delete cleanListingRow[key];
-    }
-  }
+  const { cleanListingRow, publicOwnerProfile } = extractListingAndOwnerProfile(row);
 
   const reviews = db
     .prepare('SELECT * FROM reviews WHERE listing_id = ? AND IFNULL(is_hidden, 0) = 0 ORDER BY id DESC')
@@ -1328,7 +1436,7 @@ app.get('/api/ads/public', (_req, res) => {
 app.get('/api/owner/profile', requireRole('business_owner', 'admin'), (req, res) => {
   const profile = db
     .prepare(
-      'SELECT id, user_id, business_name, business_type, registration_number, business_description, province, district, ds_division, town, address, verification_document, profile_photo_1, profile_photo_2, profile_photo_3, profile_photos_visibility_json, created_at, updated_at FROM owner_profiles WHERE user_id = ?'
+      'SELECT id, user_id, business_name, business_type, registration_number, business_description, province, district, ds_division, town, address, verification_document, profile_photo_1, profile_photo_2, profile_photo_3, profile_photos_visibility_json, is_featured, featured_order, created_at, updated_at FROM owner_profiles WHERE user_id = ?'
     )
     .get(req.user.id);
   res.json({ profile: hydrateOwnerProfile(profile) });
@@ -2000,6 +2108,7 @@ app.get('/api/admin/overview', requireRole('admin'), (_req, res) => {
              op.town as op_town, op.address as op_address, op.verification_document as op_verification_document,
              op.profile_photo_1 as op_profile_photo_1, op.profile_photo_2 as op_profile_photo_2,
              op.profile_photo_3 as op_profile_photo_3, op.profile_photos_visibility_json as op_profile_photos_visibility_json,
+             op.is_featured as op_is_featured, op.featured_order as op_featured_order,
              op.created_at as op_created_at, op.updated_at as op_updated_at
       FROM users u
       LEFT JOIN owner_profiles op ON op.user_id = u.id
@@ -2036,6 +2145,8 @@ app.get('/api/admin/overview', requireRole('admin'), (_req, res) => {
           profile_photo_2: row.op_profile_photo_2,
           profile_photo_3: row.op_profile_photo_3,
           profile_photos_visibility_json: row.op_profile_photos_visibility_json,
+          is_featured: row.op_is_featured,
+          featured_order: row.op_featured_order,
           created_at: row.op_created_at,
           updated_at: row.op_updated_at,
         })
@@ -2211,6 +2322,125 @@ app.patch('/api/admin/users/:id/profile-photos/visibility', requireRole('admin')
     type: 'ACCOUNT_STATUS',
     title: 'Business Profile Photo Visibility Updated',
     message: `Admin ${req.user.name} updated public visibility for your Business Profile Photos.`,
+    link: '/dashboard/owner?tab=profile',
+  });
+
+  res.json({ owner_profile: hydrateOwnerProfile(updatedProfile) });
+});
+
+app.patch('/api/admin/users/:id/owner-profile/featured', requireRole('admin'), (req, res) => {
+  const userId = Number(req.params.id);
+  if (!Number.isInteger(userId) || userId <= 0) {
+    return res.status(400).json({ error: 'Invalid user ID.' });
+  }
+
+  const targetUser = db
+    .prepare('SELECT id, name, role, status FROM users WHERE id = ?')
+    .get(userId);
+  if (!targetUser) {
+    return res.status(404).json({ error: 'User not found.' });
+  }
+  if (targetUser.role !== 'business_owner') {
+    return res.status(400).json({ error: 'Only Business Owner profiles can be featured.' });
+  }
+
+  const existingProfile = db
+    .prepare('SELECT * FROM owner_profiles WHERE user_id = ?')
+    .get(userId);
+
+  const body = req.body;
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return res.status(400).json({ error: 'Featured payload must be a JSON object.' });
+  }
+
+  const hasIsFeatured = Object.prototype.hasOwnProperty.call(body, 'is_featured');
+  const hasFeaturedOrder = Object.prototype.hasOwnProperty.call(body, 'featured_order');
+  if (!hasIsFeatured && !hasFeaturedOrder) {
+    return res.status(400).json({ error: 'Provide at least is_featured or featured_order.' });
+  }
+
+  if (hasIsFeatured && typeof body.is_featured !== 'boolean') {
+    return res.status(400).json({ error: 'is_featured must be a boolean.' });
+  }
+
+  let nextFeaturedOrder = Number(existingProfile?.featured_order || 0);
+  if (hasFeaturedOrder) {
+    const parsedOrder = Number(body.featured_order);
+    if (!Number.isInteger(parsedOrder) || parsedOrder < 0 || body.featured_order === '' || typeof body.featured_order === 'boolean') {
+      return res.status(400).json({ error: 'featured_order must be an integer >= 0.' });
+    }
+    nextFeaturedOrder = parsedOrder;
+  }
+
+  const nextIsFeatured = hasIsFeatured ? body.is_featured : Boolean(existingProfile?.is_featured);
+  if (hasIsFeatured && nextIsFeatured === true && targetUser.status !== 'APPROVED') {
+    return res.status(400).json({ error: 'Only APPROVED Business Owner accounts can be featured.' });
+  }
+  if (!existingProfile && targetUser.status !== 'APPROVED') {
+    return res.status(400).json({ error: 'Only APPROVED Business Owner accounts can be featured.' });
+  }
+
+  let auditAction = 'OWNER_PROFILE_FEATURED_ORDER_UPDATED';
+  if (hasIsFeatured && body.is_featured !== Boolean(existingProfile?.is_featured)) {
+    auditAction = nextIsFeatured ? 'OWNER_PROFILE_FEATURED' : 'OWNER_PROFILE_UNFEATURED';
+  }
+
+  try {
+    db.exec('BEGIN IMMEDIATE');
+    let profileRow = db.prepare('SELECT * FROM owner_profiles WHERE user_id = ?').get(userId);
+    let createdLegacyProfile = false;
+    if (!profileRow) {
+      const initialBusinessName = String(targetUser.name || '').trim();
+      db.prepare(`
+        INSERT INTO owner_profiles (
+          user_id, business_name, business_type, registration_number, business_description,
+          province, district, ds_division, town, address, verification_document,
+          profile_photo_1, profile_photo_2, profile_photo_3,
+          profile_photos_visibility_json, is_featured, featured_order
+        ) VALUES (?, ?, '', '', '', '', '', '', '', '', '', '', '', '', '{"photo_1":false,"photo_2":false,"photo_3":false}', 0, 0)
+        ON CONFLICT(user_id) DO NOTHING
+      `).run(userId, initialBusinessName);
+      profileRow = db.prepare('SELECT * FROM owner_profiles WHERE user_id = ?').get(userId);
+      createdLegacyProfile = true;
+    }
+
+    db.prepare(
+      "UPDATE owner_profiles SET is_featured = ?, featured_order = ?, updated_at = datetime('now') WHERE user_id = ?"
+    ).run(nextIsFeatured ? 1 : 0, nextFeaturedOrder, userId);
+
+    recordAdminAuditLog(db, {
+      adminUserId: req.user.id,
+      action: auditAction,
+      targetEntityType: 'owner_profile',
+      targetEntityId: profileRow.id,
+      targetRole: targetUser.role,
+      details: {
+        is_featured: nextIsFeatured,
+        featured_order: nextFeaturedOrder,
+        ...(createdLegacyProfile ? { created_legacy_profile: true } : {}),
+      },
+    });
+    db.exec('COMMIT');
+  } catch {
+    try {
+      db.exec('ROLLBACK');
+    } catch {}
+    return res.status(500).json({ error: 'Unable to update Featured Business Owner status.' });
+  }
+
+  const updatedProfile = db
+    .prepare(
+      'SELECT id, user_id, business_name, business_type, registration_number, business_description, province, district, ds_division, town, address, verification_document, profile_photo_1, profile_photo_2, profile_photo_3, profile_photos_visibility_json, is_featured, featured_order, created_at, updated_at FROM owner_profiles WHERE user_id = ?'
+    )
+    .get(userId);
+
+  createNotification(db, {
+    userId,
+    type: 'ACCOUNT_STATUS',
+    title: nextIsFeatured ? 'Business Profile Featured on Homepage' : 'Business Profile Featured Status Updated',
+    message: nextIsFeatured
+      ? `Admin ${req.user.name} featured your Business Owner profile (display order #${nextFeaturedOrder}).`
+      : `Admin ${req.user.name} updated your Business Owner profile featured status.`,
     link: '/dashboard/owner?tab=profile',
   });
 
