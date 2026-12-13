@@ -246,6 +246,7 @@ export function AdminDashboard() {
   const [deleteModal, setDeleteModal] = useState(null);
   const [productDeleteModal, setProductDeleteModal] = useState(null);
   const [cleanupSummary, setCleanupSummary] = useState(null);
+  const [rejectedCustomers, setRejectedCustomers] = useState([]);
   const [notificationCleanupMode, setNotificationCleanupMode] = useState('read_or_old');
   const [cleanupModal, setCleanupModal] = useState(null);
 
@@ -263,14 +264,16 @@ export function AdminDashboard() {
 
   const loadAdmin = useCallback(async () => {
     try {
-      const [overview, sys, cleanupRes] = await Promise.all([
+      const [overview, sys, cleanupRes, rejectedCustRes] = await Promise.all([
         apiRequest('/api/admin/overview'),
         apiRequest('/api/system/integrations'),
         apiRequest('/api/admin/cleanup/summary'),
+        apiRequest('/api/admin/cleanup/rejected-customers'),
       ]);
       setData(overview);
       setIntegrations(sys);
       setCleanupSummary(cleanupRes?.summary || null);
+      setRejectedCustomers(rejectedCustRes?.customers || []);
       setError('');
     } catch (err) {
       setError(err.message);
@@ -659,6 +662,10 @@ export function AdminDashboard() {
         const extraFlagNote = res.listing_flag_report?.has_listing ? ` ${res.listing_flag_report.note}` : '';
         setFeedback(
           `Advertisement #${res.id} deleted (unlinked files: ${res.summary?.unlinked_files || 0}).${extraFlagNote}`
+        );
+      } else if (kind === 'rejected-customer') {
+        setFeedback(
+          `Rejected Customer #${res.deletedCustomerId} permanently deleted (cascaded ${res.summary?.favorite_count || 0} favorite(s), ${res.summary?.notification_count || 0} notification(s)).`
         );
       }
       await loadAdmin();
@@ -2240,7 +2247,69 @@ export function AdminDashboard() {
           </div>
 
           <div className="panel">
-            <h2 style={{ marginTop: 0 }}>Section C — Content Status Overview (Read-Only)</h2>
+            <h2 style={{ marginTop: 0 }}>Section C — Rejected Customer Cleanup</h2>
+            <p style={{ color: 'var(--text-muted)', fontSize: '0.88rem' }}>
+              Safely remove individual <strong>REJECTED</strong> Customer accounts with zero protected dependencies (0 bookings, 0 reviews, 0 enquiries, 0 product enquiries). Approved/Pending customers, Business Owners, and Admins are strictly excluded.
+            </p>
+            {rejectedCustomers.length === 0 ? (
+              <p style={{ color: 'var(--text-muted)' }}>No rejected Customer accounts found.</p>
+            ) : (
+              <div className="table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Customer</th>
+                      <th>Email / Phone</th>
+                      <th>Registered</th>
+                      <th>Status</th>
+                      <th>Bookings</th>
+                      <th>Reviews</th>
+                      <th>Enquiries</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rejectedCustomers.map((c) => (
+                      <tr key={c.id}>
+                        <td>
+                          <strong>{c.name}</strong>
+                          <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>ID #{c.id}</div>
+                        </td>
+                        <td style={{ fontSize: '0.82rem' }}>
+                          <div>{c.email || 'No Email'}</div>
+                          <div style={{ color: 'var(--text-secondary)' }}>{c.phone || '—'}</div>
+                        </td>
+                        <td style={{ fontSize: '0.8rem' }}>{c.created_at}</td>
+                        <td><span className="badge badge-rose">{c.status}</span></td>
+                        <td>{c.booking_count}</td>
+                        <td>{c.review_count}</td>
+                        <td>{c.enquiry_count + c.product_enquiry_count}</td>
+                        <td>
+                          <button
+                            type="button"
+                            className="btn btn-danger btn-sm"
+                            onClick={() =>
+                              openCleanupModal({
+                                kind: 'rejected-customer',
+                                title: `Preview & Delete Rejected Customer #${c.id}`,
+                                previewUrl: `/api/admin/cleanup/customers/${c.id}/delete-preview`,
+                                deleteUrl: `/api/admin/cleanup/customers/${c.id}`,
+                              })
+                            }
+                          >
+                            <Trash2 size={13} /> Preview &amp; Delete
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          <div className="panel">
+            <h2 style={{ marginTop: 0 }}>Section D — Content Status Overview (Read-Only)</h2>
             <p style={{ color: 'var(--text-muted)', fontSize: '0.88rem' }}>
               Phase A read-only inventory. Rejected accounts and pending/rejected listings, shops, and products are reviewed individually in their dedicated moderation tabs.
             </p>
@@ -2585,6 +2654,8 @@ export function AdminDashboard() {
           (cleanupModal.kind === 'orphaned-uploads' && (preview?.count ?? 0) === 0) ||
           (cleanupModal.kind === 'password-reset-tokens' && (preview?.count ?? 0) === 0) ||
           (cleanupModal.kind === 'notifications' && (preview?.total_count ?? 0) === 0);
+        const isBlockedAction =
+          cleanupModal.kind === 'rejected-customer' && !Boolean(preview?.safe_to_delete);
 
         return (
           <div
@@ -2723,7 +2794,59 @@ export function AdminDashboard() {
                     </div>
                   )}
 
-                  {!zeroHousekeepingCount && (
+                  {cleanupModal.kind === 'rejected-customer' && preview?.customer && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                      <div
+                        className={`alert ${preview.safe_to_delete ? 'alert-success' : 'alert-error'}`}
+                        style={{ marginBottom: 0 }}
+                      >
+                        <strong>
+                          {preview.safe_to_delete ? 'SAFE TO DELETE' : 'BLOCKED — HAS DEPENDENCIES'}
+                        </strong>
+                        {!preview.safe_to_delete && (
+                          <div style={{ marginTop: 4, fontSize: '0.84rem' }}>
+                            Cannot delete this customer because protected records exist: {(preview.blocking_reasons || []).join(', ')}.
+                          </div>
+                        )}
+                      </div>
+
+                      <div style={{ padding: 12, borderRadius: 10, background: '#050e09', border: '1px solid var(--border-subtle)', fontSize: '0.85rem', display: 'flex', flexDirection: 'column', gap: 4 }}>
+                        <div><strong>Customer ID:</strong> #{preview.customer.id}</div>
+                        <div><strong>Customer Name:</strong> {preview.customer.name}</div>
+                        <div><strong>Email / Phone:</strong> {preview.customer.email || 'No Email'} • {preview.customer.phone || '—'}</div>
+                        <div><strong>Status:</strong> {preview.customer.status} • <strong>Registered:</strong> {preview.customer.created_at}</div>
+                      </div>
+
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(135px, 1fr))', gap: 8, fontSize: '0.82rem' }}>
+                        <div style={{ padding: 8, borderRadius: 8, background: '#05120b', border: '1px solid var(--border-subtle)' }}>
+                          <div style={{ color: 'var(--text-muted)' }}>Bookings</div>
+                          <strong>{preview.summary?.booking_count ?? 0}</strong>
+                        </div>
+                        <div style={{ padding: 8, borderRadius: 8, background: '#05120b', border: '1px solid var(--border-subtle)' }}>
+                          <div style={{ color: 'var(--text-muted)' }}>Reviews</div>
+                          <strong>{preview.summary?.review_count ?? 0}</strong>
+                        </div>
+                        <div style={{ padding: 8, borderRadius: 8, background: '#05120b', border: '1px solid var(--border-subtle)' }}>
+                          <div style={{ color: 'var(--text-muted)' }}>Enquiries</div>
+                          <strong>{preview.summary?.enquiry_count ?? 0}</strong>
+                        </div>
+                        <div style={{ padding: 8, borderRadius: 8, background: '#05120b', border: '1px solid var(--border-subtle)' }}>
+                          <div style={{ color: 'var(--text-muted)' }}>Product Enquiries</div>
+                          <strong>{preview.summary?.product_enquiry_count ?? 0}</strong>
+                        </div>
+                        <div style={{ padding: 8, borderRadius: 8, background: '#05120b', border: '1px solid var(--border-subtle)' }}>
+                          <div style={{ color: 'var(--text-muted)' }}>Favorites (cascade)</div>
+                          <strong>{preview.summary?.favorite_count ?? 0}</strong>
+                        </div>
+                        <div style={{ padding: 8, borderRadius: 8, background: '#05120b', border: '1px solid var(--border-subtle)' }}>
+                          <div style={{ color: 'var(--text-muted)' }}>Notifications (cascade)</div>
+                          <strong>{preview.summary?.notification_count ?? 0}</strong>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {!zeroHousekeepingCount && !isBlockedAction && (
                     <div className="field">
                       <label htmlFor="cleanup-confirm-phrase">
                         Type exact confirmation phrase: <code>DELETE</code>
@@ -2752,7 +2875,7 @@ export function AdminDashboard() {
                     >
                       Close
                     </button>
-                    {!zeroHousekeepingCount && (
+                    {!zeroHousekeepingCount && !isBlockedAction && (
                       <button
                         type="submit"
                         className="btn btn-danger btn-sm"
