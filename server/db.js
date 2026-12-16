@@ -2,6 +2,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { normalizeSriLankaPhone } from './whatsapp.js';
+import { getListingCoordinatesSync } from './geocoding.js';
 
 export const DATA_DIR = process.env.DATA_DIR?.trim()
   ? path.resolve(process.env.DATA_DIR.trim())
@@ -46,8 +47,8 @@ export function initSchema() {
       ds_division TEXT NOT NULL,
       town TEXT NOT NULL,
       address TEXT DEFAULT '',
-      latitude REAL DEFAULT 6.9271,
-      longitude REAL DEFAULT 79.8612,
+      latitude REAL DEFAULT NULL,
+      longitude REAL DEFAULT NULL,
       facilities_json TEXT NOT NULL DEFAULT '[]',
       price_lkr INTEGER DEFAULT 0,
       price_unit TEXT DEFAULT '',
@@ -686,8 +687,11 @@ export function hydrateListing(row) {
   } catch {
     vehicleSpecs = {};
   }
+  const safeCoords = getListingCoordinatesSync(row);
   return {
     ...row,
+    latitude: safeCoords.latitude,
+    longitude: safeCoords.longitude,
     facilities,
     images,
     vehicle_specs: vehicleSpecs,

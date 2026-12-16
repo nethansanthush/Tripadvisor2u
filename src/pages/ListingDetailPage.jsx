@@ -120,9 +120,27 @@ export function ListingDetailPage({ onEnquire, onBook }) {
   const hasLocationFields = Boolean(listing.province || listing.district || listing.ds_division || listing.town || listing.address);
   const hasContactFields = Boolean(listing.contact_phone || listing.contact_email || listing.whatsapp_number || listing.website_url || isOwnerOrAdmin);
   const hasFacilities = Array.isArray(listing.facilities) && listing.facilities.length > 0;
-  const lat = Number(listing.latitude || 6.9271);
-  const lon = Number(listing.longitude || 79.8612);
-  const osmBbox = `${lon - 0.015}%2C${lat - 0.012}%2C${lon + 0.015}%2C${lat + 0.012}`;
+  const parsedLat =
+    listing.latitude !== null && listing.latitude !== undefined && listing.latitude !== ''
+      ? Number(listing.latitude)
+      : NaN;
+  const parsedLon =
+    listing.longitude !== null && listing.longitude !== undefined && listing.longitude !== ''
+      ? Number(listing.longitude)
+      : NaN;
+  const hasValidCoordinates =
+    Number.isFinite(parsedLat) &&
+    Number.isFinite(parsedLon) &&
+    parsedLat >= -90 &&
+    parsedLat <= 90 &&
+    parsedLon >= -180 &&
+    parsedLon <= 180 &&
+    !(parsedLat === 0 && parsedLon === 0);
+  const lat = hasValidCoordinates ? parsedLat : null;
+  const lon = hasValidCoordinates ? parsedLon : null;
+  const osmBbox = hasValidCoordinates
+    ? `${lon - 0.015}%2C${lat - 0.012}%2C${lon + 0.015}%2C${lat + 0.012}`
+    : '';
   const waHref = listing.whatsapp_number
     ? buildWhatsAppUrl(
         listing.whatsapp_number,
@@ -395,19 +413,44 @@ export function ListingDetailPage({ onEnquire, onBook }) {
 
         <div className="panel">
           <h3 style={{ marginTop: 0 }}>Location Map</h3>
-          <div style={{ borderRadius: 12, overflow: 'hidden', border: '1px solid var(--border-subtle)', height: 260, background: '#05110b' }}>
-            <iframe
-              title={`Map of ${displayName}`}
-              width="100%"
-              height="100%"
-              style={{ border: 0 }}
-              loading="lazy"
-              src={`https://www.openstreetmap.org/export/embed.html?bbox=${osmBbox}&layer=mapnik&marker=${lat}%2C${lon}`}
-            />
-          </div>
-          <p style={{ margin: '10px 0 0', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-            Coordinates: {lat.toFixed(4)}, {lon.toFixed(4)} • Powered by OpenStreetMap embed (Google Maps API key optional in environment).
-          </p>
+          {hasValidCoordinates ? (
+            <>
+              <div style={{ borderRadius: 12, overflow: 'hidden', border: '1px solid var(--border-subtle)', height: 260, background: '#05110b' }}>
+                <iframe
+                  title={`Map of ${displayName}`}
+                  width="100%"
+                  height="100%"
+                  style={{ border: 0 }}
+                  loading="lazy"
+                  src={`https://www.openstreetmap.org/export/embed.html?bbox=${osmBbox}&layer=mapnik&marker=${lat}%2C${lon}`}
+                />
+              </div>
+              <p style={{ margin: '10px 0 0', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                Coordinates: {lat.toFixed(4)}, {lon.toFixed(4)} • Powered by OpenStreetMap embed (Google Maps API key optional in environment).
+              </p>
+            </>
+          ) : (
+            <div
+              data-testid="location-coordinates-unavailable"
+              style={{
+                borderRadius: 12,
+                border: '1px solid var(--border-subtle)',
+                minHeight: 140,
+                padding: 18,
+                background: '#05110b',
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'center',
+                gap: 6,
+              }}
+            >
+              <strong style={{ color: '#e2e8f0' }}>Location coordinates unavailable</strong>
+              <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--text-muted)' }}>
+                Exact map coordinates could not be determined for this location
+                {hasLocationFields ? ` (${[listing.town, listing.ds_division, listing.district, listing.province].filter(Boolean).join(', ')})` : ''}.
+              </p>
+            </div>
+          )}
         </div>
       </div>
 

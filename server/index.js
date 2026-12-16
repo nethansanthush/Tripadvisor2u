@@ -22,6 +22,11 @@ import {
 } from './db.js';
 import { seedDatabase } from './seed.js';
 import { SRI_LANKA_LOCATIONS, matchesLocation, getCanonicalLocation } from './locations.js';
+import {
+  resolveListingCoordinates,
+  parseExplicitCoordinates,
+  isLegacyColomboFallbackListing,
+} from './geocoding.js';
 import { createMarketplaceRouter } from './marketplace.js';
 import { createNotification, notifyAdmins, createNotificationsRouter } from './notifications.js';
 import { createAdminCleanupRouter } from './cleanup.js';
@@ -1071,7 +1076,7 @@ app.get('/api/listings', (req, res) => {
   res.json({ listings: publicListings });
 });
 
-app.get('/api/listings/:id', (req, res) => {
+app.get('/api/listings/:id', async (req, res) => {
   const id = Number(req.params.id);
   const row = db
     .prepare(`
@@ -1089,6 +1094,9 @@ app.get('/api/listings/:id', (req, res) => {
   }
 
   const { cleanListingRow, publicOwnerProfile } = extractListingAndOwnerProfile(row);
+  const resolvedCoords = await resolveListingCoordinates(cleanListingRow);
+  cleanListingRow.latitude = resolvedCoords ? resolvedCoords.latitude : null;
+  cleanListingRow.longitude = resolvedCoords ? resolvedCoords.longitude : null;
 
   const reviews = db
     .prepare('SELECT * FROM reviews WHERE listing_id = ? AND IFNULL(is_hidden, 0) = 0 ORDER BY id DESC')
@@ -1767,7 +1775,7 @@ function parseAndValidateVehicleSpecs(body, transportType, requireFields = true)
   return cleaned;
 }
 
-app.post('/api/owner/listings', requireRole('business_owner', 'admin'), (req, res) => {
+app.post('/api/owner/listings', requireRole('business_owner', 'admin'), async (req, res) => {
   const body = req.body || {};
   const required = [
     'name',
@@ -1822,6 +1830,18 @@ app.post('/api/owner/listings', requireRole('business_owner', 'admin'), (req, re
     return res.status(400).json({ error: err.message });
   }
 
+  const locationPayload = {
+    country: 'Sri Lanka',
+    province: String(body.province).trim(),
+    district: String(body.district).trim(),
+    ds_division: String(body.ds_division).trim(),
+    town: String(body.town).trim(),
+    address: String(body.address).trim(),
+    latitude: body.latitude,
+    longitude: body.longitude,
+  };
+  const resolvedCoords = await resolveListingCoordinates(locationPayload);
+
   const info = db
     .prepare(`
       INSERT INTO listings (
@@ -1839,13 +1859,13 @@ app.post('/api/owner/listings', requireRole('business_owner', 'admin'), (req, re
       transportType,
       String(body.short_description).trim(),
       String(body.description).trim(),
-      String(body.province).trim(),
-      String(body.district).trim(),
-      String(body.ds_division).trim(),
-      String(body.town).trim(),
-      String(body.address).trim(),
-      Number(body.latitude || 6.9271),
-      Number(body.longitude || 79.8612),
+      locationPayload.province,
+      locationPayload.district,
+      locationPayload.ds_division,
+      locationPayload.town,
+      locationPayload.address,
+      resolvedCoords ? resolvedCoords.latitude : null,
+      resolvedCoords ? resolvedCoords.longitude : null,
       JSON.stringify(facilities),
       Number(body.price_lkr || 0),
       String(body.price_unit || (category === 'transport' ? 'per day' : 'per night')).trim(),
@@ -1869,7 +1889,7 @@ app.post('/api/owner/listings', requireRole('business_owner', 'admin'), (req, re
   res.status(201).json({ listing: hydrateListing(created) });
 });
 
-app.patch('/api/owner/listings/:id', requireRole('business_owner', 'admin'), (req, res) => {
+app.patch('/api/owner/listings/:id', requireRole('business_owner', 'admin'), async (req, res) => {
   const id = Number(req.params.id);
   const existing = db.prepare('SELECT * FROM listings WHERE id = ?').get(id);
   if (!existing) {
@@ -1954,10 +1974,44 @@ app.patch('/api/owner/listings/:id', requireRole('business_owner', 'admin'), (re
     return res.status(400).json({ error: err.message });
   }
 
+  const nextProvince = String(body.province).trim();
+  const nextDistrict = String(body.district).trim();
+  const nextDsDivision = String(body.ds_division).trim();
+  const nextTown = String(body.town).trim();
+  const nextAddress = String(body.address).trim();
+  const locationChanged =
+    nextProvince !== String(existing.province || '').trim() ||
+    nextDistrict !== String(existing.district || '').trim() ||
+    nextDsDivision !== String(existing.ds_division || '').trim() ||
+    nextTown !== String(existing.town || '').trim() ||
+    nextAddress !== String(existing.address || '').trim();
+
+  const explicitCoords = parseExplicitCoordinates(body.latitude, body.longitude);
+  const existingCoords = parseExplicitCoordinates(existing.latitude, existing.longitude);
+  let nextLat = existingCoords ? existingCoords.latitude : null;
+  let nextLon = existingCoords ? existingCoords.longitude : null;
+
+  if (explicitCoords) {
+    nextLat = explicitCoords.latitude;
+    nextLon = explicitCoords.longitude;
+  } else if (locationChanged || !existingCoords || isLegacyColomboFallbackListing(existing)) {
+    const resolvedCoords = await resolveListingCoordinates({
+      country: existing.country || 'Sri Lanka',
+      province: nextProvince,
+      district: nextDistrict,
+      ds_division: nextDsDivision,
+      town: nextTown,
+      address: nextAddress,
+    });
+    nextLat = resolvedCoords ? resolvedCoords.latitude : null;
+    nextLon = resolvedCoords ? resolvedCoords.longitude : null;
+  }
+
   db.prepare(`
     UPDATE listings
     SET name = ?, category = ?, transport_type = ?, short_description = ?, description = ?,
         province = ?, district = ?, ds_division = ?, town = ?, address = ?,
+        latitude = ?, longitude = ?,
         facilities_json = ?, price_lkr = ?, price_unit = ?, bookable = ?,
         availability = ?, contact_phone = ?, contact_email = ?, whatsapp_number = ?,
         website_url = ?, images_json = ?, vehicle_specs_json = ?, status = 'PENDING', updated_at = datetime('now')
@@ -1968,11 +2022,13 @@ app.patch('/api/owner/listings/:id', requireRole('business_owner', 'admin'), (re
     transportType,
     String(body.short_description).trim(),
     String(body.description).trim(),
-    String(body.province).trim(),
-    String(body.district).trim(),
-    String(body.ds_division).trim(),
-    String(body.town).trim(),
-    String(body.address).trim(),
+    nextProvince,
+    nextDistrict,
+    nextDsDivision,
+    nextTown,
+    nextAddress,
+    nextLat,
+    nextLon,
     JSON.stringify(facilities),
     Number(body.price_lkr || 0),
     String(body.price_unit || (category === 'transport' ? 'per day' : 'per night')).trim(),
