@@ -4,6 +4,7 @@ import { Car } from 'lucide-react';
 import { apiRequest, TRANSPORT_TYPES } from '../lib/api';
 import { LocationCascader } from '../components/LocationCascader';
 import { ListingCard } from '../components/ListingCard';
+import { PriceRangeFilter } from '../components/PriceRangeFilter';
 
 export function TransportPage({ onEnquire, onBook }) {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -11,6 +12,7 @@ export function TransportPage({ onEnquire, onBook }) {
   const [selectedType, setSelectedType] = useState(initialType);
   const [q, setQ] = useState('');
   const [loc, setLoc] = useState({ province: '', district: '', ds_division: '', town: '', listing_id: '' });
+  const [priceFilter, setPriceFilter] = useState({ min_price: '', max_price: '' });
   const [listings, setListings] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -20,6 +22,8 @@ export function TransportPage({ onEnquire, onBook }) {
   }, [searchParams]);
 
   useEffect(() => {
+    let active = true;
+    const controller = new AbortController();
     setLoading(true);
     const params = new URLSearchParams({ category: 'transport' });
     if (selectedType && selectedType !== 'all') params.set('transport_type', selectedType);
@@ -29,11 +33,30 @@ export function TransportPage({ onEnquire, onBook }) {
     if (loc.ds_division) params.set('ds_division', loc.ds_division);
     if (loc.town) params.set('town', loc.town);
     if (loc.listing_id) params.set('listing_id', loc.listing_id);
+    if (priceFilter.min_price !== '') params.set('min_price', priceFilter.min_price);
+    if (priceFilter.max_price !== '') params.set('max_price', priceFilter.max_price);
 
-    apiRequest(`/api/listings?${params.toString()}`)
-      .then((d) => setListings(d.listings || []))
-      .finally(() => setLoading(false));
-  }, [selectedType, q, loc]);
+    const timer = setTimeout(() => {
+      apiRequest(`/api/listings?${params.toString()}`, { signal: controller.signal })
+        .then((d) => {
+          if (!active) return;
+          setListings(d.listings || []);
+        })
+        .catch((err) => {
+          if (!active || err?.name === 'AbortError') return;
+          setListings([]);
+        })
+        .finally(() => {
+          if (active) setLoading(false);
+        });
+    }, 60);
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [selectedType, q, loc, priceFilter]);
 
   const chooseType = (type) => {
     setSelectedType(type);
@@ -62,6 +85,7 @@ export function TransportPage({ onEnquire, onBook }) {
             chooseType('all');
             setQ('');
             setLoc({ province: '', district: '', ds_division: '', town: '', listing_id: '' });
+            setPriceFilter({ min_price: '', max_price: '' });
           }}
         >
           Show All Transport
@@ -99,6 +123,12 @@ export function TransportPage({ onEnquire, onBook }) {
           />
         </div>
         <LocationCascader value={loc} onChange={setLoc} />
+
+        <PriceRangeFilter
+          minPrice={priceFilter.min_price}
+          maxPrice={priceFilter.max_price}
+          onChange={setPriceFilter}
+        />
       </div>
 
       {loading ? (

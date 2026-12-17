@@ -1,29 +1,67 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Search } from 'lucide-react';
 import { apiRequest, TRANSPORT_TYPES } from '../lib/api';
 import { LocationCascader } from '../components/LocationCascader';
 import { ListingCard } from '../components/ListingCard';
+import { PriceRangeFilter } from '../components/PriceRangeFilter';
+
+function readStateFromSearchParams(sp) {
+  return {
+    q: sp.get('q') || '',
+    category: sp.get('category') || 'all',
+    transportType: sp.get('transport_type') || 'all',
+    sort: sp.get('sort') || 'featured',
+    featuredOnly: sp.get('featured') === '1',
+    loc: {
+      province: sp.get('province') || '',
+      district: sp.get('district') || '',
+      ds_division: sp.get('ds_division') || '',
+      town: sp.get('town') || '',
+      listing_id: sp.get('listing_id') || '',
+    },
+    priceFilter: {
+      min_price: sp.get('min_price') || '',
+      max_price: sp.get('max_price') || '',
+    },
+  };
+}
 
 export function SearchPage({ onEnquire, onBook }) {
   const [searchParams, setSearchParams] = useSearchParams();
-  const [q, setQ] = useState(searchParams.get('q') || '');
-  const [category, setCategory] = useState(searchParams.get('category') || 'all');
-  const [transportType, setTransportType] = useState(searchParams.get('transport_type') || 'all');
-  const [sort, setSort] = useState(searchParams.get('sort') || 'featured');
-  const [featuredOnly, setFeaturedOnly] = useState(searchParams.get('featured') === '1');
-  const [loc, setLoc] = useState({
-    province: searchParams.get('province') || '',
-    district: searchParams.get('district') || '',
-    ds_division: searchParams.get('ds_division') || '',
-    town: searchParams.get('town') || '',
-    listing_id: searchParams.get('listing_id') || '',
-  });
+  const initial = readStateFromSearchParams(searchParams);
+  const [q, setQ] = useState(initial.q);
+  const [category, setCategory] = useState(initial.category);
+  const [transportType, setTransportType] = useState(initial.transportType);
+  const [sort, setSort] = useState(initial.sort);
+  const [featuredOnly, setFeaturedOnly] = useState(initial.featuredOnly);
+  const [loc, setLoc] = useState(initial.loc);
+  const [priceFilter, setPriceFilter] = useState(initial.priceFilter);
   const [listings, setListings] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState('');
+  const lastWrittenQueryRef = useRef(searchParams.toString());
 
   useEffect(() => {
+    const incoming = searchParams.toString();
+    if (incoming === lastWrittenQueryRef.current) return;
+    lastWrittenQueryRef.current = incoming;
+    const parsed = readStateFromSearchParams(searchParams);
+    setQ(parsed.q);
+    setCategory(parsed.category);
+    setTransportType(parsed.transportType);
+    setSort(parsed.sort);
+    setFeaturedOnly(parsed.featuredOnly);
+    setLoc(parsed.loc);
+    setPriceFilter(parsed.priceFilter);
+  }, [searchParams]);
+
+  useEffect(() => {
+    let active = true;
+    const controller = new AbortController();
     setLoading(true);
+    setFetchError('');
+
     const params = new URLSearchParams();
     if (q.trim()) params.set('q', q.trim());
     if (category !== 'all') params.set('category', category);
@@ -33,14 +71,40 @@ export function SearchPage({ onEnquire, onBook }) {
     if (loc.ds_division) params.set('ds_division', loc.ds_division);
     if (loc.town) params.set('town', loc.town);
     if (loc.listing_id) params.set('listing_id', loc.listing_id);
+    if (priceFilter.min_price !== '') params.set('min_price', priceFilter.min_price);
+    if (priceFilter.max_price !== '') params.set('max_price', priceFilter.max_price);
     if (featuredOnly) params.set('featured', '1');
     if (sort) params.set('sort', sort);
 
-    setSearchParams(params, { replace: true });
-    apiRequest(`/api/listings?${params.toString()}`)
-      .then((d) => setListings(d.listings || []))
-      .finally(() => setLoading(false));
-  }, [q, category, transportType, loc, featuredOnly, sort, setSearchParams]);
+    const nextQuery = params.toString();
+    lastWrittenQueryRef.current = nextQuery;
+    if (nextQuery !== searchParams.toString()) {
+      setSearchParams(params, { replace: true });
+    }
+
+    const timer = setTimeout(() => {
+      apiRequest(`/api/listings?${nextQuery}`, { signal: controller.signal })
+        .then((d) => {
+          if (!active) return;
+          setListings(d.listings || []);
+          setFetchError('');
+        })
+        .catch((err) => {
+          if (!active || err?.name === 'AbortError') return;
+          setListings([]);
+          setFetchError(err.message || 'Unable to load filtered listings.');
+        })
+        .finally(() => {
+          if (active) setLoading(false);
+        });
+    }, 60);
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [q, category, transportType, loc, priceFilter, featuredOnly, sort, searchParams, setSearchParams]);
 
   return (
     <div className="container section">
@@ -64,6 +128,7 @@ export function SearchPage({ onEnquire, onBook }) {
             setFeaturedOnly(false);
             setSort('featured');
             setLoc({ province: '', district: '', ds_division: '', town: '', listing_id: '' });
+            setPriceFilter({ min_price: '', max_price: '' });
           }}
         >
           Clear All Filters
@@ -118,11 +183,19 @@ export function SearchPage({ onEnquire, onBook }) {
 
         <LocationCascader value={loc} onChange={setLoc} />
 
+        <PriceRangeFilter
+          minPrice={priceFilter.min_price}
+          maxPrice={priceFilter.max_price}
+          onChange={setPriceFilter}
+        />
+
         <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginTop: 12, fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
           <input type="checkbox" checked={featuredOnly} onChange={(e) => setFeaturedOnly(e.target.checked)} />
           Show Featured Businesses Only
         </label>
       </div>
+
+      {fetchError && <div className="alert alert-error">{fetchError}</div>}
 
       <p style={{ color: 'var(--text-muted)', fontSize: '0.88rem', marginBottom: 14 }}>
         Showing <strong style={{ color: 'var(--text-primary)' }}>{listings.length}</strong> approved Sri Lankan listings

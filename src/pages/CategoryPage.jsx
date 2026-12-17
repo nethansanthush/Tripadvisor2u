@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { apiRequest, CATEGORY_META } from '../lib/api';
 import { LocationCascader } from '../components/LocationCascader';
 import { ListingCard } from '../components/ListingCard';
+import { PriceRangeFilter } from '../components/PriceRangeFilter';
 
 export function CategoryPage({ categoryKey, onEnquire, onBook }) {
   const meta = CATEGORY_META[categoryKey] || CATEGORY_META.hotels;
@@ -11,8 +12,11 @@ export function CategoryPage({ categoryKey, onEnquire, onBook }) {
   const [loading, setLoading] = useState(true);
   const [q, setQ] = useState('');
   const [loc, setLoc] = useState({ province: '', district: '', ds_division: '', town: '', listing_id: '' });
+  const [priceFilter, setPriceFilter] = useState({ min_price: '', max_price: '' });
 
   useEffect(() => {
+    let active = true;
+    const controller = new AbortController();
     setLoading(true);
     const params = new URLSearchParams();
     if (categoryKey === 'deals') params.set('deals', '1');
@@ -23,23 +27,40 @@ export function CategoryPage({ categoryKey, onEnquire, onBook }) {
     if (loc.ds_division) params.set('ds_division', loc.ds_division);
     if (loc.town) params.set('town', loc.town);
     if (loc.listing_id) params.set('listing_id', loc.listing_id);
+    if (priceFilter.min_price !== '') params.set('min_price', priceFilter.min_price);
+    if (priceFilter.max_price !== '') params.set('max_price', priceFilter.max_price);
 
-    Promise.all([
-      apiRequest(`/api/listings?${params.toString()}`),
-      apiRequest('/api/ads/public'),
-    ])
-      .then(([lData, aData]) => {
-        setListings(lData.listings || []);
-        const filteredAds = (aData.advertisements || []).filter(
-          (a) =>
-            categoryKey === 'deals' ||
-            !a.target_category ||
-            a.target_category === categoryKey
-        );
-        setAds(filteredAds);
-      })
-      .finally(() => setLoading(false));
-  }, [categoryKey, q, loc]);
+    const timer = setTimeout(() => {
+      Promise.all([
+        apiRequest(`/api/listings?${params.toString()}`, { signal: controller.signal }),
+        apiRequest('/api/ads/public', { signal: controller.signal }),
+      ])
+        .then(([lData, aData]) => {
+          if (!active) return;
+          setListings(lData.listings || []);
+          const filteredAds = (aData.advertisements || []).filter(
+            (a) =>
+              categoryKey === 'deals' ||
+              !a.target_category ||
+              a.target_category === categoryKey
+          );
+          setAds(filteredAds);
+        })
+        .catch((err) => {
+          if (!active || err?.name === 'AbortError') return;
+          setListings([]);
+        })
+        .finally(() => {
+          if (active) setLoading(false);
+        });
+    }, 60);
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [categoryKey, q, loc, priceFilter]);
 
   return (
     <div className="container section">
@@ -55,6 +76,7 @@ export function CategoryPage({ categoryKey, onEnquire, onBook }) {
           onClick={() => {
             setQ('');
             setLoc({ province: '', district: '', ds_division: '', town: '', listing_id: '' });
+            setPriceFilter({ min_price: '', max_price: '' });
           }}
         >
           Reset Filters
@@ -72,6 +94,12 @@ export function CategoryPage({ categoryKey, onEnquire, onBook }) {
           />
         </div>
         <LocationCascader value={loc} onChange={setLoc} />
+
+        <PriceRangeFilter
+          minPrice={priceFilter.min_price}
+          maxPrice={priceFilter.max_price}
+          onChange={setPriceFilter}
+        />
       </div>
 
       {categoryKey === 'deals' && ads.length > 0 && (

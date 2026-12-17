@@ -13,6 +13,7 @@ import {
   HERO_SLIDE_INTERVAL_MS,
 } from '../components/HeroBackgroundSlideshow';
 import { PhotoLightbox } from '../components/PhotoLightbox';
+import { BUDGET_PRESETS, formatRs } from '../components/PriceRangeFilter';
 
 const POPULAR_DESTINATIONS = [
   { name: 'Nugegoda & Kotte', province: 'Western', district: 'Colombo', ds_division: 'Sri Jayawardenepura Kotte', town: 'Nugegoda', tag: 'Wetland Retreats & Dining' },
@@ -33,6 +34,7 @@ export function HomePage({ onEnquire, onBook }) {
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('all');
+  const [budgetPreset, setBudgetPreset] = useState('');
   const [loc, setLoc] = useState({ province: '', district: '', ds_division: '', town: '', listing_id: '' });
   const [activeSlide, setActiveSlide] = useState(0);
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
@@ -82,6 +84,11 @@ export function HomePage({ onEnquire, onBook }) {
     if (loc.district) params.set('district', loc.district);
     if (loc.ds_division) params.set('ds_division', loc.ds_division);
     if (loc.town) params.set('town', loc.town);
+    const chosenBudget = BUDGET_PRESETS.find((b) => b.key === budgetPreset);
+    if (chosenBudget) {
+      params.set('min_price', String(chosenBudget.min));
+      params.set('max_price', String(chosenBudget.max));
+    }
     navigate(`/search?${params.toString()}`);
   };
 
@@ -166,6 +173,22 @@ export function HomePage({ onEnquire, onBook }) {
                     <option value="attractions">Attractions / Places</option>
                     <option value="transport">Transport</option>
                     <option value="tours">Tours</option>
+                  </select>
+                </div>
+                <div className="field">
+                  <label>Budget (Rs.)</label>
+                  <select
+                    className="select"
+                    value={budgetPreset}
+                    data-testid="hero-budget-select"
+                    onChange={(e) => setBudgetPreset(e.target.value)}
+                  >
+                    <option value="">Any Budget</option>
+                    {BUDGET_PRESETS.map((b) => (
+                      <option key={b.key} value={b.key}>
+                        {b.label} ({b.key === 'luxury' ? 'Rs. 50k+' : `${formatRs(b.min)} – ${formatRs(b.max)}`})
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>

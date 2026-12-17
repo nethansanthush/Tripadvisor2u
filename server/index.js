@@ -997,6 +997,8 @@ app.get('/api/listings', (req, res) => {
     listing_id = '',
     featured = '',
     deals = '',
+    min_price = '',
+    max_price = '',
     sort = 'featured',
   } = req.query;
 
@@ -1020,6 +1022,25 @@ app.get('/api/listings', (req, res) => {
   }
   if (deals === '1' || deals === 'true') {
     clauses.push('l.is_deal = 1');
+  }
+
+  const parsePriceParam = (raw) => {
+    const scalar = Array.isArray(raw) ? raw[raw.length - 1] : raw;
+    const str = String(scalar ?? '').trim();
+    if (!str) return null;
+    const num = Number(str);
+    return Number.isFinite(num) && num >= 0 ? num : null;
+  };
+
+  const minVal = parsePriceParam(min_price);
+  if (minVal !== null) {
+    clauses.push('IFNULL(l.price_lkr, 0) >= ?');
+    params.push(minVal);
+  }
+  const maxVal = parsePriceParam(max_price);
+  if (maxVal !== null) {
+    clauses.push('IFNULL(l.price_lkr, 0) <= ?');
+    params.push(maxVal);
   }
 
   let orderBy = 'l.is_featured DESC, l.rating_avg DESC, l.id DESC';
