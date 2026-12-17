@@ -6,6 +6,12 @@ import { BrandLogo } from '../components/BrandLogo';
 import { LocationCascader } from '../components/LocationCascader';
 import { ListingCard } from '../components/ListingCard';
 import { HorizontalAdBanner, FeaturedAdCardsRow } from '../components/AdvertisementSlots';
+import {
+  HeroBackgroundSlideshow,
+  HeroSlideIndicators,
+  HERO_SLIDES,
+  HERO_SLIDE_INTERVAL_MS,
+} from '../components/HeroBackgroundSlideshow';
 
 const POPULAR_DESTINATIONS = [
   { name: 'Nugegoda & Kotte', province: 'Western', district: 'Colombo', ds_division: 'Sri Jayawardenepura Kotte', town: 'Nugegoda', tag: 'Wetland Retreats & Dining' },
@@ -27,6 +33,25 @@ export function HomePage({ onEnquire, onBook }) {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('all');
   const [loc, setLoc] = useState({ province: '', district: '', ds_division: '', town: '', listing_id: '' });
+  const [activeSlide, setActiveSlide] = useState(0);
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return undefined;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const syncMotion = () => setPrefersReducedMotion(mq.matches);
+    syncMotion();
+    mq.addEventListener?.('change', syncMotion);
+    return () => mq.removeEventListener?.('change', syncMotion);
+  }, []);
+
+  useEffect(() => {
+    if (prefersReducedMotion || HERO_SLIDES.length <= 1) return undefined;
+    const timer = setInterval(() => {
+      setActiveSlide((prev) => (prev + 1) % HERO_SLIDES.length);
+    }, HERO_SLIDE_INTERVAL_MS);
+    return () => clearInterval(timer);
+  }, [prefersReducedMotion]);
 
   useEffect(() => {
     Promise.all([
@@ -98,58 +123,65 @@ export function HomePage({ onEnquire, onBook }) {
   return (
     <div className="container">
       <section className="hero">
-        <div className="hero-card">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16, marginBottom: 18 }}>
-            <BrandLogo size="lg" subtitle="Discover Serendib • Original Sri Lankan Tourism" />
-            <span className="badge badge-green">
-              <ShieldCheck size={14} /> Admin-Verified Sri Lankan Businesses
-            </span>
-          </div>
-
-          <h1 style={{ margin: '0 0 10px', fontSize: 'clamp(1.7rem, 3.6vw, 2.75rem)', lineHeight: 1.12, letterSpacing: '-0.02em' }}>
-            Explore Sri Lanka’s Finest Hotels, Heritage Places, Transport & Curated Tours
-          </h1>
-          <p style={{ margin: '0 0 22px', color: 'var(--text-secondary)', maxWidth: 760, fontSize: '1rem' }}>
-            Filter seamlessly from Province to District, DS Division, Town/Area, and exact businesses—book stays,
-            hire licensed drivers, or connect directly on WhatsApp.
-          </p>
-
-          <form onSubmit={handleSearchSubmit} className="panel" style={{ padding: 18, background: '#ffffff', borderColor: '#e2e8f0' }}>
-            <div className="form-grid" style={{ marginBottom: 12 }}>
-              <div className="field field-wide">
-                <label>Search Hotels, Places, Transport, Tours, Towns or Businesses</label>
-                <input
-                  className="input"
-                  placeholder="Try: Nugegoda, Sigiriya, Van Rental, Yala Safari, Galle Fort..."
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                />
+        <div className="hero-card hero-card--slideshow">
+          <HeroBackgroundSlideshow activeIndex={activeSlide} onSelectSlide={setActiveSlide} />
+          <div className="hero-content-layer">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16, marginBottom: 18 }}>
+              <div className="hero-brand-pill">
+                <BrandLogo size="lg" subtitle="Discover Serendib • Original Sri Lankan Tourism" />
               </div>
-              <div className="field">
-                <label>Category</label>
-                <select className="select" value={category} onChange={(e) => setCategory(e.target.value)}>
-                  <option value="all">All Categories</option>
-                  <option value="hotels">Hotels</option>
-                  <option value="restaurants">Restaurants</option>
-                  <option value="things-to-do">Things to Do</option>
-                  <option value="attractions">Attractions / Places</option>
-                  <option value="transport">Transport</option>
-                  <option value="tours">Tours</option>
-                </select>
-              </div>
-            </div>
-
-            <LocationCascader value={loc} onChange={setLoc} compact />
-
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginTop: 14 }}>
-              <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                Cascading hierarchy: Sri Lanka → Province → District → DS Division → Town / Area → Place
+              <span className="badge badge-green">
+                <ShieldCheck size={14} /> Admin-Verified Sri Lankan Businesses
               </span>
-              <button type="submit" className="btn btn-primary">
-                <Search size={16} /> Search Sri Lanka
-              </button>
             </div>
-          </form>
+
+            <h1 className="hero-headline">
+              Explore Sri Lanka’s Finest Hotels, Heritage Places, Transport & Curated Tours
+            </h1>
+            <p className="hero-lead">
+              Filter seamlessly from Province to District, DS Division, Town/Area, and exact businesses—book stays,
+              hire licensed drivers, or connect directly on WhatsApp.
+            </p>
+
+            <form onSubmit={handleSearchSubmit} className="panel hero-search-form">
+              <div className="form-grid" style={{ marginBottom: 12 }}>
+                <div className="field field-wide">
+                  <label>Search Hotels, Places, Transport, Tours, Towns or Businesses</label>
+                  <input
+                    className="input"
+                    placeholder="Try: Nugegoda, Sigiriya, Van Rental, Yala Safari, Galle Fort..."
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                  />
+                </div>
+                <div className="field">
+                  <label>Category</label>
+                  <select className="select" value={category} onChange={(e) => setCategory(e.target.value)}>
+                    <option value="all">All Categories</option>
+                    <option value="hotels">Hotels</option>
+                    <option value="restaurants">Restaurants</option>
+                    <option value="things-to-do">Things to Do</option>
+                    <option value="attractions">Attractions / Places</option>
+                    <option value="transport">Transport</option>
+                    <option value="tours">Tours</option>
+                  </select>
+                </div>
+              </div>
+
+              <LocationCascader value={loc} onChange={setLoc} compact />
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginTop: 14 }}>
+                <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                  Cascading hierarchy: Sri Lanka → Province → District → DS Division → Town / Area → Place
+                </span>
+                <button type="submit" className="btn btn-primary">
+                  <Search size={16} /> Search Sri Lanka
+                </button>
+              </div>
+            </form>
+
+            <HeroSlideIndicators activeIndex={activeSlide} onSelectSlide={setActiveSlide} />
+          </div>
         </div>
       </section>
 
