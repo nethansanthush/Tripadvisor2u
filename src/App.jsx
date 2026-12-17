@@ -17,6 +17,7 @@ import { AdminDashboard } from './pages/AdminDashboard';
 import { MarketplacePage } from './pages/MarketplacePage';
 import { ProductDetailPage } from './pages/ProductDetailPage';
 import { ShopDetailPage } from './pages/ShopDetailPage';
+import { InstallPage } from './pages/InstallPage';
 
 const ROUTE_TITLES = [
   { path: '/hotels', title: 'Sri Lankan Hotels & Boutique Retreats — A to Z Tour Guide' },
@@ -39,6 +40,7 @@ const ROUTE_TITLES = [
   { path: '/dashboard/owner', title: 'Business Owner Dashboard — A to Z Tour Guide' },
   { path: '/admin', title: 'Platform Admin Dashboard — A to Z Tour Guide' },
   { path: '/dashboard/admin', title: 'Platform Admin Dashboard — A to Z Tour Guide' },
+  { path: '/install', title: 'Install A to Z Tour Guide — A to Z Tour Guide' },
   { path: '/', title: 'A to Z Tour Guide — Sri Lanka Hotels, Tours, Transport & Island Wonders' },
 ];
 
@@ -92,6 +94,7 @@ function AppShell() {
           <Route path="/marketplace/shop/:id" element={<ShopDetailPage />} />
           <Route path="/search" element={<SearchPage onEnquire={setEnquiryListing} onBook={setBookingListing} />} />
           <Route path="/listing/:id" element={<ListingDetailPage onEnquire={setEnquiryListing} onBook={setBookingListing} />} />
+          <Route path="/install" element={<InstallPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />

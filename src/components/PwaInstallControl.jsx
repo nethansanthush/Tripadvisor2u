@@ -20,9 +20,84 @@ function isIosSafariBrowser() {
   return isIos && isWebkit && !isOtherIosBrowser;
 }
 
+const pwaStore = {
+  deferredPrompt: null,
+  installed: isStandaloneMode(),
+  promptOutcome: null,
+  listeners: new Set(),
+  initialized: false,
+};
+
+function notifyPwaListeners() {
+  pwaStore.listeners.forEach((fn) => fn());
+}
+
+function initPwaStoreListeners() {
+  if (typeof window === 'undefined' || pwaStore.initialized) return;
+  pwaStore.initialized = true;
+
+  window.addEventListener('beforeinstallprompt', (event) => {
+    event.preventDefault();
+    pwaStore.deferredPrompt = event;
+    pwaStore.promptOutcome = null;
+    notifyPwaListeners();
+  });
+
+  window.addEventListener('appinstalled', () => {
+    pwaStore.installed = true;
+    pwaStore.deferredPrompt = null;
+    pwaStore.promptOutcome = 'accepted';
+    notifyPwaListeners();
+  });
+}
+
+initPwaStoreListeners();
+
+export async function triggerPwaInstallPrompt() {
+  const promptEvent = pwaStore.deferredPrompt;
+  if (!promptEvent) {
+    return { available: false, outcome: null };
+  }
+  try {
+    await promptEvent.prompt();
+    const choice = await promptEvent.userChoice;
+    const outcome = choice?.outcome === 'accepted' ? 'accepted' : 'dismissed';
+    pwaStore.promptOutcome = outcome;
+    if (outcome === 'accepted') {
+      pwaStore.installed = true;
+    }
+    return { available: true, outcome };
+  } catch {
+    return { available: false, outcome: null };
+  } finally {
+    pwaStore.deferredPrompt = null;
+    notifyPwaListeners();
+  }
+}
+
+export function usePwaInstall() {
+  const [, setTick] = useState(0);
+
+  useEffect(() => {
+    initPwaStoreListeners();
+    const sync = () => setTick((t) => t + 1);
+    pwaStore.listeners.add(sync);
+    return () => {
+      pwaStore.listeners.delete(sync);
+    };
+  }, []);
+
+  return {
+    installed: pwaStore.installed || isStandaloneMode(),
+    canPrompt: Boolean(pwaStore.deferredPrompt),
+    isIosSafari: isIosSafariBrowser(),
+    promptOutcome: pwaStore.promptOutcome,
+    promptInstall: triggerPwaInstallPrompt,
+  };
+}
+
 export function PwaInstallButton({ className = 'btn btn-secondary btn-sm', onInstalled }) {
-  const [deferredPrompt, setDeferredPrompt] = useState(null);
-  const [installed, setInstalled] = useState(() => isStandaloneMode());
+  const { installed, canPrompt, isIosSafari, promptInstall } = usePwaInstall();
   const [showIosTip, setShowIosTip] = useState(false);
   const [dismissed, setDismissed] = useState(() => {
     try {
@@ -32,47 +107,12 @@ export function PwaInstallButton({ className = 'btn btn-secondary btn-sm', onIns
     }
   });
 
-  const iosEligible = !deferredPrompt && !installed && !dismissed && isIosSafariBrowser();
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return undefined;
-
-    const handleBeforeInstallPrompt = (event) => {
-      event.preventDefault();
-      setDeferredPrompt(event);
-    };
-
-    const handleAppInstalled = () => {
-      setInstalled(true);
-      setDeferredPrompt(null);
-      setShowIosTip(false);
-      onInstalled?.();
-    };
-
-    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
-    window.addEventListener('appinstalled', handleAppInstalled);
-    return () => {
-      window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
-      window.removeEventListener('appinstalled', handleAppInstalled);
-    };
-  }, [onInstalled]);
-
   if (installed) return null;
 
-  if (deferredPrompt) {
+  if (canPrompt) {
     const handleInstallClick = async () => {
-      try {
-        await deferredPrompt.prompt();
-        const choice = await deferredPrompt.userChoice;
-        if (choice?.outcome === 'accepted') {
-          setInstalled(true);
-        }
-      } catch {
-        // Ignore cancelled prompt errors.
-      } finally {
-        setDeferredPrompt(null);
-        onInstalled?.();
-      }
+      await promptInstall();
+      onInstalled?.();
     };
 
     return (
@@ -89,7 +129,7 @@ export function PwaInstallButton({ className = 'btn btn-secondary btn-sm', onIns
     );
   }
 
-  if (iosEligible) {
+  if (isIosSafari && !dismissed) {
     return (
       <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
         <button
