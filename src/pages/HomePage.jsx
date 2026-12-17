@@ -12,6 +12,7 @@ import {
   HERO_SLIDES,
   HERO_SLIDE_INTERVAL_MS,
 } from '../components/HeroBackgroundSlideshow';
+import { PhotoLightbox } from '../components/PhotoLightbox';
 
 const POPULAR_DESTINATIONS = [
   { name: 'Nugegoda & Kotte', province: 'Western', district: 'Colombo', ds_division: 'Sri Jayawardenepura Kotte', town: 'Nugegoda', tag: 'Wetland Retreats & Dining' },
@@ -35,6 +36,7 @@ export function HomePage({ onEnquire, onBook }) {
   const [loc, setLoc] = useState({ province: '', district: '', ds_division: '', town: '', listing_id: '' });
   const [activeSlide, setActiveSlide] = useState(0);
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
+  const [partnerLightbox, setPartnerLightbox] = useState({ open: false, images: [], index: 0, title: '' });
 
   useEffect(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return undefined;
@@ -311,12 +313,26 @@ export function HomePage({ onEnquire, onBook }) {
                               background: 'var(--media-bg)',
                             }}
                           >
-                            <img
-                              src={assetUrl(photoUrl)}
-                              alt={`${partner.business_name} profile ${idx + 1}`}
-                              loading="lazy"
-                              style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                            />
+                            <button
+                              type="button"
+                              className="photo-trigger-btn"
+                              aria-label={`View ${partner.business_name} profile photo ${idx + 1}`}
+                              onClick={() =>
+                                setPartnerLightbox({
+                                  open: true,
+                                  images: visiblePhotos.slice(0, 3).map(assetUrl),
+                                  index: idx,
+                                  title: partner.business_name || 'Featured Business Partner',
+                                })
+                              }
+                            >
+                              <img
+                                src={assetUrl(photoUrl)}
+                                alt={`${partner.business_name} profile ${idx + 1}`}
+                                loading="lazy"
+                                style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                              />
+                            </button>
                           </div>
                         ))}
                       </div>
@@ -384,6 +400,14 @@ export function HomePage({ onEnquire, onBook }) {
       {renderSection('Curated Tours', 'Scenic rail journeys & heritage circuits across provinces', '/tours', byCategory('tours'))}
       {renderSection('Special Deals', 'Verified discounts & seasonal Sri Lankan travel packages', '/deals', deals, <Sparkles size={20} color="#d97706" />)}
       {renderSection('Highly Rated Listings', 'Top-reviewed stays, tours, transport & attractions', '/search?sort=rating', highlyRated, <Star size={20} color="#d97706" />)}
+
+      <PhotoLightbox
+        images={partnerLightbox.images}
+        initialIndex={partnerLightbox.index}
+        title={partnerLightbox.title}
+        isOpen={partnerLightbox.open}
+        onClose={() => setPartnerLightbox((prev) => ({ ...prev, open: false }))}
+      />
     </div>
   );
 }

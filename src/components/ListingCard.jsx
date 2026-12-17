@@ -1,10 +1,16 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { MapPin, Star, MessageCircle, CalendarCheck, Send, Sparkles, Building2 } from 'lucide-react';
 import { assetUrl, buildWhatsAppUrl, formatLkr } from '../lib/api';
+import { PhotoLightbox } from './PhotoLightbox';
 
 export function ListingCard({ listing, onEnquire, onBook }) {
-  const thumb = assetUrl(listing.images?.[0] || '/seed-images/hotel-colombo.svg');
+  const rawGallery = Array.isArray(listing.images) && listing.images.length > 0
+    ? listing.images
+    : ['/seed-images/hotel-colombo.svg'];
+  const galleryUrls = rawGallery.map(assetUrl);
+  const thumb = galleryUrls[0];
+  const [lightboxState, setLightboxState] = useState({ open: false, images: [], index: 0, title: '' });
   const displayName = listing.name || listing.transport_type || listing.category?.replace(/-/g, ' ') || 'Verified Listing';
   const locSummary = [listing.town, listing.district].filter(Boolean).join(', ');
   const subLocSummary = [listing.province, listing.ds_division].filter(Boolean).join(' • ');
@@ -22,7 +28,21 @@ export function ListingCard({ listing, onEnquire, onBook }) {
   return (
     <article className="listing-card">
       <div className="card-media">
-        <img src={thumb} alt={displayName} loading="lazy" />
+        <button
+          type="button"
+          className="photo-trigger-btn"
+          aria-label={`View photos for ${displayName}`}
+          onClick={() =>
+            setLightboxState({
+              open: true,
+              images: galleryUrls,
+              index: 0,
+              title: displayName,
+            })
+          }
+        >
+          <img src={thumb} alt={displayName} loading="lazy" />
+        </button>
         <div className="card-badges">
           <span className="badge badge-green">
             {listing.transport_type || listing.category.replace(/-/g, ' ')}
@@ -118,12 +138,26 @@ export function ListingCard({ listing, onEnquire, onBook }) {
                     background: 'var(--media-bg)',
                   }}
                 >
-                  <img
-                    src={assetUrl(photoUrl)}
-                    alt={`${ownerProfile?.business_name || displayName} profile ${idx + 1}`}
-                    loading="lazy"
-                    style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                  />
+                  <button
+                    type="button"
+                    className="photo-trigger-btn"
+                    aria-label={`View ${ownerProfile?.business_name || displayName} profile photo ${idx + 1}`}
+                    onClick={() =>
+                      setLightboxState({
+                        open: true,
+                        images: visibleOwnerPhotos.map(assetUrl),
+                        index: idx,
+                        title: ownerProfile?.business_name || displayName,
+                      })
+                    }
+                  >
+                    <img
+                      src={assetUrl(photoUrl)}
+                      alt={`${ownerProfile?.business_name || displayName} profile ${idx + 1}`}
+                      loading="lazy"
+                      style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                    />
+                  </button>
                 </div>
               ))}
             </div>
@@ -166,6 +200,14 @@ export function ListingCard({ listing, onEnquire, onBook }) {
           )}
         </div>
       </div>
+
+      <PhotoLightbox
+        images={lightboxState.images}
+        initialIndex={lightboxState.index}
+        title={lightboxState.title}
+        isOpen={lightboxState.open}
+        onClose={() => setLightboxState((prev) => ({ ...prev, open: false }))}
+      />
     </article>
   );
 }

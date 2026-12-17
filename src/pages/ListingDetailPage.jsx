@@ -1,9 +1,10 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { MapPin, Star, Phone, Mail, Globe, MessageCircle, CalendarCheck, Send, CheckCircle2, ArrowLeft, Heart, Building2 } from 'lucide-react';
+import { MapPin, Star, Phone, Mail, Globe, MessageCircle, CalendarCheck, Send, CheckCircle2, ArrowLeft, Heart, Building2, Maximize2 } from 'lucide-react';
 import { apiRequest, assetUrl, buildWhatsAppUrl, formatLkr } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { BrandLogo } from '../components/BrandLogo';
+import { PhotoLightbox } from '../components/PhotoLightbox';
 
 export function ListingDetailPage({ onEnquire, onBook }) {
   const { id } = useParams();
@@ -21,6 +22,7 @@ export function ListingDetailPage({ onEnquire, onBook }) {
   const [websiteDraft, setWebsiteDraft] = useState('');
   const [websiteMsg, setWebsiteMsg] = useState('');
   const [isFavorite, setIsFavorite] = useState(false);
+  const [lightboxState, setLightboxState] = useState({ open: false, images: [], index: 0, title: '' });
 
   const loadDetail = useCallback(() => {
     setLoading(true);
@@ -166,11 +168,29 @@ export function ListingDetailPage({ onEnquire, onBook }) {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))', gap: 20, marginBottom: 24 }}>
         <div className="panel" style={{ padding: 14 }}>
           <div style={{ borderRadius: 14, overflow: 'hidden', height: 320, background: 'var(--media-bg)' }}>
-            <img
-              src={images[activeImage] || images[0]}
-              alt={displayName}
-              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-            />
+            <button
+              type="button"
+              className="photo-trigger-btn"
+              aria-label={`Open ${displayName} photo ${activeImage + 1} of ${images.length} in fullscreen viewer`}
+              data-testid="listing-main-photo-trigger"
+              onClick={() =>
+                setLightboxState({
+                  open: true,
+                  images,
+                  index: activeImage,
+                  title: displayName,
+                })
+              }
+            >
+              <img
+                src={images[activeImage] || images[0]}
+                alt={displayName}
+                style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+              />
+              <span className="photo-trigger-hint" aria-hidden="true">
+                <Maximize2 size={15} />
+              </span>
+            </button>
           </div>
           {images.length > 1 && (
             <div style={{ display: 'flex', gap: 8, marginTop: 10, overflowX: 'auto' }}>
@@ -486,11 +506,25 @@ export function ListingDetailPage({ onEnquire, onBook }) {
                   key={`${imgUrl}_${idx}`}
                   style={{ borderRadius: 12, overflow: 'hidden', height: 180, background: 'var(--media-bg)', border: '1px solid var(--border-subtle)' }}
                 >
-                  <img
-                    src={assetUrl(imgUrl)}
-                    alt={`${ownerProfile.business_name || displayName} Business Profile ${idx + 1}`}
-                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                  />
+                  <button
+                    type="button"
+                    className="photo-trigger-btn"
+                    aria-label={`Open ${ownerProfile.business_name || displayName} business photo ${idx + 1} of ${ownerProfile.verified_photos.length} in fullscreen viewer`}
+                    onClick={() =>
+                      setLightboxState({
+                        open: true,
+                        images: ownerProfile.verified_photos.map(assetUrl),
+                        index: idx,
+                        title: ownerProfile.business_name || displayName,
+                      })
+                    }
+                  >
+                    <img
+                      src={assetUrl(imgUrl)}
+                      alt={`${ownerProfile.business_name || displayName} Business Profile ${idx + 1}`}
+                      style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                    />
+                  </button>
                 </div>
               ))}
             </div>
@@ -564,6 +598,13 @@ export function ListingDetailPage({ onEnquire, onBook }) {
             <Link to="/login" style={{ color: 'var(--green-bright)', textDecoration: 'underline' }}>Login</Link> to submit a verified review.
           </p>
         )}
+        <PhotoLightbox
+          images={lightboxState.images}
+          initialIndex={lightboxState.index}
+          title={lightboxState.title}
+          isOpen={lightboxState.open}
+          onClose={() => setLightboxState((prev) => ({ ...prev, open: false }))}
+        />
       </div>
     </div>
   );
