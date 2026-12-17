@@ -165,7 +165,7 @@ export function ListingDetailPage({ onEnquire, onBook }) {
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))', gap: 20, marginBottom: 24 }}>
         <div className="panel" style={{ padding: 14 }}>
-          <div style={{ borderRadius: 14, overflow: 'hidden', height: 320, background: '#040d08' }}>
+          <div style={{ borderRadius: 14, overflow: 'hidden', height: 320, background: 'var(--media-bg)' }}>
             <img
               src={images[activeImage] || images[0]}
               alt={displayName}
@@ -187,7 +187,7 @@ export function ListingDetailPage({ onEnquire, onBook }) {
                     overflow: 'hidden',
                     border: activeImage === idx ? '2px solid var(--green-bright)' : '1px solid var(--border-subtle)',
                     cursor: 'pointer',
-                    background: '#000',
+                    background: 'var(--media-bg)',
                     flexShrink: 0,
                   }}
                 >
@@ -208,13 +208,13 @@ export function ListingDetailPage({ onEnquire, onBook }) {
           <h1 style={{ margin: 0, fontSize: '1.85rem', lineHeight: 1.15 }}>{displayName}</h1>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: '#fde68a', fontWeight: 700 }}>
-              <Star size={15} fill="#fbbf24" color="#fbbf24" />
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: '#b45309', fontWeight: 700 }}>
+              <Star size={15} fill="#f59e0b" color="#d97706" />
               {Number(listing.rating_avg || 4.8).toFixed(1)} ({listing.review_count} reviews)
             </span>
             {shortLoc && (
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                <MapPin size={15} color="#34d399" />
+                <MapPin size={15} color="#059669" />
                 {shortLoc}
               </span>
             )}
@@ -231,7 +231,7 @@ export function ListingDetailPage({ onEnquire, onBook }) {
             </p>
           )}
 
-          <div style={{ padding: 14, borderRadius: 12, background: '#06140c', border: '1px solid var(--border-subtle)' }}>
+          <div style={{ padding: 14, borderRadius: 12, background: 'var(--surface-subtle)', border: '1px solid var(--border-subtle)' }}>
             <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Pricing & Availability</div>
             <div style={{ fontSize: '1.3rem', fontWeight: 800, color: 'var(--green-bright)', marginTop: 2 }}>
               {formatLkr(listing.price_lkr, listing.price_unit)}
@@ -242,7 +242,7 @@ export function ListingDetailPage({ onEnquire, onBook }) {
           </div>
 
           {listing.vehicle_specs && Object.keys(listing.vehicle_specs).length > 0 && (
-            <div style={{ padding: 14, borderRadius: 12, background: '#06140c', border: '1px solid var(--border-subtle)' }}>
+            <div style={{ padding: 14, borderRadius: 12, background: 'var(--surface-subtle)', border: '1px solid var(--border-subtle)' }}>
               <div style={{ fontSize: '0.78rem', color: 'var(--green-bright)', textTransform: 'uppercase', fontWeight: 700, marginBottom: 8 }}>
                 {listing.transport_type === 'Van Rentals' ? 'Van Rental Specifications' : 'Vehicle Specifications'}
               </div>
@@ -332,24 +332,24 @@ export function ListingDetailPage({ onEnquire, onBook }) {
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: '0.9rem' }}>
                 {listing.contact_phone && (
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                    <Phone size={15} color="#34d399" /> {listing.contact_phone}
+                    <Phone size={15} color="#059669" /> {listing.contact_phone}
                   </span>
                 )}
                 {listing.contact_email && (
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                    <Mail size={15} color="#34d399" /> {listing.contact_email}
+                    <Mail size={15} color="#059669" /> {listing.contact_email}
                   </span>
                 )}
                 {listing.whatsapp_number && (
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                    <MessageCircle size={15} color="#4ade80" /> WhatsApp: {listing.whatsapp_number}
+                    <MessageCircle size={15} color="#15803d" /> WhatsApp: {listing.whatsapp_number}
                   </span>
                 )}
                 {(listing.website_url || isOwnerOrAdmin) && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                        <Globe size={15} color="#34d399" />
+                        <Globe size={15} color="#059669" />
                         <span>Website: </span>
                         {listing.website_url ? (
                           <a
@@ -415,7 +415,7 @@ export function ListingDetailPage({ onEnquire, onBook }) {
           <h3 style={{ marginTop: 0 }}>Location Map</h3>
           {hasValidCoordinates ? (
             <>
-              <div style={{ borderRadius: 12, overflow: 'hidden', border: '1px solid var(--border-subtle)', height: 260, background: '#05110b' }}>
+              <div style={{ borderRadius: 12, overflow: 'hidden', border: '1px solid var(--border-subtle)', height: 260, background: 'var(--media-bg)' }}>
                 <iframe
                   title={`Map of ${displayName}`}
                   width="100%"
@@ -437,14 +437,14 @@ export function ListingDetailPage({ onEnquire, onBook }) {
                 border: '1px solid var(--border-subtle)',
                 minHeight: 140,
                 padding: 18,
-                background: '#05110b',
+                background: 'var(--surface-subtle)',
                 display: 'flex',
                 flexDirection: 'column',
                 justifyContent: 'center',
                 gap: 6,
               }}
             >
-              <strong style={{ color: '#e2e8f0' }}>Location coordinates unavailable</strong>
+              <strong style={{ color: 'var(--text-primary)' }}>Location coordinates unavailable</strong>
               <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--text-muted)' }}>
                 Exact map coordinates could not be determined for this location
                 {hasLocationFields ? ` (${[listing.town, listing.ds_division, listing.district, listing.province].filter(Boolean).join(', ')})` : ''}.
@@ -458,7 +458,7 @@ export function ListingDetailPage({ onEnquire, onBook }) {
         <div className="panel" style={{ marginBottom: 24, borderColor: 'var(--border-subtle)' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
             <h3 style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-              <Building2 size={18} color="#34d399" /> About the Business Owner
+              <Building2 size={18} color="#059669" /> About the Business Owner
             </h3>
             {ownerProfile.business_type && (
               <span className="badge badge-green">{ownerProfile.business_type}</span>
@@ -484,7 +484,7 @@ export function ListingDetailPage({ onEnquire, onBook }) {
               {ownerProfile.verified_photos.map((imgUrl, idx) => (
                 <div
                   key={`${imgUrl}_${idx}`}
-                  style={{ borderRadius: 12, overflow: 'hidden', height: 180, background: '#040d08', border: '1px solid var(--border-subtle)' }}
+                  style={{ borderRadius: 12, overflow: 'hidden', height: 180, background: 'var(--media-bg)', border: '1px solid var(--border-subtle)' }}
                 >
                   <img
                     src={assetUrl(imgUrl)}
@@ -503,7 +503,7 @@ export function ListingDetailPage({ onEnquire, onBook }) {
           <h3 style={{ marginTop: 0 }}>Active Verified Promotions</h3>
           <div className="grid-cards">
             {advertisements.map((ad) => (
-              <div key={ad.id} style={{ padding: 14, borderRadius: 12, background: '#06140c', border: '1px solid var(--border-subtle)' }}>
+              <div key={ad.id} style={{ padding: 14, borderRadius: 12, background: 'var(--surface-subtle)', border: '1px solid var(--border-subtle)' }}>
                 <span className="badge badge-amber">{ad.ad_type}</span>
                 <h4 style={{ margin: '8px 0 4px' }}>{ad.title}</h4>
                 <p style={{ margin: 0, fontSize: '0.86rem', color: 'var(--text-secondary)' }}>{ad.description}</p>
@@ -520,10 +520,10 @@ export function ListingDetailPage({ onEnquire, onBook }) {
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 20 }}>
             {reviews.map((r) => (
-              <div key={r.id} style={{ padding: 14, borderRadius: 12, background: '#06140c', border: '1px solid var(--border-subtle)' }}>
+              <div key={r.id} style={{ padding: 14, borderRadius: 12, background: 'var(--surface-subtle)', border: '1px solid var(--border-subtle)' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
                   <strong>{r.author_name}</strong>
-                  <span style={{ color: '#fde68a', fontWeight: 700 }}>{'★'.repeat(r.rating)} ({r.rating}/5)</span>
+                  <span style={{ color: '#b45309', fontWeight: 700 }}>{'★'.repeat(r.rating)} ({r.rating}/5)</span>
                 </div>
                 <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '0.9rem' }}>{r.comment}</p>
               </div>

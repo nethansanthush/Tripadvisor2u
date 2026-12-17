@@ -366,7 +366,7 @@ export function BookingModal({ listing, onClose }) {
                 onChange={(e) => setForm({ ...form, notes: e.target.value })}
               />
             </div>
-            <div style={{ padding: 12, borderRadius: 10, background: '#06140c', border: '1px solid var(--border-subtle)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+            <div style={{ padding: 12, borderRadius: 10, background: 'var(--surface-subtle)', border: '1px solid var(--border-subtle)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
               <span style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
                 Estimated Total ({listing.category === 'hotels' || listing.category === 'transport' ? `${nights} night(s)/day(s)` : `${guestCount} guest(s)`}
                 {listing.is_deal && listing.deal_discount_percent > 0 ? ` • ${listing.deal_discount_percent}% Deal Applied` : ''})

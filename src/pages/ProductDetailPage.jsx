@@ -100,7 +100,7 @@ export function ProductDetailPage() {
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))', gap: 20, marginBottom: 24 }}>
         <div className="panel" style={{ padding: 14 }}>
-          <div style={{ borderRadius: 14, overflow: 'hidden', height: 320, background: '#040d08' }}>
+          <div style={{ borderRadius: 14, overflow: 'hidden', height: 320, background: 'var(--media-bg)' }}>
             <img
               src={images[activeImage] || images[0]}
               alt={product.name}
@@ -122,7 +122,7 @@ export function ProductDetailPage() {
                     overflow: 'hidden',
                     border: activeImage === idx ? '2px solid var(--green-bright)' : '1px solid var(--border-subtle)',
                     cursor: 'pointer',
-                    background: '#000',
+                    background: 'var(--media-bg)',
                     flexShrink: 0,
                   }}
                 >
@@ -148,17 +148,17 @@ export function ProductDetailPage() {
             {product.description}
           </p>
 
-          <div style={{ padding: 14, borderRadius: 12, background: '#06140c', border: '1px solid var(--border-subtle)' }}>
+          <div style={{ padding: 14, borderRadius: 12, background: 'var(--surface-subtle)', border: '1px solid var(--border-subtle)' }}>
             <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Price & Stock</div>
             <div style={{ fontSize: '1.35rem', fontWeight: 800, color: 'var(--green-bright)', marginTop: 2 }}>
               {formatLkr(product.price_lkr, product.price_unit)}
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, marginTop: 6, fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                <Package size={14} color="#34d399" /> Quantity Available: <strong>{product.quantity}</strong>
+                <Package size={14} color="#059669" /> Quantity Available: <strong>{product.quantity}</strong>
               </span>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                <Truck size={14} color="#34d399" /> {product.pickup_or_delivery || 'Islandwide Delivery & Shop Pickup'}
+                <Truck size={14} color="#059669" /> {product.pickup_or_delivery || 'Islandwide Delivery & Shop Pickup'}
               </span>
             </div>
           </div>

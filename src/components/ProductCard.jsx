@@ -36,7 +36,7 @@ export function ProductCard({ product, onEnquire, isFavorite = false, onToggleFa
       <div className="card-body">
         <div className="card-meta">
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-            <Store size={13} color="#34d399" />
+            <Store size={13} color="#059669" />
             {product.shop_id ? (
               <Link to={`/marketplace/shop/${product.shop_id}`} style={{ color: 'var(--text-secondary)', textDecoration: 'underline' }}>
                 {product.shop_name || 'Verified Shop'}
@@ -46,7 +46,7 @@ export function ProductCard({ product, onEnquire, isFavorite = false, onToggleFa
             )}
           </span>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-            <Package size={13} color="#34d399" />
+            <Package size={13} color="#059669" />
             Qty: {product.quantity ?? 0}
           </span>
         </div>
@@ -54,7 +54,7 @@ export function ProductCard({ product, onEnquire, isFavorite = false, onToggleFa
         <h3 className="card-title">{product.name}</h3>
         {(product.shop_town || product.shop_district) && (
           <p style={{ margin: 0, fontSize: '0.75rem', color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-            <MapPin size={12} color="#34d399" />
+            <MapPin size={12} color="#059669" />
             {[product.shop_town, product.shop_district, product.shop_province].filter(Boolean).join(', ')}
           </p>
         )}

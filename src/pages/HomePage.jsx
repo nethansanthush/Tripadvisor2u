@@ -5,6 +5,7 @@ import { apiRequest, assetUrl, TRANSPORT_TYPES } from '../lib/api';
 import { BrandLogo } from '../components/BrandLogo';
 import { LocationCascader } from '../components/LocationCascader';
 import { ListingCard } from '../components/ListingCard';
+import { HorizontalAdBanner, FeaturedAdCardsRow } from '../components/AdvertisementSlots';
 
 const POPULAR_DESTINATIONS = [
   { name: 'Nugegoda & Kotte', province: 'Western', district: 'Colombo', ds_division: 'Sri Jayawardenepura Kotte', town: 'Nugegoda', tag: 'Wetland Retreats & Dining' },
@@ -113,7 +114,7 @@ export function HomePage({ onEnquire, onBook }) {
             hire licensed drivers, or connect directly on WhatsApp.
           </p>
 
-          <form onSubmit={handleSearchSubmit} className="panel" style={{ padding: 18, background: 'rgba(4, 12, 8, 0.85)' }}>
+          <form onSubmit={handleSearchSubmit} className="panel" style={{ padding: 18, background: '#ffffff', borderColor: '#e2e8f0' }}>
             <div className="form-grid" style={{ marginBottom: 12 }}>
               <div className="field field-wide">
                 <label>Search Hotels, Places, Transport, Tours, Towns or Businesses</label>
@@ -152,47 +153,18 @@ export function HomePage({ onEnquire, onBook }) {
         </div>
       </section>
 
-      {ads.length > 0 && (
-        <section className="section" style={{ paddingTop: 6 }}>
-          <div className="section-head">
-            <div>
-              <h2 className="section-title">Approved Featured Promotions</h2>
-              <p className="section-sub">Admin-verified seasonal offers and spotlight partners</p>
-            </div>
-            <Link to="/deals" className="btn btn-secondary btn-sm">
-              View Deals <ArrowRight size={14} />
-            </Link>
-          </div>
-          <div className="grid-cards" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))' }}>
-            {ads.slice(0, 3).map((ad) => (
-              <div key={ad.id} className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 10, borderColor: 'var(--border-strong)' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-                  <span className="badge badge-green">{ad.ad_type}</span>
-                  {ad.discount_text && <span className="badge badge-amber">{ad.discount_text}</span>}
-                </div>
-                <h3 style={{ margin: 0, fontSize: '1.1rem' }}>{ad.title}</h3>
-                <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--text-secondary)' }}>{ad.description}</p>
-                <div style={{ marginTop: 'auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                  <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-                    {ad.target_province || 'Islandwide'} {ad.target_district ? `• ${ad.target_district}` : ''}
-                  </span>
-                  {ad.listing_id && (
-                    <Link to={`/listing/${ad.listing_id}`} className="btn btn-primary btn-sm">
-                      View Offer
-                    </Link>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
+      <HorizontalAdBanner
+        ad={ads[0] || null}
+        eyebrow="Featured Sri Lanka Promotion"
+        showEmptyState
+        testId="top-horizontal-ad-banner"
+      />
 
       <section className="section">
         <div className="section-head">
           <div>
             <h2 className="section-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Compass size={20} color="#34d399" /> Popular Destinations in Sri Lanka
+              <Compass size={20} color="#059669" /> Popular Destinations in Sri Lanka
             </h2>
             <p className="section-sub">Jump directly to curated listings in top provinces, towns, and heritage hubs</p>
           </div>
@@ -204,19 +176,13 @@ export function HomePage({ onEnquire, onBook }) {
             if (d.district) p.set('district', d.district);
             if (d.ds_division) p.set('ds_division', d.ds_division);
             if (d.town) p.set('town', d.town);
-            const validFeaturedPartners = featuredPartners.filter(
-    (partner) =>
-      partner &&
-      partner.primary_listing_id &&
-      (partner.business_name || (Array.isArray(partner.verified_photos) && partner.verified_photos.length > 0))
-  );
 
-  return (
+            return (
               <Link
                 key={d.name}
                 to={`/search?${p.toString()}`}
                 className="panel"
-                style={{ padding: 16, transition: 'border-color 0.2s', display: 'flex', flexDirection: 'column', gap: 4 }}
+                style={{ padding: 16, transition: 'border-color 0.2s, box-shadow 0.2s', display: 'flex', flexDirection: 'column', gap: 4 }}
               >
                 <span style={{ fontSize: '0.72rem', color: 'var(--green-bright)', fontWeight: 700, textTransform: 'uppercase' }}>
                   {d.province}
@@ -234,7 +200,7 @@ export function HomePage({ onEnquire, onBook }) {
           <div className="section-head">
             <div>
               <h2 className="section-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <Building2 size={20} color="#34d399" />
+                <Building2 size={20} color="#059669" />
                 Featured Business Partners
               </h2>
               <p className="section-sub">
@@ -253,14 +219,8 @@ export function HomePage({ onEnquire, onBook }) {
               const visiblePhotos = Array.isArray(partner.verified_photos)
                 ? partner.verified_photos
                 : [];
-              const validFeaturedPartners = featuredPartners.filter(
-    (partner) =>
-      partner &&
-      partner.primary_listing_id &&
-      (partner.business_name || (Array.isArray(partner.verified_photos) && partner.verified_photos.length > 0))
-  );
 
-  return (
+              return (
                 <article key={partner.id} className="listing-card" data-testid="featured-partner-card">
                   <div className="card-body">
                     <div className="card-meta" style={{ flexWrap: 'wrap' }}>
@@ -275,7 +235,7 @@ export function HomePage({ onEnquire, onBook }) {
                     </div>
 
                     <h3 className="card-title" style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-                      <Building2 size={16} color="#34d399" style={{ flexShrink: 0 }} />
+                      <Building2 size={16} color="#059669" style={{ flexShrink: 0 }} />
                       <span>{partner.business_name}</span>
                     </h3>
 
@@ -290,7 +250,7 @@ export function HomePage({ onEnquire, onBook }) {
                           gap: 5,
                         }}
                       >
-                        <MapPin size={13} color="#34d399" style={{ flexShrink: 0 }} />
+                        <MapPin size={13} color="#059669" style={{ flexShrink: 0 }} />
                         <span>{locParts.join(' • ')}</span>
                       </p>
                     )}
@@ -316,7 +276,7 @@ export function HomePage({ onEnquire, onBook }) {
                               borderRadius: 8,
                               overflow: 'hidden',
                               border: '1px solid var(--border-subtle)',
-                              background: '#040d08',
+                              background: 'var(--media-bg)',
                             }}
                           >
                             <img
@@ -350,6 +310,9 @@ export function HomePage({ onEnquire, onBook }) {
 
       {renderSection('Recommended Hotels', 'Boutique lakeside pavilions, mountain chalets & heritage villas', '/hotels', byCategory('hotels'))}
       {renderSection('Restaurants', 'Authentic Sri Lankan spice verandahs, seafood decks & royal cuisine', '/restaurants', byCategory('restaurants'))}
+
+      <FeaturedAdCardsRow ads={ads.slice(0, 3)} />
+
       {renderSection('Things to Do', 'Dawn leopard safaris, ethical whale voyages & highland tea trails', '/things-to-do', byCategory('things-to-do'))}
       {renderSection('Attractions / Places', 'UNESCO citadels, sacred temples & coastal Dutch forts', '/attractions', byCategory('attractions'))}
 
@@ -377,9 +340,18 @@ export function HomePage({ onEnquire, onBook }) {
         </div>
       </section>
 
+      {ads.length >= 2 && (
+        <HorizontalAdBanner
+          ad={ads[1]}
+          eyebrow="Featured Islandwide Partner"
+          showEmptyState={false}
+          testId="lower-horizontal-ad-banner"
+        />
+      )}
+
       {renderSection('Curated Tours', 'Scenic rail journeys & heritage circuits across provinces', '/tours', byCategory('tours'))}
-      {renderSection('Special Deals', 'Verified discounts & seasonal Sri Lankan travel packages', '/deals', deals, <Sparkles size={20} color="#fbbf24" />)}
-      {renderSection('Highly Rated Listings', 'Top-reviewed stays, tours, transport & attractions', '/search?sort=rating', highlyRated, <Star size={20} color="#fbbf24" />)}
+      {renderSection('Special Deals', 'Verified discounts & seasonal Sri Lankan travel packages', '/deals', deals, <Sparkles size={20} color="#d97706" />)}
+      {renderSection('Highly Rated Listings', 'Top-reviewed stays, tours, transport & attractions', '/search?sort=rating', highlyRated, <Star size={20} color="#d97706" />)}
     </div>
   );
 }

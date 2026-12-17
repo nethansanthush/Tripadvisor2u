@@ -866,7 +866,7 @@ export function OwnerDashboard() {
               style={{
                 padding: 16,
                 borderRadius: 12,
-                background: '#06140c',
+                background: 'var(--surface-subtle)',
                 border: '1px solid var(--border-strong)',
                 display: 'flex',
                 flexDirection: 'column',
@@ -1121,7 +1121,7 @@ export function OwnerDashboard() {
                   `Hello ${b.customer_name}, regarding your A to Z Tour Guide booking #${b.id} at "${b.listing_name}" (${b.check_in_date}).`
                 );
                 return (
-                  <div key={b.id} style={{ padding: 14, borderRadius: 12, background: '#06140c', border: '1px solid var(--border-subtle)' }}>
+                  <div key={b.id} style={{ padding: 14, borderRadius: 12, background: 'var(--surface-subtle)', border: '1px solid var(--border-subtle)' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
                       <div>
                         <span className={`badge ${b.status === 'CONFIRMED' ? 'badge-green' : b.status === 'CANCELLED' ? 'badge-rose' : 'badge-amber'}`}>
@@ -1731,13 +1731,13 @@ export function OwnerDashboard() {
           </div>
 
           {!ownerProfile ? (
-            <div style={{ padding: 14, borderRadius: 12, background: '#06140c', border: '1px solid var(--border-subtle)', color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
+            <div style={{ padding: 14, borderRadius: 12, background: 'var(--surface-subtle)', border: '1px solid var(--border-subtle)', color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
               {user.role === 'admin'
                 ? 'Logged in as Platform Admin. Individual Business Owner profile photos are reviewed in Admin Dashboard → Users.'
                 : 'Your Business Profile record has not been created yet. Upload any Business Profile Photo below to initialize it.'}
             </div>
           ) : (
-            <div style={{ padding: 16, borderRadius: 12, background: '#06140c', border: '1px solid var(--border-subtle)', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: 12, fontSize: '0.9rem' }}>
+            <div style={{ padding: 16, borderRadius: 12, background: 'var(--surface-subtle)', border: '1px solid var(--border-subtle)', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: 12, fontSize: '0.9rem' }}>
               <div>
                 <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>Business Name</div>
                 <strong>{ownerProfile.business_name || '—'}</strong>
@@ -1781,7 +1781,7 @@ export function OwnerDashboard() {
                       style={{
                         padding: 14,
                         borderRadius: 12,
-                        background: '#06140c',
+                        background: 'var(--surface-subtle)',
                         border: '1px solid var(--border-subtle)',
                         display: 'flex',
                         flexDirection: 'column',
@@ -1800,7 +1800,7 @@ export function OwnerDashboard() {
                           height: 150,
                           borderRadius: 10,
                           overflow: 'hidden',
-                          background: '#020805',
+                          background: 'var(--media-bg)',
                           border: '1px dashed var(--border-subtle)',
                           display: 'flex',
                           alignItems: 'center',

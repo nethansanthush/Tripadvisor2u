@@ -51,7 +51,7 @@ export function Footer() {
               <span><strong>Nilanpriya Dissanayaka</strong></span>
               <a href="mailto:nilan1616@gmail.com" style={{ color: 'var(--green-bright)' }}>nilan1616@gmail.com</a>
               <a href="tel:+94712336222">Call: +94712336222</a>
-              <a href="https://wa.me/94775554515" target="_blank" rel="noopener noreferrer" style={{ color: '#4ade80' }}>
+              <a href="https://wa.me/94775554515" target="_blank" rel="noopener noreferrer" style={{ color: '#15803d', fontWeight: 600 }}>
                 WhatsApp: +94775554515
               </a>
             </div>

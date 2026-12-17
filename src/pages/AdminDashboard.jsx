@@ -75,7 +75,7 @@ function ListingVisibilityControls({ listing, onToggle }) {
         marginTop: 12,
         padding: 14,
         borderRadius: 12,
-        background: '#040d08',
+        background: '#ffffff',
         border: '1px solid var(--border-strong)',
         display: 'flex',
         flexDirection: 'column',
@@ -105,7 +105,7 @@ function ListingVisibilityControls({ listing, onToggle }) {
                 gap: 8,
                 padding: '8px 10px',
                 borderRadius: 8,
-                background: '#06140c',
+                background: 'var(--surface-subtle)',
                 border: '1px solid var(--border-subtle)',
               }}
             >
@@ -159,7 +159,7 @@ function ListingVisibilityControls({ listing, onToggle }) {
                   style={{
                     padding: 10,
                     borderRadius: 10,
-                    background: '#06140c',
+                    background: 'var(--surface-subtle)',
                     border: `1px solid ${isPhotoShown ? 'var(--border-subtle)' : 'rgba(244, 63, 94, 0.45)'}`,
                     display: 'flex',
                     flexDirection: 'column',
@@ -293,7 +293,7 @@ export function AdminDashboard() {
       <div className="container section" style={{ maxWidth: 620 }}>
         <div className="panel" style={{ borderColor: 'rgba(244, 63, 94, 0.45)' }}>
           <BrandLogo subtitle="Protected Admin Route" to="/" />
-          <h1 style={{ marginTop: 16, color: '#fda4af' }}>403 — Admin Access Restricted</h1>
+          <h1 style={{ marginTop: 16, color: '#be123c' }}>403 — Admin Access Restricted</h1>
           <p style={{ color: 'var(--text-secondary)' }}>
             {user
               ? `Signed in as "${user.email}" with role "${user.role}". Only Admin accounts can access Admin approvals, customer WhatsApp enquiries, and platform controls.`
@@ -778,7 +778,7 @@ export function AdminDashboard() {
           <BrandLogo subtitle="Admin Verification Portal" to={null} />
           <div>
             <h1 className="section-title" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
-              <ShieldCheck size={22} color="#34d399" /> Platform Admin Dashboard
+              <ShieldCheck size={22} color="#059669" /> Platform Admin Dashboard
             </h1>
             <p className="section-sub">
               Admin: <strong>{user.name}</strong> ({user.email}) • Call: {user.phone || '+94712336222'} • WhatsApp: {user.whatsapp || '+94775554515'}
@@ -794,31 +794,31 @@ export function AdminDashboard() {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(155px, 1fr))', gap: 12, marginBottom: 20 }}>
           <div className="panel" style={{ padding: 14 }}>
             <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>Pending Users</div>
-            <strong style={{ fontSize: '1.45rem', color: '#fcd34d' }}>{pendingUsers.length}</strong>
+            <strong style={{ fontSize: '1.45rem', color: '#b45309' }}>{pendingUsers.length}</strong>
           </div>
           <div className="panel" style={{ padding: 14 }}>
             <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>Pending Listings</div>
-            <strong style={{ fontSize: '1.45rem', color: '#fcd34d' }}>{pendingListings.length}</strong>
+            <strong style={{ fontSize: '1.45rem', color: '#b45309' }}>{pendingListings.length}</strong>
           </div>
           <div className="panel" style={{ padding: 14 }}>
             <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>Pending Ads</div>
-            <strong style={{ fontSize: '1.45rem', color: '#fcd34d' }}>{pendingAds.length}</strong>
+            <strong style={{ fontSize: '1.45rem', color: '#b45309' }}>{pendingAds.length}</strong>
           </div>
           <div className="panel" style={{ padding: 14 }}>
             <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>Pending Shops</div>
-            <strong style={{ fontSize: '1.45rem', color: '#fcd34d' }}>{pendingShops.length}</strong>
+            <strong style={{ fontSize: '1.45rem', color: '#b45309' }}>{pendingShops.length}</strong>
           </div>
           <div className="panel" style={{ padding: 14 }}>
             <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>Pending Products</div>
-            <strong style={{ fontSize: '1.45rem', color: '#fcd34d' }}>{pendingProducts.length}</strong>
+            <strong style={{ fontSize: '1.45rem', color: '#b45309' }}>{pendingProducts.length}</strong>
           </div>
           <div className="panel" style={{ padding: 14 }}>
             <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>Saved Bookings</div>
-            <strong style={{ fontSize: '1.45rem', color: '#34d399' }}>{data.bookings.length}</strong>
+            <strong style={{ fontSize: '1.45rem', color: '#059669' }}>{data.bookings.length}</strong>
           </div>
           <div className="panel" style={{ padding: 14 }}>
             <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>Enquiries (All)</div>
-            <strong style={{ fontSize: '1.45rem', color: '#34d399' }}>
+            <strong style={{ fontSize: '1.45rem', color: '#059669' }}>
               {data.enquiries.length + (data.productEnquiries?.length || 0)}
             </strong>
           </div>
@@ -896,7 +896,7 @@ export function AdminDashboard() {
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             {filteredUsers.map((u) => (
-              <div key={u.id} style={{ padding: 14, borderRadius: 12, background: '#06140c', border: '1px solid var(--border-subtle)' }}>
+              <div key={u.id} style={{ padding: 14, borderRadius: 12, background: 'var(--surface-subtle)', border: '1px solid var(--border-subtle)' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
                   <div>
                     <span className={`badge ${statusBadge(u.status)}`}>{u.status}</span>{' '}
@@ -911,7 +911,7 @@ export function AdminDashboard() {
                           marginTop: 10,
                           padding: 12,
                           borderRadius: 10,
-                          background: '#040d08',
+                          background: '#ffffff',
                           border: '1px solid var(--border-subtle)',
                           fontSize: '0.84rem',
                         }}
@@ -953,7 +953,7 @@ export function AdminDashboard() {
                                   style={{
                                     padding: 10,
                                     borderRadius: 10,
-                                    background: '#06140c',
+                                    background: 'var(--surface-subtle)',
                                     border: `1px solid ${isShown ? 'var(--border-subtle)' : 'rgba(244, 63, 94, 0.4)'}`,
                                     display: 'flex',
                                     flexDirection: 'column',
@@ -971,7 +971,7 @@ export function AdminDashboard() {
                                       height: 90,
                                       borderRadius: 8,
                                       overflow: 'hidden',
-                                      background: '#020805',
+                                      background: 'var(--media-bg)',
                                       display: 'flex',
                                       alignItems: 'center',
                                       justifyContent: 'center',
@@ -1035,7 +1035,7 @@ export function AdminDashboard() {
                             marginTop: 10,
                             padding: 12,
                             borderRadius: 10,
-                            background: '#040d08',
+                            background: '#ffffff',
                             border: '1px solid var(--border-subtle)',
                             display: 'flex',
                             flexWrap: 'wrap',
@@ -1195,7 +1195,7 @@ export function AdminDashboard() {
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               {pendingListings.map((l) => (
-                <div key={l.id} style={{ padding: 16, borderRadius: 14, background: '#06140c', border: '1px solid var(--border-subtle)' }}>
+                <div key={l.id} style={{ padding: 16, borderRadius: 14, background: 'var(--surface-subtle)', border: '1px solid var(--border-subtle)' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
                     <div>
                       <span className="badge badge-amber">{l.status}</span>{' '}
@@ -1254,7 +1254,7 @@ export function AdminDashboard() {
                         ) : null}
                       </p>
                       {l.vehicle_specs && Object.keys(l.vehicle_specs).length > 0 && (
-                        <div style={{ padding: 10, borderRadius: 10, background: '#040d08', border: '1px solid var(--border-subtle)', marginBottom: 10, fontSize: '0.84rem' }}>
+                        <div style={{ padding: 10, borderRadius: 10, background: '#ffffff', border: '1px solid var(--border-subtle)', marginBottom: 10, fontSize: '0.84rem' }}>
                           <strong style={{ color: 'var(--green-bright)' }}>
                             {l.transport_type === 'Van Rentals' ? 'Van Rental Specifications' : 'Vehicle Specifications'}
                           </strong>
@@ -1306,7 +1306,7 @@ export function AdminDashboard() {
           <h2 style={{ marginTop: 0 }}>Advertisement & Promotion Queue</h2>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             {(data?.advertisements || []).map((a) => (
-              <div key={a.id} style={{ padding: 16, borderRadius: 14, background: '#06140c', border: '1px solid var(--border-subtle)' }}>
+              <div key={a.id} style={{ padding: 16, borderRadius: 14, background: 'var(--surface-subtle)', border: '1px solid var(--border-subtle)' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
                   <div>
                     <span className={`badge ${statusBadge(a.status)}`}>{a.status}</span>{' '}
@@ -1364,7 +1364,7 @@ export function AdminDashboard() {
           </div>
 
           {editingShop && (
-            <form onSubmit={handleSaveShopEdit} className="panel" style={{ marginBottom: 16, background: '#040c08', borderColor: 'var(--border-strong)', display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <form onSubmit={handleSaveShopEdit} className="panel" style={{ marginBottom: 16, background: 'var(--surface-subtle)', borderColor: 'var(--border-strong)', display: 'flex', flexDirection: 'column', gap: 10 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <h3 style={{ margin: 0 }}>Edit Shop #{editingShop.id}</h3>
                 <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEditingShop(null)}>Cancel</button>
@@ -1409,7 +1409,7 @@ export function AdminDashboard() {
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               {filteredShops.map((s) => (
-                <div key={s.id} style={{ padding: 16, borderRadius: 14, background: '#06140c', border: '1px solid var(--border-subtle)' }}>
+                <div key={s.id} style={{ padding: 16, borderRadius: 14, background: 'var(--surface-subtle)', border: '1px solid var(--border-subtle)' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
                     <div>
                       <span className={`badge ${statusBadge(s.status)}`}>{s.status}</span>{' '}
@@ -1487,7 +1487,7 @@ export function AdminDashboard() {
           </div>
 
           {editingProduct && (
-            <form onSubmit={handleSaveProductEdit} className="panel" style={{ marginBottom: 16, background: '#040c08', borderColor: 'var(--border-strong)', display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <form onSubmit={handleSaveProductEdit} className="panel" style={{ marginBottom: 16, background: 'var(--surface-subtle)', borderColor: 'var(--border-strong)', display: 'flex', flexDirection: 'column', gap: 10 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <h3 style={{ margin: 0 }}>Edit Product #{editingProduct.id}</h3>
                 <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEditingProduct(null)}>Cancel</button>
@@ -1544,7 +1544,7 @@ export function AdminDashboard() {
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               {filteredProducts.map((p) => (
-                <div key={p.id} style={{ padding: 16, borderRadius: 14, background: '#06140c', border: '1px solid var(--border-subtle)' }}>
+                <div key={p.id} style={{ padding: 16, borderRadius: 14, background: 'var(--surface-subtle)', border: '1px solid var(--border-subtle)' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
                     <div>
                       <span className={`badge ${statusBadge(p.status)}`}>{p.status}</span>{' '}
@@ -1992,7 +1992,7 @@ export function AdminDashboard() {
               Preview each housekeeping target first and confirm with <code>DELETE</code>. Active reset tokens, unread recent notifications (&lt; 30 days), referenced uploads, and <code>/seed-images/*</code> are strictly protected.
             </p>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: 14 }}>
-              <div style={{ padding: 16, borderRadius: 12, background: '#06140c', border: '1px solid var(--border-subtle)', display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ padding: 16, borderRadius: 12, background: 'var(--surface-subtle)', border: '1px solid var(--border-subtle)', display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <div>
                   <h3 style={{ margin: '0 0 4px', fontSize: '1rem' }}>Orphaned Uploads (&gt; 24h)</h3>
                   <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
@@ -2020,7 +2020,7 @@ export function AdminDashboard() {
                 </button>
               </div>
 
-              <div style={{ padding: 16, borderRadius: 12, background: '#06140c', border: '1px solid var(--border-subtle)', display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ padding: 16, borderRadius: 12, background: 'var(--surface-subtle)', border: '1px solid var(--border-subtle)', display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <div>
                   <h3 style={{ margin: '0 0 4px', fontSize: '1rem' }}>Expired / Used Reset Tokens</h3>
                   <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
@@ -2046,7 +2046,7 @@ export function AdminDashboard() {
                 </button>
               </div>
 
-              <div style={{ padding: 16, borderRadius: 12, background: '#06140c', border: '1px solid var(--border-subtle)', display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ padding: 16, borderRadius: 12, background: 'var(--surface-subtle)', border: '1px solid var(--border-subtle)', display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <div>
                   <h3 style={{ margin: '0 0 4px', fontSize: '1rem' }}>Read / Old Notifications</h3>
                   <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
@@ -2314,35 +2314,35 @@ export function AdminDashboard() {
               Phase A read-only inventory. Rejected accounts and pending/rejected listings, shops, and products are reviewed individually in their dedicated moderation tabs.
             </p>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 12 }}>
-              <div style={{ padding: 14, borderRadius: 12, background: '#06140c', border: '1px solid var(--border-subtle)' }}>
+              <div style={{ padding: 14, borderRadius: 12, background: 'var(--surface-subtle)', border: '1px solid var(--border-subtle)' }}>
                 <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Rejected Customers</div>
-                <strong style={{ fontSize: '1.35rem', color: '#fda4af' }}>{cleanupSummary?.rejected_customers ?? 0}</strong>
+                <strong style={{ fontSize: '1.35rem', color: '#be123c' }}>{cleanupSummary?.rejected_customers ?? 0}</strong>
                 <div style={{ marginTop: 8 }}>
                   <button type="button" className="btn btn-secondary btn-sm" onClick={() => switchTab('users')}>Open Users</button>
                 </div>
               </div>
-              <div style={{ padding: 14, borderRadius: 12, background: '#06140c', border: '1px solid var(--border-subtle)' }}>
+              <div style={{ padding: 14, borderRadius: 12, background: 'var(--surface-subtle)', border: '1px solid var(--border-subtle)' }}>
                 <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Rejected Business Owners</div>
-                <strong style={{ fontSize: '1.35rem', color: '#fda4af' }}>{cleanupSummary?.rejected_business_owners ?? 0}</strong>
+                <strong style={{ fontSize: '1.35rem', color: '#be123c' }}>{cleanupSummary?.rejected_business_owners ?? 0}</strong>
                 <div style={{ marginTop: 8 }}>
                   <button type="button" className="btn btn-secondary btn-sm" onClick={() => switchTab('users')}>Open Users</button>
                 </div>
               </div>
-              <div style={{ padding: 14, borderRadius: 12, background: '#06140c', border: '1px solid var(--border-subtle)' }}>
+              <div style={{ padding: 14, borderRadius: 12, background: 'var(--surface-subtle)', border: '1px solid var(--border-subtle)' }}>
                 <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Pending / Rejected Listings</div>
                 <strong style={{ fontSize: '1.35rem', color: '#fbbf24' }}>{cleanupSummary?.pending_or_rejected_listings ?? 0}</strong>
                 <div style={{ marginTop: 8 }}>
                   <button type="button" className="btn btn-secondary btn-sm" onClick={() => switchTab('all-listings')}>Open Listings</button>
                 </div>
               </div>
-              <div style={{ padding: 14, borderRadius: 12, background: '#06140c', border: '1px solid var(--border-subtle)' }}>
+              <div style={{ padding: 14, borderRadius: 12, background: 'var(--surface-subtle)', border: '1px solid var(--border-subtle)' }}>
                 <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Pending / Rejected Shops</div>
                 <strong style={{ fontSize: '1.35rem', color: '#fbbf24' }}>{cleanupSummary?.pending_or_rejected_shops ?? 0}</strong>
                 <div style={{ marginTop: 8 }}>
                   <button type="button" className="btn btn-secondary btn-sm" onClick={() => switchTab('shops')}>Open Shops</button>
                 </div>
               </div>
-              <div style={{ padding: 14, borderRadius: 12, background: '#06140c', border: '1px solid var(--border-subtle)' }}>
+              <div style={{ padding: 14, borderRadius: 12, background: 'var(--surface-subtle)', border: '1px solid var(--border-subtle)' }}>
                 <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Pending / Rejected Products</div>
                 <strong style={{ fontSize: '1.35rem', color: '#fbbf24' }}>{cleanupSummary?.pending_or_rejected_products ?? 0}</strong>
                 <div style={{ marginTop: 8 }}>
@@ -2359,13 +2359,13 @@ export function AdminDashboard() {
           <h2 style={{ marginTop: 0 }}>Live Backend, Database & External Integration Status</h2>
           <pre
             style={{
-              background: '#040c08',
+              background: 'var(--surface-subtle)',
               border: '1px solid var(--border-subtle)',
               borderRadius: 12,
               padding: 16,
               overflowX: 'auto',
               fontSize: '0.84rem',
-              color: '#a7f3d0',
+              color: '#047857',
             }}
           >
             {JSON.stringify(integrations, null, 2)}
@@ -2388,7 +2388,7 @@ export function AdminDashboard() {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
               <h2
                 id="permanent-delete-title"
-                style={{ margin: 0, color: '#fecdd3', display: 'flex', alignItems: 'center', gap: 8, fontSize: '1.15rem' }}
+                style={{ margin: 0, color: '#be123c', display: 'flex', alignItems: 'center', gap: 8, fontSize: '1.15rem' }}
               >
                 <AlertTriangle size={20} color="#f43f5e" /> PERMANENTLY DELETE BUSINESS OWNER
               </h2>
@@ -2418,7 +2418,7 @@ export function AdminDashboard() {
                   style={{
                     padding: 12,
                     borderRadius: 10,
-                    background: '#050e09',
+                    background: 'var(--surface-subtle)',
                     border: '1px solid var(--border-subtle)',
                     fontSize: '0.86rem',
                     display: 'flex',
@@ -2441,11 +2441,11 @@ export function AdminDashboard() {
                     fontSize: '0.82rem',
                   }}
                 >
-                  <div style={{ padding: 10, borderRadius: 8, background: '#05120b', border: '1px solid var(--border-subtle)' }}>
+                  <div style={{ padding: 10, borderRadius: 8, background: 'var(--surface-subtle)', border: '1px solid var(--border-subtle)' }}>
                     <div style={{ color: 'var(--text-muted)' }}>Listings</div>
                     <strong>{deleteModal.preview?.summary?.listingsCount ?? 0}</strong>
                   </div>
-                  <div style={{ padding: 10, borderRadius: 8, background: '#05120b', border: '1px solid var(--border-subtle)' }}>
+                  <div style={{ padding: 10, borderRadius: 8, background: 'var(--surface-subtle)', border: '1px solid var(--border-subtle)' }}>
                     <div style={{ color: 'var(--text-muted)' }}>Bookings</div>
                     <strong>
                       {deleteModal.preview?.summary?.bookingsCount ?? 0}
@@ -2454,19 +2454,19 @@ export function AdminDashboard() {
                         : ''}
                     </strong>
                   </div>
-                  <div style={{ padding: 10, borderRadius: 8, background: '#05120b', border: '1px solid var(--border-subtle)' }}>
+                  <div style={{ padding: 10, borderRadius: 8, background: 'var(--surface-subtle)', border: '1px solid var(--border-subtle)' }}>
                     <div style={{ color: 'var(--text-muted)' }}>Shops</div>
                     <strong>{deleteModal.preview?.summary?.shopsCount ?? 0}</strong>
                   </div>
-                  <div style={{ padding: 10, borderRadius: 8, background: '#05120b', border: '1px solid var(--border-subtle)' }}>
+                  <div style={{ padding: 10, borderRadius: 8, background: 'var(--surface-subtle)', border: '1px solid var(--border-subtle)' }}>
                     <div style={{ color: 'var(--text-muted)' }}>Products</div>
                     <strong>{deleteModal.preview?.summary?.productsCount ?? 0}</strong>
                   </div>
-                  <div style={{ padding: 10, borderRadius: 8, background: '#05120b', border: '1px solid var(--border-subtle)' }}>
+                  <div style={{ padding: 10, borderRadius: 8, background: 'var(--surface-subtle)', border: '1px solid var(--border-subtle)' }}>
                     <div style={{ color: 'var(--text-muted)' }}>Advertisements</div>
                     <strong>{deleteModal.preview?.summary?.advertisementsCount ?? 0}</strong>
                   </div>
-                  <div style={{ padding: 10, borderRadius: 8, background: '#05120b', border: '1px solid var(--border-subtle)' }}>
+                  <div style={{ padding: 10, borderRadius: 8, background: 'var(--surface-subtle)', border: '1px solid var(--border-subtle)' }}>
                     <div style={{ color: 'var(--text-muted)' }}>Profile / Uploaded Photos</div>
                     <strong>
                       {deleteModal.preview?.summary?.profilePhotosCount ?? 0} profile / {deleteModal.preview?.summary?.uploadedFilesCount ?? 0} uploaded
@@ -2569,7 +2569,7 @@ export function AdminDashboard() {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
               <h2
                 id="product-delete-title"
-                style={{ margin: 0, color: '#fecdd3', display: 'flex', alignItems: 'center', gap: 8, fontSize: '1.15rem' }}
+                style={{ margin: 0, color: '#be123c', display: 'flex', alignItems: 'center', gap: 8, fontSize: '1.15rem' }}
               >
                 <AlertTriangle size={20} color="#f43f5e" /> DELETE MARKETPLACE PRODUCT
               </h2>
@@ -2592,7 +2592,7 @@ export function AdminDashboard() {
                 style={{
                   padding: 12,
                   borderRadius: 10,
-                  background: '#050e09',
+                  background: 'var(--surface-subtle)',
                   border: '1px solid var(--border-subtle)',
                   fontSize: '0.86rem',
                   display: 'flex',
@@ -2673,7 +2673,7 @@ export function AdminDashboard() {
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
                 <h2
                   id="cleanup-modal-title"
-                  style={{ margin: 0, color: '#fecdd3', display: 'flex', alignItems: 'center', gap: 8, fontSize: '1.12rem' }}
+                  style={{ margin: 0, color: '#be123c', display: 'flex', alignItems: 'center', gap: 8, fontSize: '1.12rem' }}
                 >
                   <AlertTriangle size={20} color="#f43f5e" /> {cleanupModal.title}
                 </h2>
@@ -2696,7 +2696,7 @@ export function AdminDashboard() {
               ) : (
                 <form onSubmit={handleConfirmCleanup} style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 12 }}>
                   {cleanupModal.kind === 'orphaned-uploads' && (
-                    <div style={{ padding: 12, borderRadius: 10, background: '#050e09', border: '1px solid var(--border-subtle)', fontSize: '0.85rem' }}>
+                    <div style={{ padding: 12, borderRadius: 10, background: 'var(--surface-subtle)', border: '1px solid var(--border-subtle)', fontSize: '0.85rem' }}>
                       <div><strong>Removable Orphaned Files (&gt; 24h):</strong> {preview.count} ({((preview.total_size_bytes || 0) / 1024).toFixed(1)} KB)</div>
                       <div><strong>Recent Unreferenced Files (&le; 24h, retained):</strong> {preview.recent_unreferenced_under_24h || 0}</div>
                       {preview.files?.length > 0 ? (
@@ -2714,7 +2714,7 @@ export function AdminDashboard() {
                   )}
 
                   {cleanupModal.kind === 'password-reset-tokens' && (
-                    <div style={{ padding: 12, borderRadius: 10, background: '#050e09', border: '1px solid var(--border-subtle)', fontSize: '0.85rem' }}>
+                    <div style={{ padding: 12, borderRadius: 10, background: 'var(--surface-subtle)', border: '1px solid var(--border-subtle)', fontSize: '0.85rem' }}>
                       <div><strong>Removable Tokens:</strong> {preview.count} (Expired: {preview.expired_count}, Used: {preview.used_count})</div>
                       <div><strong>Active Tokens Retained:</strong> {preview.active_retained_count}</div>
                       {preview.tokens?.length > 0 ? (
@@ -2732,7 +2732,7 @@ export function AdminDashboard() {
                   )}
 
                   {cleanupModal.kind === 'notifications' && (
-                    <div style={{ padding: 12, borderRadius: 10, background: '#050e09', border: '1px solid var(--border-subtle)', fontSize: '0.85rem', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <div style={{ padding: 12, borderRadius: 10, background: 'var(--surface-subtle)', border: '1px solid var(--border-subtle)', fontSize: '0.85rem', display: 'flex', flexDirection: 'column', gap: 6 }}>
                       <div><strong>Filter:</strong> {preview.label}</div>
                       <div><strong>Eligible Notifications:</strong> {preview.total_count} (Unread recent retained: {preview.unread_recent_retained_count})</div>
                       <div>
@@ -2754,7 +2754,7 @@ export function AdminDashboard() {
                   )}
 
                   {cleanupModal.kind === 'enquiry' && preview?.enquiry && (
-                    <div style={{ padding: 12, borderRadius: 10, background: '#050e09', border: '1px solid var(--border-subtle)', fontSize: '0.85rem', display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    <div style={{ padding: 12, borderRadius: 10, background: 'var(--surface-subtle)', border: '1px solid var(--border-subtle)', fontSize: '0.85rem', display: 'flex', flexDirection: 'column', gap: 4 }}>
                       <div><strong>Enquiry ID:</strong> #{preview.enquiry.id}</div>
                       <div><strong>Customer:</strong> {preview.enquiry.customer_name}</div>
                       <div><strong>Email / Phone:</strong> {preview.enquiry.customer_email || 'No Email'} • {preview.enquiry.customer_phone || '—'}</div>
@@ -2765,7 +2765,7 @@ export function AdminDashboard() {
                   )}
 
                   {cleanupModal.kind === 'product-enquiry' && preview?.productEnquiry && (
-                    <div style={{ padding: 12, borderRadius: 10, background: '#050e09', border: '1px solid var(--border-subtle)', fontSize: '0.85rem', display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    <div style={{ padding: 12, borderRadius: 10, background: 'var(--surface-subtle)', border: '1px solid var(--border-subtle)', fontSize: '0.85rem', display: 'flex', flexDirection: 'column', gap: 4 }}>
                       <div><strong>Product Enquiry ID:</strong> #{preview.productEnquiry.id}</div>
                       <div><strong>Customer:</strong> {preview.productEnquiry.customer_name}</div>
                       <div><strong>Email / Phone:</strong> {preview.productEnquiry.customer_email || 'No Email'} • {preview.productEnquiry.customer_phone || '—'}</div>
@@ -2776,7 +2776,7 @@ export function AdminDashboard() {
                   )}
 
                   {cleanupModal.kind === 'advertisement' && preview?.advertisement && (
-                    <div style={{ padding: 12, borderRadius: 10, background: '#050e09', border: '1px solid var(--border-subtle)', fontSize: '0.85rem', display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    <div style={{ padding: 12, borderRadius: 10, background: 'var(--surface-subtle)', border: '1px solid var(--border-subtle)', fontSize: '0.85rem', display: 'flex', flexDirection: 'column', gap: 4 }}>
                       <div><strong>Advertisement ID:</strong> #{preview.advertisement.id}</div>
                       <div><strong>Title:</strong> {preview.advertisement.title} ({preview.advertisement.ad_type})</div>
                       <div><strong>Owner:</strong> {preview.advertisement.owner_name || `#${preview.advertisement.owner_id}`}</div>
@@ -2810,7 +2810,7 @@ export function AdminDashboard() {
                         )}
                       </div>
 
-                      <div style={{ padding: 12, borderRadius: 10, background: '#050e09', border: '1px solid var(--border-subtle)', fontSize: '0.85rem', display: 'flex', flexDirection: 'column', gap: 4 }}>
+                      <div style={{ padding: 12, borderRadius: 10, background: 'var(--surface-subtle)', border: '1px solid var(--border-subtle)', fontSize: '0.85rem', display: 'flex', flexDirection: 'column', gap: 4 }}>
                         <div><strong>Customer ID:</strong> #{preview.customer.id}</div>
                         <div><strong>Customer Name:</strong> {preview.customer.name}</div>
                         <div><strong>Email / Phone:</strong> {preview.customer.email || 'No Email'} • {preview.customer.phone || '—'}</div>
@@ -2818,27 +2818,27 @@ export function AdminDashboard() {
                       </div>
 
                       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(135px, 1fr))', gap: 8, fontSize: '0.82rem' }}>
-                        <div style={{ padding: 8, borderRadius: 8, background: '#05120b', border: '1px solid var(--border-subtle)' }}>
+                        <div style={{ padding: 8, borderRadius: 8, background: 'var(--surface-subtle)', border: '1px solid var(--border-subtle)' }}>
                           <div style={{ color: 'var(--text-muted)' }}>Bookings</div>
                           <strong>{preview.summary?.booking_count ?? 0}</strong>
                         </div>
-                        <div style={{ padding: 8, borderRadius: 8, background: '#05120b', border: '1px solid var(--border-subtle)' }}>
+                        <div style={{ padding: 8, borderRadius: 8, background: 'var(--surface-subtle)', border: '1px solid var(--border-subtle)' }}>
                           <div style={{ color: 'var(--text-muted)' }}>Reviews</div>
                           <strong>{preview.summary?.review_count ?? 0}</strong>
                         </div>
-                        <div style={{ padding: 8, borderRadius: 8, background: '#05120b', border: '1px solid var(--border-subtle)' }}>
+                        <div style={{ padding: 8, borderRadius: 8, background: 'var(--surface-subtle)', border: '1px solid var(--border-subtle)' }}>
                           <div style={{ color: 'var(--text-muted)' }}>Enquiries</div>
                           <strong>{preview.summary?.enquiry_count ?? 0}</strong>
                         </div>
-                        <div style={{ padding: 8, borderRadius: 8, background: '#05120b', border: '1px solid var(--border-subtle)' }}>
+                        <div style={{ padding: 8, borderRadius: 8, background: 'var(--surface-subtle)', border: '1px solid var(--border-subtle)' }}>
                           <div style={{ color: 'var(--text-muted)' }}>Product Enquiries</div>
                           <strong>{preview.summary?.product_enquiry_count ?? 0}</strong>
                         </div>
-                        <div style={{ padding: 8, borderRadius: 8, background: '#05120b', border: '1px solid var(--border-subtle)' }}>
+                        <div style={{ padding: 8, borderRadius: 8, background: 'var(--surface-subtle)', border: '1px solid var(--border-subtle)' }}>
                           <div style={{ color: 'var(--text-muted)' }}>Favorites (cascade)</div>
                           <strong>{preview.summary?.favorite_count ?? 0}</strong>
                         </div>
-                        <div style={{ padding: 8, borderRadius: 8, background: '#05120b', border: '1px solid var(--border-subtle)' }}>
+                        <div style={{ padding: 8, borderRadius: 8, background: 'var(--surface-subtle)', border: '1px solid var(--border-subtle)' }}>
                           <div style={{ color: 'var(--text-muted)' }}>Notifications (cascade)</div>
                           <strong>{preview.summary?.notification_count ?? 0}</strong>
                         </div>

@@ -474,7 +474,7 @@ export function RegisterPage() {
               Account: <strong>{pendingResult.user?.email || pendingResult.user?.phone}</strong> ({pendingResult.user?.role?.replace('_', ' ')})
             </p>
             {pendingResult.ownerProfile && (
-              <div style={{ padding: 12, borderRadius: 10, background: '#06140c', border: '1px solid var(--border-subtle)', fontSize: '0.84rem', marginBottom: 12 }}>
+              <div style={{ padding: 12, borderRadius: 10, background: 'var(--surface-subtle)', border: '1px solid var(--border-subtle)', fontSize: '0.84rem', marginBottom: 12 }}>
                 <div><strong>Business:</strong> {pendingResult.ownerProfile.business_name} ({pendingResult.ownerProfile.business_type})</div>
                 <div style={{ color: 'var(--text-secondary)', marginTop: 4 }}>
                   {pendingResult.ownerProfile.town}, {pendingResult.ownerProfile.ds_division}, {pendingResult.ownerProfile.district}, {pendingResult.ownerProfile.province}
@@ -578,7 +578,7 @@ export function RegisterPage() {
                 marginTop: 6,
                 padding: 16,
                 borderRadius: 12,
-                background: '#06140c',
+                background: 'var(--surface-subtle)',
                 border: '1px solid var(--border-strong)',
                 display: 'flex',
                 flexDirection: 'column',
@@ -661,7 +661,7 @@ export function RegisterPage() {
                   marginTop: 4,
                   padding: 12,
                   borderRadius: 10,
-                  background: '#040d08',
+                  background: '#ffffff',
                   border: '1px solid var(--border-subtle)',
                   display: 'flex',
                   flexDirection: 'column',
@@ -686,7 +686,7 @@ export function RegisterPage() {
                         style={{
                           padding: 10,
                           borderRadius: 10,
-                          background: '#06140c',
+                          background: 'var(--surface-subtle)',
                           border: '1px solid var(--border-subtle)',
                           display: 'flex',
                           flexDirection: 'column',
@@ -699,7 +699,7 @@ export function RegisterPage() {
                             height: 100,
                             borderRadius: 8,
                             overflow: 'hidden',
-                            background: '#020805',
+                            background: 'var(--media-bg)',
                             border: '1px dashed var(--border-subtle)',
                             display: 'flex',
                             alignItems: 'center',

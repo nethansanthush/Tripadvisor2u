@@ -103,7 +103,7 @@ export function MarketplacePage() {
             Browse authentic Ceylon teas, spices, handicrafts, travel essentials, wellness products, and artisan goods directly from verified Sri Lankan shops via WhatsApp or direct enquiry.
           </p>
 
-          <div className="panel" style={{ padding: 16, background: 'rgba(4, 12, 8, 0.85)' }}>
+          <div className="panel" style={{ padding: 16, background: '#ffffff', borderColor: '#e2e8f0' }}>
             <div className="form-grid" style={{ marginBottom: 12 }}>
               <div className="field field-wide">
                 <label>Search Products, Shops, Categories or Towns</label>

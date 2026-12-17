@@ -115,7 +115,7 @@ export function ShopDetailPage() {
 
       <div className="panel" style={{ marginBottom: 24 }}>
         {shop.banner_image && (
-          <div style={{ borderRadius: 12, overflow: 'hidden', maxHeight: 220, marginBottom: 16, background: '#040d08' }}>
+          <div style={{ borderRadius: 12, overflow: 'hidden', maxHeight: 220, marginBottom: 16, background: 'var(--media-bg)' }}>
             <img src={assetUrl(shop.banner_image)} alt={shop.name} style={{ width: '100%', height: 220, objectFit: 'cover' }} />
           </div>
         )}

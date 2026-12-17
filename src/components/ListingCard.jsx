@@ -41,14 +41,14 @@ export function ListingCard({ listing, onEnquire, onBook }) {
         <div className="card-meta">
           {locSummary ? (
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-              <MapPin size={13} color="#34d399" />
+              <MapPin size={13} color="#059669" />
               {locSummary}
             </span>
           ) : (
             <span />
           )}
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: '#fde68a', fontWeight: 700 }}>
-            <Star size={13} fill="#fbbf24" color="#fbbf24" />
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: '#b45309', fontWeight: 700 }}>
+            <Star size={13} fill="#f59e0b" color="#d97706" />
             {Number(listing.rating_avg || 4.8).toFixed(1)} ({listing.review_count || 0})
           </span>
         </div>
@@ -67,8 +67,8 @@ export function ListingCard({ listing, onEnquire, onBook }) {
             style={{
               padding: '8px 10px',
               borderRadius: 10,
-              background: 'rgba(16, 185, 129, 0.06)',
-              border: '1px solid rgba(52, 211, 153, 0.22)',
+              background: '#f0fdf4',
+              border: '1px solid #a7f3d0',
               display: 'flex',
               flexDirection: 'column',
               gap: 6,
@@ -82,11 +82,11 @@ export function ListingCard({ listing, onEnquire, onBook }) {
                   gap: 5,
                   fontSize: '0.76rem',
                   fontWeight: 700,
-                  color: '#d1fae5',
+                  color: '#065f46',
                   minWidth: 0,
                 }}
               >
-                <Building2 size={12} color="#34d399" style={{ flexShrink: 0 }} />
+                <Building2 size={12} color="#059669" style={{ flexShrink: 0 }} />
                 <span>{ownerProfile?.business_name || 'Verified Business Owner'}</span>
               </span>
               {ownerProfile?.business_type && (
@@ -114,8 +114,8 @@ export function ListingCard({ listing, onEnquire, onBook }) {
                     height: 54,
                     borderRadius: 7,
                     overflow: 'hidden',
-                    border: '1px solid rgba(52, 211, 153, 0.25)',
-                    background: '#040d08',
+                    border: '1px solid #a7f3d0',
+                    background: 'var(--media-bg)',
                   }}
                 >
                   <img
