@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Link, NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { Menu, X, Search, User, LogOut, ShieldCheck, Building2, Bell, Check, CheckCheck } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
+import { PwaInstallButton } from './PwaInstallControl';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest } from '../lib/api';
 
@@ -135,6 +136,7 @@ export function Navbar() {
 
         <div className="header-right-controls">
           <div className="header-actions desktop-only">
+            <PwaInstallButton />
             <Link to="/search" className="btn btn-secondary btn-sm" aria-label="Quick search">
               <Search size={15} />
             </Link>
@@ -260,6 +262,7 @@ export function Navbar() {
           </NavLink>
         ))}
         <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
+          <PwaInstallButton onInstalled={() => setOpen(false)} />
           {user ? (
             <>
               <Link to={dashboardPath} onClick={() => setOpen(false)} className="btn btn-primary btn-sm">

@@ -61,10 +61,16 @@ app.use(express.json({ limit: '10mb' }));
 app.use('/uploads', express.static(UPLOADS_DIR));
 app.use('/assets', express.static(path.join(PUBLIC_DIR, 'assets')));
 app.use('/Tripadvisor2u/assets', express.static(path.join(PUBLIC_DIR, 'assets')));
+app.use('/icons', express.static(path.join(PUBLIC_DIR, 'icons')));
 app.use('/seed-images', express.static(path.join(PUBLIC_DIR, 'seed-images')));
 app.use('/Tripadvisor2u/seed-images', express.static(path.join(PUBLIC_DIR, 'seed-images')));
 app.get(['/manifest.webmanifest', '/Tripadvisor2u/manifest.webmanifest'], (_req, res) => {
   res.type('application/manifest+json').sendFile(path.join(PUBLIC_DIR, 'manifest.webmanifest'));
+});
+app.get('/sw.js', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Service-Worker-Allowed', '/');
+  res.type('application/javascript').sendFile(path.join(PUBLIC_DIR, 'sw.js'));
 });
 app.get('/robots.txt', (_req, res) => {
   res.type('text/plain').sendFile(path.join(PUBLIC_DIR, 'robots.txt'));

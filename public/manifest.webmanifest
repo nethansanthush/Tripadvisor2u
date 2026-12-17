@@ -1,16 +1,38 @@
 {
-  "name": "A to Z Tour Guide — Sri Lanka Tourism",
+  "name": "A to Z Tour Guide",
   "short_name": "A to Z Tour Guide",
   "description": "Discover Sri Lankan hotels, restaurants, heritage attractions, transport, tours, deals, and marketplace shops with A to Z Tour Guide.",
-  "start_url": "./",
+  "start_url": "/",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#040906",
-  "theme_color": "#07130d",
+  "orientation": "any",
+  "background_color": "#ffffff",
+  "theme_color": "#059669",
+  "categories": ["travel", "tourism"],
   "icons": [
     {
-      "src": "./assets/atoz-tour-guide-logo.jpg",
+      "src": "/icons/icon-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512x512-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/assets/atoz-tour-guide-logo.jpg",
       "sizes": "1024x1024",
-      "type": "image/jpeg"
+      "type": "image/jpeg",
+      "purpose": "any"
     }
   ]
 }
