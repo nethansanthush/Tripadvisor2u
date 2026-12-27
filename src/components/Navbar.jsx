@@ -3,24 +3,27 @@ import { Link, NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { Menu, X, Search, User, LogOut, ShieldCheck, Building2, Bell, Check, CheckCheck } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 import { PwaInstallButton } from './PwaInstallControl';
+import LanguageSwitcher from './LanguageSwitcher';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
 import { apiRequest } from '../lib/api';
 
 const NAV_ITEMS = [
-  { to: '/', label: 'Home' },
-  { to: '/hotels', label: 'Hotels' },
-  { to: '/restaurants', label: 'Restaurants' },
-  { to: '/things-to-do', label: 'Things to Do' },
-  { to: '/attractions', label: 'Attractions / Places' },
-  { to: '/transport', label: 'Transport' },
-  { to: '/tours', label: 'Tours' },
-  { to: '/deals', label: 'Deals' },
-  { to: '/marketplace', label: 'Marketplace' },
-  { to: '/search', label: 'Search' },
+  { to: '/', labelKey: 'navHome' },
+  { to: '/hotels', labelKey: 'navHotels' },
+  { to: '/restaurants', labelKey: 'navRestaurants' },
+  { to: '/things-to-do', labelKey: 'navThingsToDo' },
+  { to: '/attractions', labelKey: 'navAttractions' },
+  { to: '/transport', labelKey: 'navTransport' },
+  { to: '/tours', labelKey: 'navTours' },
+  { to: '/deals', labelKey: 'navDeals' },
+  { to: '/marketplace', labelKey: 'navMarketplace' },
+  { to: '/search', labelKey: 'navSearch' },
 ];
 
 export function Navbar() {
   const { user, logout } = useAuth();
+  const { t } = useLanguage();
   const [open, setOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifications, setNotifications] = useState([]);
@@ -129,15 +132,16 @@ export function Navbar() {
               end={item.to === '/'}
               className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
             >
-              {item.label}
+              {t(item.labelKey)}
             </NavLink>
           ))}
         </nav>
 
         <div className="header-right-controls">
           <div className="header-actions desktop-only">
+            <LanguageSwitcher variant="desktop" />
             <PwaInstallButton />
-            <Link to="/search" className="btn btn-secondary btn-sm" aria-label="Quick search">
+            <Link to="/search" className="btn btn-secondary btn-sm" aria-label={t('navQuickSearch')}>
               <Search size={15} />
             </Link>
             {user ? (
@@ -146,24 +150,24 @@ export function Navbar() {
                   {user.role === 'admin' ? <ShieldCheck size={15} /> : user.role === 'business_owner' ? <Building2 size={15} /> : <User size={15} />}
                   <span>
                     {user.role === 'admin'
-                      ? 'Admin'
+                      ? t('navAdmin')
                       : user.role === 'business_owner'
-                        ? 'Owner Hub'
-                        : 'My Trips'}
+                        ? t('navOwnerHub')
+                        : t('navMyTrips')}
                   </span>
                 </Link>
                 <button type="button" onClick={handleLogout} className="btn btn-secondary btn-sm">
                   <LogOut size={15} />
-                  <span>Logout</span>
+                  <span>{t('navLogout')}</span>
                 </button>
               </>
             ) : (
               <>
                 <Link to="/login" className="btn btn-secondary btn-sm">
-                  Login
+                  {t('navLogin')}
                 </Link>
                 <Link to="/register" className="btn btn-primary btn-sm">
-                  Register
+                  {t('navRegister')}
                 </Link>
               </>
             )}
@@ -244,7 +248,7 @@ export function Navbar() {
             aria-label="Toggle mobile menu"
           >
             {open ? <X size={20} /> : <Menu size={20} />}
-            <span>Menu</span>
+            <span>{t('navMenu')}</span>
           </button>
         </div>
       </div>
@@ -258,27 +262,28 @@ export function Navbar() {
             onClick={() => setOpen(false)}
             className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
           >
-            {item.label}
+            {t(item.labelKey)}
           </NavLink>
         ))}
+        <LanguageSwitcher variant="mobile" onSelect={() => setOpen(false)} />
         <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
           <PwaInstallButton onInstalled={() => setOpen(false)} />
           {user ? (
             <>
               <Link to={dashboardPath} onClick={() => setOpen(false)} className="btn btn-primary btn-sm">
-                Dashboard ({user.role.replace('_', ' ')})
+                {t('navDashboard')} ({user.role.replace('_', ' ')})
               </Link>
               <button type="button" onClick={handleLogout} className="btn btn-secondary btn-sm">
-                Logout
+                {t('navLogout')}
               </button>
             </>
           ) : (
             <>
               <Link to="/login" onClick={() => setOpen(false)} className="btn btn-secondary btn-sm">
-                Login
+                {t('navLogin')}
               </Link>
               <Link to="/register" onClick={() => setOpen(false)} className="btn btn-primary btn-sm">
-                Register
+                {t('navRegister')}
               </Link>
             </>
           )}

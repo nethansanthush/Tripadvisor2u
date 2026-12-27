@@ -5,10 +5,12 @@ import { apiRequest, assetUrl, buildWhatsAppUrl, formatLkr } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { BrandLogo } from '../components/BrandLogo';
 import { PhotoLightbox } from '../components/PhotoLightbox';
+import { useLanguage } from '../context/LanguageContext';
 
 export function ListingDetailPage({ onEnquire, onBook }) {
   const { id } = useParams();
   const { user } = useAuth();
+  const { t, tCat } = useLanguage();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -154,9 +156,9 @@ export function ListingDetailPage({ onEnquire, onBook }) {
     <div className="container section">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 16 }}>
         <Link to={`/${listing.category}`} className="btn btn-secondary btn-sm">
-          <ArrowLeft size={14} /> Back to {listing.category.replace(/-/g, ' ')}
+          <ArrowLeft size={14} /> {t('backTo')} {tCat(listing.category)?.label || listing.category.replace(/-/g, ' ')}
         </Link>
-        <BrandLogo subtitle="Verified Listing Details" to={null} />
+        <BrandLogo subtitle={t('verifiedListingDetails')} to={null} />
       </div>
 
       {listing.status !== 'APPROVED' && (
@@ -220,9 +222,9 @@ export function ListingDetailPage({ onEnquire, onBook }) {
 
         <div className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <span className="badge badge-green">{listing.transport_type || listing.category.replace(/-/g, ' ')}</span>
-            {listing.is_featured && <span className="badge badge-green">Featured</span>}
-            {listing.is_deal && <span className="badge badge-amber">{listing.deal_title || 'Special Deal'}</span>}
+            <span className="badge badge-green">{listing.transport_type || tCat(listing.category)?.label || listing.category.replace(/-/g, ' ')}</span>
+            {listing.is_featured && <span className="badge badge-green">{t('featuredBadge')}</span>}
+            {listing.is_deal && <span className="badge badge-amber">{listing.deal_title || t('specialDealBadge')}</span>}
           </div>
 
           <h1 style={{ margin: 0, fontSize: '1.85rem', lineHeight: 1.15 }}>{displayName}</h1>
@@ -230,7 +232,7 @@ export function ListingDetailPage({ onEnquire, onBook }) {
           <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: '#b45309', fontWeight: 700 }}>
               <Star size={15} fill="#f59e0b" color="#d97706" />
-              {Number(listing.rating_avg || 4.8).toFixed(1)} ({listing.review_count} reviews)
+              {Number(listing.rating_avg || 4.8).toFixed(1)} ({listing.review_count} {t('reviewsLabel')})
             </span>
             {shortLoc && (
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
@@ -240,7 +242,7 @@ export function ListingDetailPage({ onEnquire, onBook }) {
             )}
             {listing.owner_name && (
               <span style={{ color: 'var(--text-muted)' }}>
-                Hosted by <strong style={{ color: 'var(--text-secondary)' }}>{listing.owner_name}</strong>
+                {t('hostedBy')} <strong style={{ color: 'var(--text-secondary)' }}>{listing.owner_name}</strong>
               </span>
             )}
           </div>
@@ -252,12 +254,12 @@ export function ListingDetailPage({ onEnquire, onBook }) {
           )}
 
           <div style={{ padding: 14, borderRadius: 12, background: 'var(--surface-subtle)', border: '1px solid var(--border-subtle)' }}>
-            <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Pricing & Availability</div>
+            <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>{t('pricingAvailability')}</div>
             <div style={{ fontSize: '1.3rem', fontWeight: 800, color: 'var(--green-bright)', marginTop: 2 }}>
               {formatLkr(listing.price_lkr, listing.price_unit)}
             </div>
             <div style={{ fontSize: '0.86rem', color: 'var(--text-secondary)', marginTop: 4 }}>
-              Availability: <strong>{listing.availability}</strong>
+              {t('availability')}: <strong>{listing.availability}</strong>
             </div>
             {(listing.sub_category || listing.transport_type || (Array.isArray(listing.languages) && listing.languages.length > 0)) && (
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
@@ -329,15 +331,15 @@ export function ListingDetailPage({ onEnquire, onBook }) {
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 'auto' }}>
             {listing.bookable && (
               <button type="button" className="btn btn-primary" onClick={() => onBook?.(listing)}>
-                <CalendarCheck size={16} /> Book Now
+                <CalendarCheck size={16} /> {t('bookNow')}
               </button>
             )}
             <button type="button" className="btn btn-secondary" onClick={() => onEnquire?.(listing)}>
-              <Send size={16} /> Send Enquiry
+              <Send size={16} /> {t('sendEnquiry')}
             </button>
             {waHref && (
               <a href={waHref} target="_blank" rel="noopener noreferrer" className="btn btn-whatsapp">
-                <MessageCircle size={16} /> WhatsApp ({listing.whatsapp_number})
+                <MessageCircle size={16} /> {t('whatsapp')} ({listing.whatsapp_number})
               </a>
             )}
             {user && (
@@ -347,7 +349,7 @@ export function ListingDetailPage({ onEnquire, onBook }) {
                 onClick={toggleFavorite}
               >
                 <Heart size={15} fill={isFavorite ? 'currentColor' : 'none'} />
-                {isFavorite ? 'Saved' : 'Save Place'}
+                {isFavorite ? t('savedPlace') : t('savePlace')}
               </button>
             )}
           </div>
@@ -357,16 +359,16 @@ export function ListingDetailPage({ onEnquire, onBook }) {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: 20, marginBottom: 24 }}>
         {(hasLocationFields || hasContactFields || hasFacilities) && (
           <div className="panel">
-            <h3 style={{ marginTop: 0 }}>Sri Lanka Location & Contact</h3>
+            <h3 style={{ marginTop: 0 }}>{t('locationContactTitle')}</h3>
             {hasLocationFields && (
               <div style={{ display: 'grid', gridTemplateColumns: '130px 1fr', rowGap: 8, fontSize: '0.9rem' }}>
-                <span style={{ color: 'var(--text-muted)' }}>Country:</span><strong>Sri Lanka</strong>
-                {listing.province && <><span style={{ color: 'var(--text-muted)' }}>Province:</span><strong>{listing.province}</strong></>}
-                {listing.district && <><span style={{ color: 'var(--text-muted)' }}>District:</span><strong>{listing.district}</strong></>}
-                {listing.ds_division && <><span style={{ color: 'var(--text-muted)' }}>DS Division:</span><strong>{listing.ds_division}</strong></>}
+                <span style={{ color: 'var(--text-muted)' }}>{t('country')}:</span><strong>{t('sriLanka')}</strong>
+                {listing.province && <><span style={{ color: 'var(--text-muted)' }}>{t('province')}:</span><strong>{listing.province}</strong></>}
+                {listing.district && <><span style={{ color: 'var(--text-muted)' }}>{t('district')}:</span><strong>{listing.district}</strong></>}
+                {listing.ds_division && <><span style={{ color: 'var(--text-muted)' }}>{t('dsDivision')}:</span><strong>{listing.ds_division}</strong></>}
                 {listing.gn_division?.name ? (
                   <>
-                    <span style={{ color: 'var(--text-muted)' }}>GS Division:</span>
+                    <span style={{ color: 'var(--text-muted)' }}>{t('gsDivision')}:</span>
                     <strong>
                       {listing.gn_division.name}
                       {listing.gn_division.gn_number ? ` (${listing.gn_division.gn_number})` : ''}
@@ -374,11 +376,11 @@ export function ListingDetailPage({ onEnquire, onBook }) {
                   </>
                 ) : listing.town ? (
                   <>
-                    <span style={{ color: 'var(--text-muted)' }}>Town / Area:</span>
+                    <span style={{ color: 'var(--text-muted)' }}>{t('townAreaLabel')}:</span>
                     <strong>{listing.town}</strong>
                   </>
                 ) : null}
-                {listing.address && <><span style={{ color: 'var(--text-muted)' }}>Address:</span><span>{listing.address}</span></>}
+                {listing.address && <><span style={{ color: 'var(--text-muted)' }}>{t('addressLabel')}:</span><span>{listing.address}</span></>}
               </div>
             )}
 
@@ -470,7 +472,7 @@ export function ListingDetailPage({ onEnquire, onBook }) {
         )}
 
         <div className="panel">
-          <h3 style={{ marginTop: 0 }}>Location Map</h3>
+          <h3 style={{ marginTop: 0 }}>{t('locationMapTitle')}</h3>
           {hasValidCoordinates ? (
             <>
               <div style={{ borderRadius: 12, overflow: 'hidden', border: '1px solid var(--border-subtle)', height: 260, background: 'var(--media-bg)' }}>
@@ -586,7 +588,7 @@ export function ListingDetailPage({ onEnquire, onBook }) {
       )}
 
       <div className="panel">
-        <h3 style={{ marginTop: 0 }}>Traveler Reviews ({reviews.length})</h3>
+        <h3 style={{ marginTop: 0 }}>{t('customerReviews')} ({reviews.length})</h3>
         {reviews.length === 0 ? (
           <p style={{ color: 'var(--text-muted)' }}>No reviews yet. Be the first traveler to share feedback!</p>
         ) : (

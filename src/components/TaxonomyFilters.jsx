@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { getTaxonomyData, CATEGORY_META } from '../lib/api';
+import { useLanguage } from '../context/LanguageContext';
 
 export function useTaxonomy() {
   const [taxonomy, setTaxonomy] = useState({ categories: [], sub_categories: [], languages: [] });
@@ -37,34 +38,37 @@ export function SubCategorySelect({
   value = '',
   onChange,
   includeAllOption = true,
-  allLabel = 'All Sub Categories',
+  allLabel,
   disabled = false,
-  label = 'Sub Category',
+  label,
   required = false,
   valueKey = 'name', // 'name' | 'id'
 }) {
+  const { t } = useLanguage();
+  const resolvedLabel = label || t('subCategory');
+  const resolvedAllLabel = allLabel || t('allSubCategories');
   const selectedCatObj = categories.find((c) => c.key === mainCategory);
   const subCategories = selectedCatObj?.sub_categories || [];
   const isDisabled = disabled || !mainCategory || mainCategory === 'all' || mainCategory === 'deals';
 
   return (
     <div className="field" style={{ minWidth: 0 }}>
-      <label>{label}{required ? ' *' : ''}</label>
+      <label>{resolvedLabel}{required ? ' *' : ''}</label>
       <select
         className="select"
         value={value || (includeAllOption ? 'all' : '')}
         onChange={(e) => onChange?.(e.target.value)}
         disabled={isDisabled}
         required={required && !isDisabled}
-        aria-label={label}
+        aria-label={resolvedLabel}
         data-testid="sub-category-select"
       >
         <option value={includeAllOption ? 'all' : ''}>
           {isDisabled
-            ? 'Select Main Category first'
+            ? t('selectMainCategoryFirst')
             : includeAllOption
-              ? allLabel
-              : 'Select Sub Category (Optional)'}
+              ? resolvedAllLabel
+              : t('optionalSubCategory')}
         </option>
         {subCategories.map((sc) => (
           <option key={sc.id} value={valueKey === 'id' ? String(sc.id) : sc.name}>
@@ -80,9 +84,11 @@ export function LanguageFilterGroup({
   languages = [],
   selected = [],
   onChange,
-  label = 'Supported Languages',
+  label,
   mode = 'multi', // 'multi' (checkbox pills) | 'select' (single dropdown)
 }) {
+  const { t } = useLanguage();
+  const resolvedLabel = label || t('supportedLanguages');
   const activeSelected = Array.isArray(selected)
     ? selected.map((v) => String(v))
     : selected
@@ -92,15 +98,15 @@ export function LanguageFilterGroup({
   if (mode === 'select') {
     return (
       <div className="field" style={{ minWidth: 0 }}>
-        <label>{label}</label>
+        <label>{resolvedLabel}</label>
         <select
           className="select"
           value={activeSelected[0] || ''}
           onChange={(e) => onChange?.(e.target.value ? [e.target.value] : [])}
-          aria-label={label}
+          aria-label={resolvedLabel}
           data-testid="language-filter-select"
         >
-          <option value="">All Languages</option>
+          <option value="">{t('allLanguages')}</option>
           {languages.map((lg) => (
             <option key={lg.id} value={lg.code}>
               {lg.name}
@@ -123,7 +129,7 @@ export function LanguageFilterGroup({
     <div style={{ marginTop: 10 }} data-testid="language-filter-group">
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 6 }}>
         <span style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-secondary)' }}>
-          {label}
+          {resolvedLabel}
         </span>
         {activeSelected.length > 0 && (
           <button
@@ -132,7 +138,7 @@ export function LanguageFilterGroup({
             onClick={() => onChange?.([])}
             data-testid="clear-languages-filter"
           >
-            All Languages
+            {t('allLanguages')}
           </button>
         )}
       </div>
@@ -162,9 +168,11 @@ export function MainCategorySelect({
   value = 'all',
   onChange,
   includeAllOption = true,
-  label = 'Main Category',
+  label,
   required = false,
 }) {
+  const { t, tCat } = useLanguage();
+  const resolvedLabel = label || t('mainCategory');
   const options = categories.length > 0
     ? categories
     : Object.entries(CATEGORY_META)
@@ -173,19 +181,19 @@ export function MainCategorySelect({
 
   return (
     <div className="field" style={{ minWidth: 0 }}>
-      <label>{label}{required ? ' *' : ''}</label>
+      <label>{resolvedLabel}{required ? ' *' : ''}</label>
       <select
         className="select"
         value={value}
         onChange={(e) => onChange?.(e.target.value)}
         required={required}
-        aria-label={label}
+        aria-label={resolvedLabel}
         data-testid="main-category-select"
       >
-        {includeAllOption && <option value="all">All Categories</option>}
+        {includeAllOption && <option value="all">{t('allCategories')}</option>}
         {options.map((c) => (
           <option key={c.key} value={c.key}>
-            {c.label}
+            {tCat(c.key)?.label || c.label}
           </option>
         ))}
       </select>

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Download, Share, X } from 'lucide-react';
+import { useLanguage } from '../context/LanguageContext';
 
 const DISMISS_KEY = 'atoz_pwa_install_dismissed_v1';
 
@@ -98,6 +99,7 @@ export function usePwaInstall() {
 
 export function PwaInstallButton({ className = 'btn btn-secondary btn-sm', onInstalled }) {
   const { installed, canPrompt, isIosSafari, promptInstall } = usePwaInstall();
+  const { t } = useLanguage();
   const [showIosTip, setShowIosTip] = useState(false);
   const [dismissed, setDismissed] = useState(() => {
     try {
@@ -124,7 +126,7 @@ export function PwaInstallButton({ className = 'btn btn-secondary btn-sm', onIns
         title="Install A to Z Tour Guide app"
       >
         <Download size={14} />
-        <span>Install App</span>
+        <span>{t('navInstallApp')}</span>
       </button>
     );
   }
@@ -140,7 +142,7 @@ export function PwaInstallButton({ className = 'btn btn-secondary btn-sm', onIns
           aria-label="How to install on iPhone or iPad"
         >
           <Share size={14} />
-          <span>Install App</span>
+          <span>{t('navInstallApp')}</span>
         </button>
         {showIosTip && (
           <span

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { apiRequest } from '../lib/api';
+import { useLanguage } from '../context/LanguageContext';
 
 let cachedLocationsTree = null;
 let locationsTreeInFlight = null;
@@ -27,6 +28,7 @@ export function LocationCascader({
   compact = false,
   required = false,
 }) {
+  const { t } = useLanguage();
   const [tree, setTree] = useState(cachedLocationsTree);
   const [districtExtraDs, setDistrictExtraDs] = useState([]);
   const [gsDivisions, setGsDivisions] = useState([]);
@@ -217,21 +219,21 @@ export function LocationCascader({
       }}
     >
       <div className="field" style={{ minWidth: 0 }}>
-        <label>Country</label>
-        <input className="input" value="Sri Lanka" readOnly aria-label="Country Sri Lanka" />
+        <label>{t('country')}</label>
+        <input className="input" value={t('sriLanka')} readOnly aria-label={`${t('country')} ${t('sriLanka')}`} />
       </div>
 
       <div className="field" style={{ minWidth: 0 }}>
-        <label>Province {required && '*'}</label>
+        <label>{t('province')} {required && '*'}</label>
         <select
           className="select"
           value={value.province || ''}
           onChange={(e) => updateField('province', e.target.value)}
           required={required}
-          aria-label="Province"
+          aria-label={t('province')}
           data-testid="location-province"
         >
-          <option value="">All Provinces</option>
+          <option value="">{t('allProvinces')}</option>
           {hasLegacyProvince && (
             <option value={value.province}>{value.province} (Legacy)</option>
           )}
@@ -244,17 +246,17 @@ export function LocationCascader({
       </div>
 
       <div className="field" style={{ minWidth: 0 }}>
-        <label>District {required && '*'}</label>
+        <label>{t('district')} {required && '*'}</label>
         <select
           className="select"
           value={value.district || ''}
           onChange={(e) => updateField('district', e.target.value)}
           disabled={!value.province}
           required={required}
-          aria-label="District"
+          aria-label={t('district')}
           data-testid="location-district"
         >
-          <option value="">{value.province ? 'All Districts' : 'Select Province first'}</option>
+          <option value="">{value.province ? t('allDistricts') : t('selectProvinceFirst')}</option>
           {hasLegacyDistrict && (
             <option value={value.district}>{value.district} (Legacy)</option>
           )}
@@ -269,17 +271,17 @@ export function LocationCascader({
       {showDsAndTown && (
         <>
           <div className="field" style={{ minWidth: 0 }}>
-            <label>DS Division {required && '*'}</label>
+            <label>{t('dsDivision')} {required && '*'}</label>
             <select
               className="select"
               value={value.ds_division || ''}
               onChange={(e) => updateField('ds_division', e.target.value)}
               disabled={!value.district}
               required={required}
-              aria-label="DS Division"
+              aria-label={t('dsDivision')}
               data-testid="location-ds-division"
             >
-              <option value="">{value.district ? 'All DS Divisions' : 'Select District first'}</option>
+              <option value="">{value.district ? t('allDsDivisions') : t('selectDistrictFirst')}</option>
               {hasLegacyDs && (
                 <option value={value.ds_division}>{value.ds_division} (Legacy)</option>
               )}
@@ -315,10 +317,10 @@ export function LocationCascader({
             </div>
           ) : (
             <div className="field" style={{ minWidth: 0 }}>
-              <label title="Grama Niladhari Division / ග්‍රාම නිලධාරී වසම">
-                GS Division {required && !value.town ? '*' : ''}
+              <label title={t('gsDivisionSub')}>
+                {t('gsDivision')} {required && !value.town ? '*' : ''}
                 <span style={{ display: 'block', fontSize: '0.7rem', fontWeight: 500, color: 'var(--text-muted)' }}>
-                  Grama Niladhari Division / ග්‍රාම නිලධාරී වසම
+                  {t('gsDivisionSub')}
                 </span>
               </label>
               <select
@@ -327,17 +329,17 @@ export function LocationCascader({
                 onChange={(e) => updateField('gs_division', e.target.value)}
                 disabled={!value.ds_division || gsLoading}
                 required={required && selectionMode === 'record' && !value.town}
-                aria-label="GS Division (Grama Niladhari Division)"
+                aria-label={t('gsDivision')}
                 data-testid="location-gs-division"
               >
                 <option value="">
                   {!value.ds_division
-                    ? 'Select DS Division first'
+                    ? t('selectDsFirst')
                     : gsLoading
-                      ? 'Loading GS Divisions...'
+                      ? t('loadingGsDivisions')
                       : selectionMode === 'record'
-                        ? 'Select GS Division'
-                        : 'All GS Divisions'}
+                        ? t('selectGsDivision')
+                        : t('allGsDivisions')}
                 </option>
                 {gsDivisions.map((gn) => (
                   <option
@@ -360,14 +362,14 @@ export function LocationCascader({
 
       {includeSpecificPlace && (
         <div className="field" style={{ minWidth: 0 }}>
-          <label>Specific Place / Business</label>
+          <label>{t('specificPlace')}</label>
           <select
             className="select"
             value={value.listing_id || ''}
             onChange={(e) => updateField('listing_id', e.target.value)}
-            aria-label="Specific Place or Business"
+            aria-label={t('specificPlace')}
           >
-            <option value="">Any Matching Business ({matchingPlaces.length})</option>
+            <option value="">{t('anyMatchingBusiness')} ({matchingPlaces.length})</option>
             {matchingPlaces.map((m) => (
               <option key={m.id} value={m.id}>
                 {m.name} ({m.gn_division?.name || m.town || m.district})

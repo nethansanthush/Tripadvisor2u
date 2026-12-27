@@ -6,8 +6,10 @@ import { LocationCascader } from '../components/LocationCascader';
 import { ListingCard } from '../components/ListingCard';
 import { PriceRangeFilter } from '../components/PriceRangeFilter';
 import { useTaxonomy, LanguageFilterGroup } from '../components/TaxonomyFilters';
+import { useLanguage } from '../context/LanguageContext';
 
 export function TransportPage({ onEnquire, onBook }) {
+  const { t } = useLanguage();
   const { categories, languages: availableLanguages } = useTaxonomy();
   const [searchParams, setSearchParams] = useSearchParams();
   const initialType = searchParams.get('sub_category') || searchParams.get('type') || 'all';
@@ -79,13 +81,13 @@ export function TransportPage({ onEnquire, onBook }) {
       <div className="section-head">
         <div>
           <span className="badge badge-green" style={{ marginBottom: 8 }}>
-            <Car size={13} /> Sri Lanka Transport Hub
+            <Car size={13} /> {t('cat_transport_label')}
           </span>
           <h1 className="section-title" style={{ fontSize: '1.85rem' }}>
-            Islandwide Transport, Rentals & Chauffeur Services
+            {t('transportHubTitle')}
           </h1>
           <p className="section-sub">
-            Bike Rentals, Car Rentals, Van Rentals, Driver Services, Vehicle + Driver, Guide Options & Private Vehicles.
+            {t('transportHubSub')}
           </p>
         </div>
         <button
@@ -99,7 +101,7 @@ export function TransportPage({ onEnquire, onBook }) {
             setPriceFilter({ min_price: '', max_price: '' });
           }}
         >
-          Show All Transport
+          {t('showAllTransport')}
         </button>
       </div>
 
@@ -109,7 +111,7 @@ export function TransportPage({ onEnquire, onBook }) {
           className={`pill-tab ${selectedType === 'all' ? 'active' : ''}`}
           onClick={() => chooseType('all')}
         >
-          All Transport Types
+          {t('allTransportTypes')}
         </button>
         {transportFilterTabs.map((type) => (
           <button
@@ -125,10 +127,10 @@ export function TransportPage({ onEnquire, onBook }) {
 
       <div className="panel" style={{ marginBottom: 22 }}>
         <div className="field" style={{ marginBottom: 12 }}>
-          <label>Search Vehicles, Drivers, Airport Pickup or Location</label>
+          <label>{t('transportSearchLabel')}</label>
           <input
             className="input"
-            placeholder="Try: Colombo, BIA Airport, KDH Van, Scooter, Chauffeur..."
+            placeholder={t('transportSearchPlaceholder')}
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
@@ -152,12 +154,12 @@ export function TransportPage({ onEnquire, onBook }) {
       </div>
 
       {loading ? (
-        <div className="panel">Loading Sri Lankan transport fleet...</div>
+        <div className="panel">{t('loadingTransport')}</div>
       ) : listings.length === 0 ? (
         <div className="panel">
-          <h3 style={{ marginTop: 0 }}>No transport options matched your selection.</h3>
+          <h3 style={{ marginTop: 0 }}>{t('noTransportMatch')}</h3>
           <p style={{ color: 'var(--text-muted)', marginBottom: 0 }}>
-            Switch transport sub-category, language, or broaden your Province/District filter.
+            {t('noTransportSub')}
           </p>
         </div>
       ) : (

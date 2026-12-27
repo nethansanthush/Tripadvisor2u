@@ -3,8 +3,10 @@ import { Link } from 'react-router-dom';
 import { MapPin, Star, MessageCircle, CalendarCheck, Send, Sparkles, Building2 } from 'lucide-react';
 import { assetUrl, buildWhatsAppUrl, formatLkr } from '../lib/api';
 import { PhotoLightbox } from './PhotoLightbox';
+import { useLanguage } from '../context/LanguageContext';
 
 export function ListingCard({ listing, onEnquire, onBook }) {
+  const { t, tCat } = useLanguage();
   const rawGallery = Array.isArray(listing.images) && listing.images.length > 0
     ? listing.images
     : ['/seed-images/hotel-colombo.svg'];
@@ -47,14 +49,14 @@ export function ListingCard({ listing, onEnquire, onBook }) {
         </button>
         <div className="card-badges">
           <span className="badge badge-green">
-            {listing.sub_category || listing.transport_type || listing.category.replace(/-/g, ' ')}
+            {listing.sub_category || listing.transport_type || tCat(listing.category)?.label || listing.category.replace(/-/g, ' ')}
           </span>
           {listing.is_deal ? (
             <span className="badge badge-amber">
-              <Sparkles size={12} /> {listing.deal_discount_percent ? `${listing.deal_discount_percent}% OFF` : 'Special Deal'}
+              <Sparkles size={12} /> {listing.deal_discount_percent ? `${listing.deal_discount_percent}% OFF` : t('specialDealBadge')}
             </span>
           ) : listing.is_featured ? (
-            <span className="badge badge-green">Featured</span>
+            <span className="badge badge-green">{t('featuredBadge')}</span>
           ) : null}
         </div>
       </div>
@@ -193,14 +195,14 @@ export function ListingCard({ listing, onEnquire, onBook }) {
 
         <div className="card-actions">
           <Link to={`/listing/${listing.id}`} className="btn btn-secondary btn-sm">
-            View Details
+            {t('viewDetails')}
           </Link>
           <button
             type="button"
             className="btn btn-secondary btn-sm"
             onClick={() => onEnquire?.(listing)}
           >
-            <Send size={13} /> Enquire
+            <Send size={13} /> {t('enquire')}
           </button>
           {waHref && (
             <a
@@ -209,7 +211,7 @@ export function ListingCard({ listing, onEnquire, onBook }) {
               rel="noopener noreferrer"
               className="btn btn-whatsapp btn-sm"
             >
-              <MessageCircle size={13} /> WhatsApp
+              <MessageCircle size={13} /> {t('whatsapp')}
             </a>
           )}
           {listing.bookable && (
@@ -218,7 +220,7 @@ export function ListingCard({ listing, onEnquire, onBook }) {
               className="btn btn-primary btn-sm"
               onClick={() => onBook?.(listing)}
             >
-              <CalendarCheck size={13} /> Book
+              <CalendarCheck size={13} /> {t('book')}
             </button>
           )}
         </div>

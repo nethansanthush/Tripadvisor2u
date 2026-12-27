@@ -11,6 +11,7 @@ import {
   SubCategorySelect,
   LanguageFilterGroup,
 } from '../components/TaxonomyFilters';
+import { useLanguage } from '../context/LanguageContext';
 
 function readStateFromSearchParams(sp) {
   const rawLangs = sp.get('languages') || sp.get('language') || '';
@@ -41,6 +42,7 @@ function readStateFromSearchParams(sp) {
 }
 
 export function SearchPage({ onEnquire, onBook }) {
+  const { t } = useLanguage();
   const { categories, languages: availableLanguages } = useTaxonomy();
   const [searchParams, setSearchParams] = useSearchParams();
   const initial = readStateFromSearchParams(searchParams);
@@ -133,11 +135,11 @@ export function SearchPage({ onEnquire, onBook }) {
       <div className="section-head">
         <div>
           <span className="badge badge-green" style={{ marginBottom: 8 }}>
-            <Search size={13} /> Global Sri Lanka Search
+            <Search size={13} /> {t('searchBadge')}
           </span>
-          <h1 className="section-title" style={{ fontSize: '1.85rem' }}>Search All Places, Stays & Services</h1>
+          <h1 className="section-title" style={{ fontSize: '1.85rem' }}>{t('searchPageTitle')}</h1>
           <p className="section-sub">
-            Filter by Main Category, Sub Category, Language, Budget Range, Province, District, DS Division & GS Division.
+            {t('searchPageSub')}
           </p>
         </div>
         <button
@@ -154,17 +156,17 @@ export function SearchPage({ onEnquire, onBook }) {
             setPriceFilter({ min_price: '', max_price: '' });
           }}
         >
-          Clear All Filters
+          {t('clearAllFilters')}
         </button>
       </div>
 
       <div className="panel" style={{ marginBottom: 22 }}>
         <div className="form-grid" style={{ marginBottom: 12 }}>
           <div className="field field-wide">
-            <label>Search Keyword (Name, GS Division, Area, Destination, Business)</label>
+            <label>{t('searchKeywordLabel')}</label>
             <input
               className="input"
-              placeholder="e.g., Ella, Sigiriya, Safari, 7 Day Tour, Sinhala..."
+              placeholder={t('searchKeywordPlaceholder')}
               value={q}
               onChange={(e) => setQ(e.target.value)}
             />
@@ -184,13 +186,13 @@ export function SearchPage({ onEnquire, onBook }) {
             onChange={setSubCategory}
           />
           <div className="field">
-            <label>Sort By</label>
+            <label>{t('sortBy')}</label>
             <select className="select" value={sort} onChange={(e) => setSort(e.target.value)}>
-              <option value="featured">Featured & Top Rated</option>
-              <option value="rating">Highest Rated</option>
-              <option value="price_asc">Price: Low to High</option>
-              <option value="price_desc">Price: High to Low</option>
-              <option value="newest">Newest Added</option>
+              <option value="featured">{t('sortFeatured')}</option>
+              <option value="rating">{t('sortRating')}</option>
+              <option value="price_asc">{t('sortPriceAsc')}</option>
+              <option value="price_desc">{t('sortPriceDesc')}</option>
+              <option value="newest">{t('sortNewest')}</option>
             </select>
           </div>
         </div>
@@ -213,23 +215,23 @@ export function SearchPage({ onEnquire, onBook }) {
 
         <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginTop: 12, fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
           <input type="checkbox" checked={featuredOnly} onChange={(e) => setFeaturedOnly(e.target.checked)} />
-          Show Featured Businesses Only
+          {t('showFeaturedOnly')}
         </label>
       </div>
 
       {fetchError && <div className="alert alert-error">{fetchError}</div>}
 
       <p style={{ color: 'var(--text-muted)', fontSize: '0.88rem', marginBottom: 14 }}>
-        Showing <strong style={{ color: 'var(--text-primary)' }}>{listings.length}</strong> approved Sri Lankan listings
+        {t('showingCountPrefix')} <strong style={{ color: 'var(--text-primary)' }}>{listings.length}</strong> {t('showingCountSuffix')}
       </p>
 
       {loading ? (
-        <div className="panel">Searching database...</div>
+        <div className="panel">{t('searchingDb')}</div>
       ) : listings.length === 0 ? (
         <div className="panel">
-          <h3 style={{ marginTop: 0 }}>No matching approved listings found.</h3>
+          <h3 style={{ marginTop: 0 }}>{t('noMatchingTitle')}</h3>
           <p style={{ color: 'var(--text-muted)', marginBottom: 0 }}>
-            Try removing one of the location, language, sub-category, or price filters.
+            {t('noMatchingSub')}
           </p>
         </div>
       ) : (

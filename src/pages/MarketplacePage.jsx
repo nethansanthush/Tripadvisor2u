@@ -7,8 +7,10 @@ import { BrandLogo } from '../components/BrandLogo';
 import { LocationCascader } from '../components/LocationCascader';
 import { ProductCard } from '../components/ProductCard';
 import { ProductEnquiryModal } from '../components/ProductEnquiryModal';
+import { useLanguage } from '../context/LanguageContext';
 
 export function MarketplacePage() {
+  const { t } = useLanguage();
   const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const [q, setQ] = useState(searchParams.get('q') || '');
@@ -90,55 +92,55 @@ export function MarketplacePage() {
       <section className="hero" style={{ paddingTop: 0 }}>
         <div className="hero-card">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 14, marginBottom: 14 }}>
-            <BrandLogo size="lg" subtitle="Sri Lankan Marketplace & Shops" to={null} />
+            <BrandLogo size="lg" subtitle={t('navMarketplace')} to={null} />
             <span className="badge badge-green">
-              <ShieldCheck size={14} /> Admin-Approved Shops & Products Only
+              <ShieldCheck size={14} /> {t('marketBadge')}
             </span>
           </div>
 
           <h1 style={{ margin: '0 0 8px', fontSize: 'clamp(1.55rem, 3.2vw, 2.3rem)', lineHeight: 1.15 }}>
-            A to Z Tour Guide Sri Lanka Marketplace
+            {t('marketTitle')}
           </h1>
           <p style={{ margin: '0 0 18px', color: 'var(--text-secondary)', maxWidth: 760 }}>
-            Browse authentic Ceylon teas, spices, handicrafts, travel essentials, wellness products, and artisan goods directly from verified Sri Lankan shops via WhatsApp or direct enquiry.
+            {t('marketSub')}
           </p>
 
           <div className="panel" style={{ padding: 16, background: '#ffffff', borderColor: '#e2e8f0' }}>
             <div className="form-grid" style={{ marginBottom: 12 }}>
               <div className="field field-wide">
-                <label>Search Products, Shops, Categories or Towns</label>
+                <label>{t('marketSearchLabel')}</label>
                 <input
                   className="input"
-                  placeholder="Try: Silver Tips Tea, Batik, Spice Box, Kandy, Galle..."
+                  placeholder={t('marketSearchPlaceholder')}
                   value={q}
                   onChange={(e) => setQ(e.target.value)}
                 />
               </div>
               <div className="field">
-                <label>Category</label>
+                <label>{t('mainCategory')}</label>
                 <select className="select" value={category} onChange={(e) => setCategory(e.target.value)}>
-                  <option value="all">All Categories</option>
+                  <option value="all">{t('allCategories')}</option>
                   {PRODUCT_CATEGORIES.map((c) => (
                     <option key={c} value={c}>{c}</option>
                   ))}
                 </select>
               </div>
               <div className="field">
-                <label>Availability</label>
+                <label>{t('availability')}</label>
                 <select className="select" value={availability} onChange={(e) => setAvailability(e.target.value)}>
-                  <option value="all">Any Availability</option>
+                  <option value="all">{t('allCategories')}</option>
                   {PRODUCT_AVAILABILITY.map((a) => (
                     <option key={a} value={a}>{a}</option>
                   ))}
                 </select>
               </div>
               <div className="field">
-                <label>Sort By</label>
+                <label>{t('sortBy')}</label>
                 <select className="select" value={sort} onChange={(e) => setSort(e.target.value)}>
-                  <option value="featured">Featured First</option>
-                  <option value="newest">Newest Added</option>
-                  <option value="price_asc">Price: Low to High</option>
-                  <option value="price_desc">Price: High to Low</option>
+                  <option value="featured">{t('sortFeatured')}</option>
+                  <option value="newest">{t('sortNewest')}</option>
+                  <option value="price_asc">{t('sortPriceAsc')}</option>
+                  <option value="price_desc">{t('sortPriceDesc')}</option>
                 </select>
               </div>
             </div>
@@ -163,7 +165,7 @@ export function MarketplacePage() {
                   setLoc({ province: '', district: '', ds_division: '', town: '' });
                 }}
               >
-                Reset Marketplace Filters
+                {t('resetFilters')}
               </button>
             </div>
           </div>
@@ -192,7 +194,7 @@ export function MarketplacePage() {
         <div className="section-head">
           <div>
             <h2 className="section-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Store size={20} color="#34d399" /> Verified Sri Lankan Shops ({shops.length})
+              <Store size={20} color="#34d399" /> {t('marketApprovedShops')} ({shops.length})
             </h2>
             <p className="section-sub">Approved local storefronts you can visit or message directly on WhatsApp</p>
           </div>
@@ -257,7 +259,7 @@ export function MarketplacePage() {
         <div className="section-head">
           <div>
             <h2 className="section-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <ShoppingBag size={20} color="#34d399" /> Approved Marketplace Products ({products.length})
+              <ShoppingBag size={20} color="#34d399" /> {t('marketProductsTitle')} ({products.length})
             </h2>
             <p className="section-sub">Only approved products from approved Sri Lankan shops are displayed here</p>
           </div>
@@ -267,7 +269,7 @@ export function MarketplacePage() {
         </div>
 
         {loading ? (
-          <div className="panel">Loading marketplace products...</div>
+          <div className="panel">{t('loadingMarketplace')}</div>
         ) : products.length === 0 ? (
           <div className="panel">
             <h3 style={{ marginTop: 0 }}>No approved products match your filters yet.</h3>

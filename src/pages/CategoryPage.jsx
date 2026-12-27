@@ -9,10 +9,13 @@ import {
   SubCategorySelect,
   LanguageFilterGroup,
 } from '../components/TaxonomyFilters';
+import { useLanguage } from '../context/LanguageContext';
 
 export function CategoryPage({ categoryKey, onEnquire, onBook }) {
+  const { t, tCat } = useLanguage();
   const { categories, languages: availableLanguages } = useTaxonomy();
-  const meta = CATEGORY_META[categoryKey] || CATEGORY_META.hotels;
+  const baseMeta = CATEGORY_META[categoryKey] || CATEGORY_META.hotels;
+  const meta = tCat(categoryKey) || baseMeta;
   const [listings, setListings] = useState([]);
   const [ads, setAds] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -100,14 +103,14 @@ export function CategoryPage({ categoryKey, onEnquire, onBook }) {
             setPriceFilter({ min_price: '', max_price: '' });
           }}
         >
-          Reset Filters
+          {t('resetFilters')}
         </button>
       </div>
 
       <div className="panel" style={{ marginBottom: 22 }}>
         <div className="form-grid" style={{ marginBottom: 12 }}>
           <div className="field field-wide">
-            <label>Keyword Filter within {meta.label}</label>
+            <label>{t('keywordWithin')} {meta.label}</label>
             <input
               className="input"
               placeholder={`Search ${meta.label.toLowerCase()} by name, GS division, or feature...`}
@@ -168,12 +171,12 @@ export function CategoryPage({ categoryKey, onEnquire, onBook }) {
       )}
 
       {loading ? (
-        <div className="panel">Loading {meta.label}...</div>
+        <div className="panel">{t('loadingListings')}</div>
       ) : listings.length === 0 ? (
         <div className="panel">
-          <h3 style={{ marginTop: 0 }}>No approved {meta.label.toLowerCase()} matched those filters.</h3>
+          <h3 style={{ marginTop: 0 }}>{t('noCategoryMatchTitle')}</h3>
           <p style={{ color: 'var(--text-muted)', marginBottom: 0 }}>
-            Try clearing a Sub Category, Language, GS Division, or DS Division filter.
+            {t('noCategoryMatchSub')}
           </p>
         </div>
       ) : (

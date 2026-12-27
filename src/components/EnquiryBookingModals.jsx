@@ -4,9 +4,11 @@ import { X, MessageCircle, CalendarCheck, Send } from 'lucide-react';
 import { apiRequest, buildWhatsAppUrl, formatLkr } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { BrandLogo } from './BrandLogo';
+import { useLanguage } from '../context/LanguageContext';
 
 export function EnquiryModal({ listing, onClose }) {
   const { user } = useAuth();
+  const { t } = useLanguage();
   const [form, setForm] = useState({
     customer_name: user?.name || '',
     customer_email: user?.email || '',
@@ -43,7 +45,7 @@ export function EnquiryModal({ listing, onClose }) {
     <div className="modal-backdrop" role="dialog" aria-modal="true">
       <div className="modal-box">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-          <BrandLogo subtitle="Direct Enquiry" to={null} />
+          <BrandLogo subtitle={t('directEnquiry')} to={null} />
           <button type="button" className="btn btn-secondary btn-sm" onClick={onClose} aria-label="Close modal">
             <X size={16} />
           </button>
@@ -186,6 +188,7 @@ export function EnquiryModal({ listing, onClose }) {
 
 export function BookingModal({ listing, onClose }) {
   const { user } = useAuth();
+  const { t } = useLanguage();
   const [form, setForm] = useState({
     customer_name: user?.name || '',
     customer_email: user?.email || '',
@@ -217,7 +220,7 @@ export function BookingModal({ listing, onClose }) {
           </p>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
             <Link to={`/login?next=/listing/${listing.id}`} className="btn btn-primary" onClick={onClose}>
-              Login
+              {t('navLogin')}
             </Link>
           </div>
         </div>
@@ -273,7 +276,7 @@ export function BookingModal({ listing, onClose }) {
     <div className="modal-backdrop" role="dialog" aria-modal="true">
       <div className="modal-box">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-          <BrandLogo subtitle="Reservation Request" to={null} />
+          <BrandLogo subtitle={t('reservationRequest')} to={null} />
           <button type="button" className="btn btn-secondary btn-sm" onClick={onClose}>
             <X size={16} />
           </button>

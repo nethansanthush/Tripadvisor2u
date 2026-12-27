@@ -1,8 +1,11 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { assetUrl } from '../lib/api';
+import { useLanguage } from '../context/LanguageContext';
 
-export function BrandLogo({ size = 'md', subtitle = 'Sri Lanka Tourism', to = '/' }) {
+export function BrandLogo({ size = 'md', subtitle, to = '/' }) {
+  const { t } = useLanguage();
+  const resolvedSubtitle = subtitle || t('brandSubtitle');
   const content = (
     <div className="brand-lockup">
       <div className={`brand-logo-frame ${size === 'lg' ? 'lg' : ''}`}>
@@ -14,7 +17,7 @@ export function BrandLogo({ size = 'md', subtitle = 'Sri Lanka Tourism', to = '/
       </div>
       <div className="brand-text-wrap">
         <span className="brand-title">A to Z Tour Guide</span>
-        <span className="brand-sub">{subtitle}</span>
+        <span className="brand-sub">{resolvedSubtitle}</span>
       </div>
     </div>
   );

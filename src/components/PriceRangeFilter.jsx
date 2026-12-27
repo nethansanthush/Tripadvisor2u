@@ -1,5 +1,6 @@
 import React from 'react';
 import { Banknote, RotateCcw } from 'lucide-react';
+import { useLanguage } from '../context/LanguageContext';
 
 export const PRICE_SLIDER_MIN = 500;
 export const PRICE_SLIDER_MAX = 1000000;
@@ -17,6 +18,13 @@ export function formatRs(amount) {
 }
 
 export function PriceRangeFilter({ minPrice = '', maxPrice = '', onChange }) {
+  const { t } = useLanguage();
+  const tierLabels = {
+    budget: t('tierBudget'),
+    moderate: t('tierModerate'),
+    premium: t('tierPremium'),
+    luxury: t('tierLuxury'),
+  };
   const hasMin = String(minPrice).trim() !== '' && Number.isFinite(Number(minPrice)) && Number(minPrice) >= 0;
   const hasMax = String(maxPrice).trim() !== '' && Number.isFinite(Number(maxPrice)) && Number(maxPrice) >= 0;
   const isActive = hasMin || hasMax;
@@ -33,7 +41,7 @@ export function PriceRangeFilter({ minPrice = '', maxPrice = '', onChange }) {
 
   const selectedDisplay = isActive
     ? `${formatRs(numericMin)} – ${hasMax ? formatRs(numericMax) : formatRs(PRICE_SLIDER_MAX)}`
-    : `All Prices (${formatRs(PRICE_SLIDER_MIN)} – ${formatRs(PRICE_SLIDER_MAX)})`;
+    : `${t('allPrices')} (${formatRs(PRICE_SLIDER_MIN)} – ${formatRs(PRICE_SLIDER_MAX)})`;
 
   const applyRange = (nextMin, nextMax) => {
     onChange?.({
@@ -64,7 +72,7 @@ export function PriceRangeFilter({ minPrice = '', maxPrice = '', onChange }) {
       <div className="price-filter-head">
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.84rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-            <Banknote size={15} color="#059669" /> Price Range (LKR)
+            <Banknote size={15} color="#059669" /> {t('priceRangeTitle')}
           </span>
           <strong className="price-range-readout" data-testid="price-range-display">
             {selectedDisplay}
@@ -78,7 +86,7 @@ export function PriceRangeFilter({ minPrice = '', maxPrice = '', onChange }) {
             onClick={handleClear}
             data-testid="clear-price-filter"
           >
-            <RotateCcw size={13} /> Clear Price
+            <RotateCcw size={13} /> {t('clearPrice')}
           </button>
         )}
       </div>
@@ -90,7 +98,7 @@ export function PriceRangeFilter({ minPrice = '', maxPrice = '', onChange }) {
           onClick={handleClear}
           data-testid="budget-preset-all"
         >
-          All Budgets
+          {t('allBudgets')}
         </button>
         {BUDGET_PRESETS.map((preset) => (
           <button
@@ -101,13 +109,13 @@ export function PriceRangeFilter({ minPrice = '', maxPrice = '', onChange }) {
             data-testid={`budget-preset-${preset.key}`}
             onClick={() => applyRange(preset.min, preset.max)}
           >
-            {preset.label} ({preset.hint})
+            {tierLabels[preset.key] || preset.label} ({preset.hint})
           </button>
         ))}
       </div>
 
       <div className="price-slider-row">
-        <div className="price-slider-track-wrap">
+        <div className="price-slider-track-wrap" dir="ltr">
           <div className="price-slider-track" />
           <div
             className="price-slider-fill"
@@ -141,7 +149,7 @@ export function PriceRangeFilter({ minPrice = '', maxPrice = '', onChange }) {
 
         <div className="price-number-inputs">
           <div className="field" style={{ minWidth: 0 }}>
-            <label htmlFor="min-price-input">Min Price (Rs.)</label>
+            <label htmlFor="min-price-input">{t('minPriceLabel')}</label>
             <input
               id="min-price-input"
               type="number"
@@ -159,7 +167,7 @@ export function PriceRangeFilter({ minPrice = '', maxPrice = '', onChange }) {
             />
           </div>
           <div className="field" style={{ minWidth: 0 }}>
-            <label htmlFor="max-price-input">Max Price (Rs.)</label>
+            <label htmlFor="max-price-input">{t('maxPriceLabel')}</label>
             <input
               id="max-price-input"
               type="number"

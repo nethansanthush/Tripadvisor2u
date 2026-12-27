@@ -13,7 +13,8 @@ import {
   HERO_SLIDE_INTERVAL_MS,
 } from '../components/HeroBackgroundSlideshow';
 import { PhotoLightbox } from '../components/PhotoLightbox';
-import { BUDGET_PRESETS, formatRs } from '../components/PriceRangeFilter';
+import { BUDGET_PRESETS } from '../components/PriceRangeFilter';
+import { useLanguage } from '../context/LanguageContext';
 import {
   useTaxonomy,
   MainCategorySelect,
@@ -34,7 +35,14 @@ const POPULAR_DESTINATIONS = [
 
 export function HomePage({ onEnquire, onBook }) {
   const navigate = useNavigate();
+  const { t } = useLanguage();
   const { categories, languages: availableLanguages } = useTaxonomy();
+  const tierLabels = {
+    budget: t('tierBudget'),
+    moderate: t('tierModerate'),
+    premium: t('tierPremium'),
+    luxury: t('tierLuxury'),
+  };
   const [listings, setListings] = useState([]);
   const [ads, setAds] = useState([]);
   const [featuredPartners, setFeaturedPartners] = useState([]);
@@ -119,11 +127,11 @@ export function HomePage({ onEnquire, onBook }) {
           <p className="section-sub">{sub}</p>
         </div>
         <Link to={linkTo} className="btn btn-secondary btn-sm">
-          Explore All <ArrowRight size={14} />
+          {t('exploreAll')} <ArrowRight size={14} />
         </Link>
       </div>
       {loading ? (
-        <div className="panel">Loading Sri Lankan listings...</div>
+        <div className="panel">{t('loadingListings')}</div>
       ) : (
         <div className="grid-cards">
           {items.map((item) => (
@@ -149,28 +157,27 @@ export function HomePage({ onEnquire, onBook }) {
           <div className="hero-content-layer">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16, marginBottom: 18 }}>
               <div className="hero-brand-pill">
-                <BrandLogo size="lg" subtitle="Discover Serendib • Original Sri Lankan Tourism" />
+                <BrandLogo size="lg" subtitle={t('heroBrandSub')} />
               </div>
               <span className="badge badge-green">
-                <ShieldCheck size={14} /> Admin-Verified Sri Lankan Businesses
+                <ShieldCheck size={14} /> {t('heroVerifiedBadge')}
               </span>
             </div>
 
             <h1 className="hero-headline">
-              Explore Sri Lanka’s Finest Hotels, Heritage Places, Transport & Curated Tours
+              {t('heroHeadline')}
             </h1>
             <p className="hero-lead">
-              Filter seamlessly from Province to District, DS Division, and GS Division—explore stays, curated tours,
-              and licensed transport by category, language, and budget, or connect directly on WhatsApp.
+              {t('heroLead')}
             </p>
 
             <form onSubmit={handleSearchSubmit} className="panel hero-search-form">
               <div className="form-grid" style={{ marginBottom: 12 }}>
                 <div className="field field-wide">
-                  <label>Search Hotels, Places, Transport, Tours, GS Divisions or Businesses</label>
+                  <label>{t('heroSearchLabel')}</label>
                   <input
                     className="input"
-                    placeholder="Try: Nugegoda, Sigiriya, Van Rental, Yala Safari, Galle Fort..."
+                    placeholder={t('heroSearchPlaceholder')}
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                   />
@@ -193,21 +200,21 @@ export function HomePage({ onEnquire, onBook }) {
                   languages={availableLanguages}
                   selected={selectedLanguages}
                   onChange={setSelectedLanguages}
-                  label="Language"
+                  label={t('serviceLanguage')}
                   mode="select"
                 />
                 <div className="field">
-                  <label>Budget (Rs.)</label>
+                  <label>{t('budgetRs')}</label>
                   <select
                     className="select"
                     value={budgetPreset}
                     data-testid="hero-budget-select"
                     onChange={(e) => setBudgetPreset(e.target.value)}
                   >
-                    <option value="">Any Budget (Rs. 500 – Rs. 1,000,000)</option>
+                    <option value="">{t('heroAnyBudget')}</option>
                     {BUDGET_PRESETS.map((b) => (
                       <option key={b.key} value={b.key}>
-                        {b.label} ({b.hint})
+                        {tierLabels[b.key] || b.label} ({b.hint})
                       </option>
                     ))}
                   </select>
@@ -218,10 +225,10 @@ export function HomePage({ onEnquire, onBook }) {
 
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginTop: 14 }}>
                 <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                  Cascading hierarchy: Sri Lanka → Province → District → DS Division → GS Division (Grama Niladhari Division) → Place
+                  {t('heroHierarchyNote')}
                 </span>
                 <button type="submit" className="btn btn-primary">
-                  <Search size={16} /> Search Sri Lanka
+                  <Search size={16} /> {t('heroSearchBtn')}
                 </button>
               </div>
             </form>
@@ -233,7 +240,7 @@ export function HomePage({ onEnquire, onBook }) {
 
       <HorizontalAdBanner
         ad={ads[0] || null}
-        eyebrow="Featured Sri Lanka Promotion"
+        eyebrow={t('promoEyebrow')}
         showEmptyState
         testId="top-horizontal-ad-banner"
       />
@@ -242,9 +249,9 @@ export function HomePage({ onEnquire, onBook }) {
         <div className="section-head">
           <div>
             <h2 className="section-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Compass size={20} color="#059669" /> Popular Destinations in Sri Lanka
+              <Compass size={20} color="#059669" /> {t('popularDestinationsTitle')}
             </h2>
-            <p className="section-sub">Jump directly to curated listings in top provinces, towns, and heritage hubs</p>
+            <p className="section-sub">{t('popularDestinationsSub')}</p>
           </div>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: 14 }}>
@@ -279,10 +286,10 @@ export function HomePage({ onEnquire, onBook }) {
             <div>
               <h2 className="section-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <Building2 size={20} color="#059669" />
-                Featured Business Partners
+                {t('featuredPartnersTitle')}
               </h2>
               <p className="section-sub">
-                Admin-featured approved Sri Lankan business owners and verified partner profiles
+                {t('featuredPartnersSub')}
               </p>
             </div>
           </div>
@@ -303,7 +310,7 @@ export function HomePage({ onEnquire, onBook }) {
                   <div className="card-body">
                     <div className="card-meta" style={{ flexWrap: 'wrap' }}>
                       <span className="badge badge-green">
-                        <Sparkles size={12} /> Featured Partner
+                        <Sparkles size={12} /> {t('featuredPartnerBadge')}
                       </span>
                       {partner.business_type && (
                         <span className="badge" style={{ fontSize: '0.7rem' }}>
@@ -388,7 +395,7 @@ export function HomePage({ onEnquire, onBook }) {
                           to={`/listing/${partner.primary_listing_id}`}
                           className="btn btn-primary btn-sm"
                         >
-                          View Listings <ArrowRight size={13} />
+                          {t('viewListings')} <ArrowRight size={13} />
                         </Link>
                       </div>
                     )}
@@ -400,28 +407,28 @@ export function HomePage({ onEnquire, onBook }) {
         </section>
       )}
 
-      {renderSection('Recommended Hotels', 'Boutique lakeside pavilions, mountain chalets & heritage villas', '/hotels', byCategory('hotels'))}
-      {renderSection('Restaurants', 'Authentic Sri Lankan spice verandahs, seafood decks & royal cuisine', '/restaurants', byCategory('restaurants'))}
+      {renderSection(t('recommendedHotelsTitle'), t('recommendedHotelsSub'), '/hotels', byCategory('hotels'))}
+      {renderSection(t('restaurantsSectionTitle'), t('restaurantsSectionSub'), '/restaurants', byCategory('restaurants'))}
 
       <FeaturedAdCardsRow ads={ads.slice(0, 3)} />
 
-      {renderSection('Things to Do', 'Dawn leopard safaris, ethical whale voyages & highland tea trails', '/things-to-do', byCategory('things-to-do'))}
-      {renderSection('Attractions / Places', 'UNESCO citadels, sacred temples & coastal Dutch forts', '/attractions', byCategory('attractions'))}
+      {renderSection(t('thingsSectionTitle'), t('thingsSectionSub'), '/things-to-do', byCategory('things-to-do'))}
+      {renderSection(t('attractionsSectionTitle'), t('attractionsSectionSub'), '/attractions', byCategory('attractions'))}
 
       <section className="section">
         <div className="section-head">
           <div>
-            <h2 className="section-title">Islandwide Transport & Vehicle Hire</h2>
-            <p className="section-sub">Dedicated transport marketplace covering every travel style across Sri Lanka</p>
+            <h2 className="section-title">{t('transportSectionTitle')}</h2>
+            <p className="section-sub">{t('transportSectionSub')}</p>
           </div>
           <Link to="/transport" className="btn btn-primary btn-sm">
-            Open Transport Hub <ArrowRight size={14} />
+            {t('openTransportHub')} <ArrowRight size={14} />
           </Link>
         </div>
         <div className="pill-tabs" style={{ marginBottom: 16 }}>
-          {TRANSPORT_TYPES.map((t) => (
-            <Link key={t} to={`/transport?type=${encodeURIComponent(t)}`} className="pill-tab">
-              {t}
+          {TRANSPORT_TYPES.map((tt) => (
+            <Link key={tt} to={`/transport?type=${encodeURIComponent(tt)}`} className="pill-tab">
+              {tt}
             </Link>
           ))}
         </div>
@@ -435,15 +442,15 @@ export function HomePage({ onEnquire, onBook }) {
       {ads.length >= 2 && (
         <HorizontalAdBanner
           ad={ads[1]}
-          eyebrow="Featured Islandwide Partner"
+          eyebrow={t('featuredPartnerBadge')}
           showEmptyState={false}
           testId="lower-horizontal-ad-banner"
         />
       )}
 
-      {renderSection('Curated Tours', 'Scenic rail journeys & heritage circuits across provinces', '/tours', byCategory('tours'))}
-      {renderSection('Special Deals', 'Verified discounts & seasonal Sri Lankan travel packages', '/deals', deals, <Sparkles size={20} color="#d97706" />)}
-      {renderSection('Highly Rated Listings', 'Top-reviewed stays, tours, transport & attractions', '/search?sort=rating', highlyRated, <Star size={20} color="#d97706" />)}
+      {renderSection(t('toursSectionTitle'), t('toursSectionSub'), '/tours', byCategory('tours'))}
+      {renderSection(t('dealsSectionTitle'), t('dealsSectionSub'), '/deals', deals, <Sparkles size={20} color="#d97706" />)}
+      {renderSection(t('sortFeatured'), t('popularDestinationsSub'), '/search?sort=rating', highlyRated, <Star size={20} color="#d97706" />)}
 
       <PhotoLightbox
         images={partnerLightbox.images}
