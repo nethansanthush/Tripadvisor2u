@@ -14,6 +14,12 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { BrandLogo } from '../components/BrandLogo';
 import { LocationCascader } from '../components/LocationCascader';
+import {
+  useTaxonomy,
+  MainCategorySelect,
+  SubCategorySelect,
+  LanguageFilterGroup,
+} from '../components/TaxonomyFilters';
 
 export function OwnerDashboard() {
   const { user, loading: authLoading } = useAuth();
@@ -35,7 +41,8 @@ export function OwnerDashboard() {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
-  const [loc, setLoc] = useState({ province: '', district: '', ds_division: '', town: '' });
+  const { categories, languages: availableLanguages } = useTaxonomy();
+  const [loc, setLoc] = useState({ province: '', district: '', ds_division: '', gs_division: '', gn_division_id: '', town: '' });
   const [shopLoc, setShopLoc] = useState({ province: '', district: '', ds_division: '', town: '' });
   const [adLoc, setAdLoc] = useState({ province: 'Western', district: 'Colombo', ds_division: '', town: '' });
   const FUEL_TYPES = ['Diesel', 'Petrol', 'Hybrid', 'Electric'];
@@ -56,7 +63,10 @@ export function OwnerDashboard() {
   const [listingForm, setListingForm] = useState({
     name: '',
     category: 'hotels',
+    sub_category_id: '',
+    sub_category: '',
     transport_type: TRANSPORT_TYPES[0],
+    language_ids: [],
     short_description: '',
     description: '',
     address: '',
@@ -268,7 +278,10 @@ export function OwnerDashboard() {
       ...prev,
       name: '',
       category,
+      sub_category_id: '',
+      sub_category: '',
       transport_type: transportType,
+      language_ids: [],
       short_description: '',
       description: '',
       address: '',
@@ -281,7 +294,7 @@ export function OwnerDashboard() {
       images: [],
     }));
     setVehicleForm(defaultVehicleForm(transportType));
-    setLoc({ province: '', district: '', ds_division: '', town: '' });
+    setLoc({ province: '', district: '', ds_division: '', gs_division: '', gn_division_id: '', town: '' });
   };
 
   const openListingPreset = (preset) => {
@@ -305,7 +318,10 @@ export function OwnerDashboard() {
     setListingForm({
       name: l.name || '',
       category: l.category || 'hotels',
+      sub_category_id: l.sub_category_id ? String(l.sub_category_id) : '',
+      sub_category: l.sub_category || '',
       transport_type: tType,
+      language_ids: Array.isArray(l.languages) ? l.languages.map((lg) => String(lg.code || lg.id)) : [],
       short_description: l.short_description || '',
       description: l.description || '',
       address: l.address || '',
@@ -330,6 +346,8 @@ export function OwnerDashboard() {
       province: l.province || '',
       district: l.district || '',
       ds_division: l.ds_division || '',
+      gs_division: l.gn_division?.name || '',
+      gn_division_id: l.gn_division_id ? String(l.gn_division_id) : '',
       town: l.town || '',
     });
     switchTab('add-listing');
@@ -344,6 +362,9 @@ export function OwnerDashboard() {
       const payload = {
         ...listingForm,
         ...loc,
+        sub_category_id: listingForm.sub_category_id ? Number(listingForm.sub_category_id) : null,
+        gn_division_id: loc.gn_division_id ? Number(loc.gn_division_id) : null,
+        languages: listingForm.language_ids || [],
         transport_type: isTransport ? listingForm.transport_type : null,
         vehicle_specs: isTransport
           ? {
@@ -788,31 +809,55 @@ export function OwnerDashboard() {
                 required
               />
             </div>
-            <div className="field">
-              <label>Category *</label>
-              <select
-                className="select"
-                value={listingForm.category}
-                onChange={(e) => {
-                  const nextCat = e.target.value;
-                  setListingForm({
-                    ...listingForm,
-                    category: nextCat,
-                    price_unit: nextCat === 'transport' ? 'per day' : 'per night',
-                  });
-                }}
-              >
-                <option value="hotels">Hotels</option>
-                <option value="restaurants">Restaurants</option>
-                <option value="things-to-do">Things to Do</option>
-                <option value="attractions">Attractions / Places</option>
-                <option value="transport">Transport</option>
-                <option value="tours">Tours</option>
-              </select>
-            </div>
-            {listingForm.category === 'transport' && (
+            <MainCategorySelect
+              categories={categories}
+              value={listingForm.category}
+              includeAllOption={false}
+              label="Main Category"
+              required
+              onChange={(nextCat) => {
+                setListingForm({
+                  ...listingForm,
+                  category: nextCat,
+                  sub_category_id: '',
+                  sub_category: '',
+                  price_unit: nextCat === 'transport' ? 'per day' : 'per night',
+                });
+              }}
+            />
+            <SubCategorySelect
+              categories={categories}
+              mainCategory={listingForm.category}
+              value={listingForm.sub_category_id}
+              valueKey="id"
+              includeAllOption={false}
+              label="Sub Category"
+              onChange={(nextSubId) => {
+                const catSubs = categories.find((c) => c.key === listingForm.category)?.sub_categories || [];
+                const matchedSub = catSubs.find((sc) => String(sc.id) === String(nextSubId));
+                const nextSubName = matchedSub?.name || '';
+                const nextTransportType = listingForm.category === 'transport'
+                  ? (nextSubName || listingForm.transport_type)
+                  : listingForm.transport_type;
+                setListingForm({
+                  ...listingForm,
+                  sub_category_id: nextSubId,
+                  sub_category: nextSubName,
+                  transport_type: nextTransportType,
+                });
+                if (listingForm.category === 'transport' && nextSubName) {
+                  setVehicleForm((prev) => ({
+                    ...prev,
+                    seating_capacity: nextSubName === 'Van Rentals' ? 14 : nextSubName === 'Bike Rentals' ? 2 : prev.seating_capacity || 4,
+                    air_conditioning: nextSubName === 'Bike Rentals' ? false : prev.air_conditioning,
+                  }));
+                }
+              }}
+            />
+            {listingForm.category === 'transport' &&
+            !['Guide Only', 'Driver Only'].includes(listingForm.sub_category || listingForm.transport_type) && (
               <div className="field">
-                <label>Transport Sub-Category *</label>
+                <label>Transport Sub-Type (Legacy/Specs) *</label>
                 <select
                   className="select"
                   value={listingForm.transport_type}
@@ -829,6 +874,9 @@ export function OwnerDashboard() {
                   {TRANSPORT_TYPES.map((t) => (
                     <option key={t} value={t}>{t}</option>
                   ))}
+                  {listingForm.sub_category && !TRANSPORT_TYPES.includes(listingForm.sub_category) && (
+                    <option value={listingForm.sub_category}>{listingForm.sub_category}</option>
+                  )}
                 </select>
               </div>
             )}
@@ -861,7 +909,8 @@ export function OwnerDashboard() {
             </div>
           </div>
 
-          {listingForm.category === 'transport' && (
+          {listingForm.category === 'transport' &&
+            !['Guide Only', 'Driver Only'].includes(listingForm.sub_category || listingForm.transport_type) && (
             <div
               style={{
                 padding: 16,
@@ -991,8 +1040,17 @@ export function OwnerDashboard() {
             </div>
           )}
 
+          <div style={{ marginTop: 4, marginBottom: 12 }}>
+            <LanguageFilterGroup
+              languages={availableLanguages}
+              selected={listingForm.language_ids || []}
+              onChange={(nextCodes) => setListingForm({ ...listingForm, language_ids: nextCodes })}
+              label="Supported Service Languages (Select all applicable)"
+            />
+          </div>
+
           <h3 style={{ margin: '4px 0 0', fontSize: '1rem' }}>Cascading Sri Lanka Location *</h3>
-          <LocationCascader value={loc} onChange={setLoc} includeSpecificPlace={false} required />
+          <LocationCascader value={loc} onChange={setLoc} includeSpecificPlace={false} selectionMode="record" required />
 
           <div className="form-grid">
             <div className="field">
@@ -1442,7 +1500,7 @@ export function OwnerDashboard() {
           </div>
 
           <h3 style={{ margin: '4px 0 0', fontSize: '1rem' }}>Shop Location (Sri Lanka)</h3>
-          <LocationCascader value={shopLoc} onChange={setShopLoc} includeSpecificPlace={false} />
+          <LocationCascader value={shopLoc} onChange={setShopLoc} includeSpecificPlace={false} selectionMode="town" />
 
           <div className="form-grid">
             <div className="field">

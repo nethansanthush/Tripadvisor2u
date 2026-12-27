@@ -145,3 +145,35 @@ export function buildWhatsAppUrl(phone, prefilledMessage) {
   const text = encodeURIComponent(prefilledMessage || 'Hello, I found your listing on A to Z Tour Guide.');
   return `https://wa.me/${normalized}?text=${text}`;
 }
+
+let taxonomyCache = null;
+let taxonomyInFlight = null;
+
+export function invalidateTaxonomyCache() {
+  taxonomyCache = null;
+  taxonomyInFlight = null;
+}
+
+export async function getTaxonomyData(force = false) {
+  if (force) invalidateTaxonomyCache();
+  if (taxonomyCache) return taxonomyCache;
+  if (taxonomyInFlight) return taxonomyInFlight;
+
+  taxonomyInFlight = Promise.all([
+    apiRequest('/api/categories'),
+    apiRequest('/api/languages'),
+  ])
+    .then(([catData, langData]) => {
+      taxonomyCache = {
+        categories: Array.isArray(catData?.categories) ? catData.categories : [],
+        sub_categories: Array.isArray(catData?.sub_categories) ? catData.sub_categories : [],
+        languages: Array.isArray(langData?.languages) ? langData.languages : [],
+      };
+      return taxonomyCache;
+    })
+    .finally(() => {
+      taxonomyInFlight = null;
+    });
+
+  return taxonomyInFlight;
+}

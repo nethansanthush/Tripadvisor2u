@@ -4,15 +4,27 @@ import { apiRequest, CATEGORY_META } from '../lib/api';
 import { LocationCascader } from '../components/LocationCascader';
 import { ListingCard } from '../components/ListingCard';
 import { PriceRangeFilter } from '../components/PriceRangeFilter';
+import {
+  useTaxonomy,
+  SubCategorySelect,
+  LanguageFilterGroup,
+} from '../components/TaxonomyFilters';
 
 export function CategoryPage({ categoryKey, onEnquire, onBook }) {
+  const { categories, languages: availableLanguages } = useTaxonomy();
   const meta = CATEGORY_META[categoryKey] || CATEGORY_META.hotels;
   const [listings, setListings] = useState([]);
   const [ads, setAds] = useState([]);
   const [loading, setLoading] = useState(true);
   const [q, setQ] = useState('');
-  const [loc, setLoc] = useState({ province: '', district: '', ds_division: '', town: '', listing_id: '' });
+  const [subCategory, setSubCategory] = useState('all');
+  const [selectedLanguages, setSelectedLanguages] = useState([]);
+  const [loc, setLoc] = useState({ province: '', district: '', ds_division: '', gs_division: '', town: '', listing_id: '' });
   const [priceFilter, setPriceFilter] = useState({ min_price: '', max_price: '' });
+
+  useEffect(() => {
+    setSubCategory('all');
+  }, [categoryKey]);
 
   useEffect(() => {
     let active = true;
@@ -21,10 +33,17 @@ export function CategoryPage({ categoryKey, onEnquire, onBook }) {
     const params = new URLSearchParams();
     if (categoryKey === 'deals') params.set('deals', '1');
     else params.set('category', categoryKey);
+    if (categoryKey !== 'deals' && subCategory && subCategory !== 'all') {
+      params.set('sub_category', subCategory);
+    }
+    if (selectedLanguages.length > 0) {
+      params.set('languages', selectedLanguages.join(','));
+    }
     if (q.trim()) params.set('q', q.trim());
     if (loc.province) params.set('province', loc.province);
     if (loc.district) params.set('district', loc.district);
     if (loc.ds_division) params.set('ds_division', loc.ds_division);
+    if (loc.gs_division) params.set('gs_division', loc.gs_division);
     if (loc.town) params.set('town', loc.town);
     if (loc.listing_id) params.set('listing_id', loc.listing_id);
     if (priceFilter.min_price !== '') params.set('min_price', priceFilter.min_price);
@@ -60,7 +79,7 @@ export function CategoryPage({ categoryKey, onEnquire, onBook }) {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [categoryKey, q, loc, priceFilter]);
+  }, [categoryKey, subCategory, selectedLanguages, q, loc, priceFilter]);
 
   return (
     <div className="container section">
@@ -75,7 +94,9 @@ export function CategoryPage({ categoryKey, onEnquire, onBook }) {
           className="btn btn-secondary btn-sm"
           onClick={() => {
             setQ('');
-            setLoc({ province: '', district: '', ds_division: '', town: '', listing_id: '' });
+            setSubCategory('all');
+            setSelectedLanguages([]);
+            setLoc({ province: '', district: '', ds_division: '', gs_division: '', town: '', listing_id: '' });
             setPriceFilter({ min_price: '', max_price: '' });
           }}
         >
@@ -84,16 +105,35 @@ export function CategoryPage({ categoryKey, onEnquire, onBook }) {
       </div>
 
       <div className="panel" style={{ marginBottom: 22 }}>
-        <div className="field" style={{ marginBottom: 12 }}>
-          <label>Keyword Filter within {meta.label}</label>
-          <input
-            className="input"
-            placeholder={`Search ${meta.label.toLowerCase()} by name, area, or feature...`}
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-          />
+        <div className="form-grid" style={{ marginBottom: 12 }}>
+          <div className="field field-wide">
+            <label>Keyword Filter within {meta.label}</label>
+            <input
+              className="input"
+              placeholder={`Search ${meta.label.toLowerCase()} by name, GS division, or feature...`}
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+            />
+          </div>
+          {categoryKey !== 'deals' && (
+            <SubCategorySelect
+              categories={categories}
+              mainCategory={categoryKey}
+              value={subCategory}
+              onChange={setSubCategory}
+            />
+          )}
         </div>
-        <LocationCascader value={loc} onChange={setLoc} />
+
+        <LanguageFilterGroup
+          languages={availableLanguages}
+          selected={selectedLanguages}
+          onChange={setSelectedLanguages}
+        />
+
+        <div style={{ marginTop: 12 }}>
+          <LocationCascader value={loc} onChange={setLoc} />
+        </div>
 
         <PriceRangeFilter
           minPrice={priceFilter.min_price}
@@ -133,7 +173,7 @@ export function CategoryPage({ categoryKey, onEnquire, onBook }) {
         <div className="panel">
           <h3 style={{ marginTop: 0 }}>No approved {meta.label.toLowerCase()} matched those filters.</h3>
           <p style={{ color: 'var(--text-muted)', marginBottom: 0 }}>
-            Try clearing a Town/DS Division filter or exploring another Sri Lankan province.
+            Try clearing a Sub Category, Language, GS Division, or DS Division filter.
           </p>
         </div>
       ) : (

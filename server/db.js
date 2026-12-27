@@ -1,8 +1,13 @@
 import path from 'node:path';
 import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { normalizeSriLankaPhone } from './whatsapp.js';
 import { getListingCoordinatesSync } from './geocoding.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+export const GN_DIVISIONS_DATA_PATH = path.join(__dirname, 'gn-divisions-data.json');
 
 export const DATA_DIR = process.env.DATA_DIR?.trim()
   ? path.resolve(process.env.DATA_DIR.trim())
@@ -296,6 +301,50 @@ export function initSchema() {
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
+    CREATE TABLE IF NOT EXISTS gn_divisions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      gn_code TEXT NOT NULL UNIQUE,
+      gn_number TEXT NOT NULL DEFAULT '',
+      name TEXT NOT NULL,
+      province TEXT NOT NULL,
+      province_code TEXT NOT NULL DEFAULT '',
+      district TEXT NOT NULL,
+      district_code TEXT NOT NULL DEFAULT '',
+      ds_division TEXT NOT NULL,
+      ds_division_code TEXT NOT NULL DEFAULT '',
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS sub_categories (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      main_category TEXT NOT NULL CHECK (main_category IN ('hotels', 'restaurants', 'things-to-do', 'attractions', 'transport', 'tours')),
+      name TEXT NOT NULL,
+      slug TEXT NOT NULL,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE(main_category, slug)
+    );
+
+    CREATE TABLE IF NOT EXISTS languages (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      code TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL UNIQUE,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS listing_languages (
+      listing_id INTEGER NOT NULL REFERENCES listings(id) ON DELETE CASCADE,
+      language_id INTEGER NOT NULL REFERENCES languages(id) ON DELETE CASCADE,
+      PRIMARY KEY (listing_id, language_id)
+    );
+
     CREATE UNIQUE INDEX IF NOT EXISTS idx_favorites_user_listing
       ON favorites(user_id, listing_id) WHERE listing_id IS NOT NULL;
     CREATE UNIQUE INDEX IF NOT EXISTS idx_favorites_user_product
@@ -312,6 +361,20 @@ export function initSchema() {
       ON password_reset_tokens(token_hash);
     CREATE INDEX IF NOT EXISTS idx_owner_profiles_user_id
       ON owner_profiles(user_id);
+    CREATE INDEX IF NOT EXISTS idx_gn_divisions_province
+      ON gn_divisions(province);
+    CREATE INDEX IF NOT EXISTS idx_gn_divisions_district
+      ON gn_divisions(district);
+    CREATE INDEX IF NOT EXISTS idx_gn_divisions_ds_division
+      ON gn_divisions(ds_division);
+    CREATE INDEX IF NOT EXISTS idx_gn_divisions_gn_code
+      ON gn_divisions(gn_code);
+    CREATE INDEX IF NOT EXISTS idx_gn_divisions_hierarchy
+      ON gn_divisions(province, district, ds_division, is_active);
+    CREATE INDEX IF NOT EXISTS idx_sub_categories_cat_active
+      ON sub_categories(main_category, is_active, sort_order, id);
+    CREATE INDEX IF NOT EXISTS idx_listing_languages_lang
+      ON listing_languages(language_id, listing_id);
   `);
 
   const userCols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
@@ -446,6 +509,18 @@ export function initSchema() {
   if (!listingCols.includes('listing_visibility_json')) {
     db.exec("ALTER TABLE listings ADD COLUMN listing_visibility_json TEXT NOT NULL DEFAULT '{}';");
   }
+  if (!listingCols.includes('gn_division_id')) {
+    db.exec('ALTER TABLE listings ADD COLUMN gn_division_id INTEGER DEFAULT NULL REFERENCES gn_divisions(id) ON DELETE SET NULL;');
+  }
+  if (!listingCols.includes('sub_category_id')) {
+    db.exec('ALTER TABLE listings ADD COLUMN sub_category_id INTEGER DEFAULT NULL REFERENCES sub_categories(id) ON DELETE SET NULL;');
+  }
+  if (!listingCols.includes('sub_category')) {
+    db.exec('ALTER TABLE listings ADD COLUMN sub_category TEXT DEFAULT NULL;');
+  }
+  db.exec('CREATE INDEX IF NOT EXISTS idx_listings_gn_division_id ON listings(gn_division_id);');
+  db.exec('CREATE INDEX IF NOT EXISTS idx_listings_sub_category_id ON listings(sub_category_id);');
+  db.exec('CREATE INDEX IF NOT EXISTS idx_listings_price_lkr ON listings(price_lkr);');
 
   const bookingCols = db.prepare('PRAGMA table_info(bookings)').all().map((c) => c.name);
   if (!bookingCols.includes('owner_notes')) {
@@ -488,6 +563,201 @@ export function initSchema() {
     CREATE INDEX IF NOT EXISTS idx_owner_profiles_featured
       ON owner_profiles(is_featured, featured_order);
   `);
+
+  seedGnDivisionsIfEmpty(db);
+  seedSubCategoriesIfEmpty(db);
+  seedLanguagesIfEmpty(db);
+}
+
+export const MAIN_CATEGORY_LIST = [
+  { key: 'hotels', label: 'Hotels' },
+  { key: 'restaurants', label: 'Restaurants' },
+  { key: 'things-to-do', label: 'Things to Do' },
+  { key: 'attractions', label: 'Attractions' },
+  { key: 'transport', label: 'Transport' },
+  { key: 'tours', label: 'Tours' },
+];
+
+export function slugifyTaxonomy(value) {
+  return String(value || '')
+    .trim()
+    .toLowerCase()
+    .replace(/&/g, ' and ')
+    .replace(/\+/g, ' plus ')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+const DEFAULT_SUB_CATEGORIES = {
+  hotels: [
+    'Luxury Resorts & Villas',
+    'Boutique Hotels',
+    'Eco Lodges & Cabanas',
+    'City & Business Hotels',
+    'Guesthouses & Homestays',
+  ],
+  restaurants: [
+    'Sri Lankan Rice & Curry',
+    'Coastal Seafood',
+    'Fine Dining & Roofbars',
+    'Cafes & Bakeries',
+    'Vegetarian & Wellness Dining',
+  ],
+  'things-to-do': [
+    'Wildlife Safaris',
+    'Whale & Dolphin Watching',
+    'Tea Trail & Culinary Classes',
+    'Water Sports & Diving',
+    'Hiking & Nature Trails',
+  ],
+  attractions: [
+    'UNESCO Heritage & Ancient Cities',
+    'Sacred Temples & Shrines',
+    'National Parks & Sanctuaries',
+    'Waterfalls & Scenic Viewpoints',
+    'Colonial Forts & Museums',
+  ],
+  tours: [
+    '1 Day Tour',
+    '2 Day Tour',
+    '3 Day Tour',
+    '7 Day Tour',
+    '14 Day Tour',
+    'Custom Tour',
+  ],
+  transport: [
+    'Bike Rentals',
+    'Car Rentals',
+    'Van Rentals',
+    'Driver Services',
+    'Airport Transfers',
+    'Tourist Transport',
+    'Private Vehicles',
+    'Vehicle Only',
+    'Vehicle + Driver',
+    'Driver Only',
+    'Guide Only',
+    'Vehicle + Driver + Guide',
+  ],
+};
+
+const DEFAULT_LANGUAGES = [
+  { code: 'si', name: 'Sinhala', sort_order: 1 },
+  { code: 'ta', name: 'Tamil', sort_order: 2 },
+  { code: 'zh', name: 'Chinese', sort_order: 3 },
+  { code: 'ar', name: 'Arabic', sort_order: 4 },
+];
+
+export function seedSubCategoriesIfEmpty(targetDb = db) {
+  const existing = targetDb.prepare('SELECT COUNT(*) AS c FROM sub_categories').get().c;
+  if (existing > 0) {
+    return { seeded: 0, alreadyPopulated: true, total: existing };
+  }
+  const stmt = targetDb.prepare(`
+    INSERT OR IGNORE INTO sub_categories (main_category, name, slug, sort_order, is_active)
+    VALUES (?, ?, ?, ?, 1)
+  `);
+  let inserted = 0;
+  targetDb.exec('BEGIN IMMEDIATE;');
+  try {
+    for (const [mainCat, names] of Object.entries(DEFAULT_SUB_CATEGORIES)) {
+      names.forEach((name, idx) => {
+        const info = stmt.run(mainCat, name, slugifyTaxonomy(name), idx + 1);
+        if (info.changes > 0) inserted++;
+      });
+    }
+    targetDb.exec('COMMIT;');
+  } catch (err) {
+    try {
+      targetDb.exec('ROLLBACK;');
+    } catch {}
+    throw err;
+  }
+  return { seeded: inserted, alreadyPopulated: false, total: inserted };
+}
+
+export function seedLanguagesIfEmpty(targetDb = db) {
+  const existing = targetDb.prepare('SELECT COUNT(*) AS c FROM languages').get().c;
+  if (existing > 0) {
+    return { seeded: 0, alreadyPopulated: true, total: existing };
+  }
+  const stmt = targetDb.prepare(`
+    INSERT OR IGNORE INTO languages (code, name, sort_order, is_active)
+    VALUES (?, ?, ?, 1)
+  `);
+  let inserted = 0;
+  targetDb.exec('BEGIN IMMEDIATE;');
+  try {
+    for (const lang of DEFAULT_LANGUAGES) {
+      const info = stmt.run(lang.code, lang.name, lang.sort_order);
+      if (info.changes > 0) inserted++;
+    }
+    targetDb.exec('COMMIT;');
+  } catch (err) {
+    try {
+      targetDb.exec('ROLLBACK;');
+    } catch {}
+    throw err;
+  }
+  return { seeded: inserted, alreadyPopulated: false, total: inserted };
+}
+
+export function seedGnDivisionsIfEmpty(targetDb = db, dataPath = GN_DIVISIONS_DATA_PATH) {
+  const existing = targetDb.prepare('SELECT COUNT(*) AS c FROM gn_divisions').get().c;
+  if (existing > 0) {
+    return { imported: 0, alreadyPopulated: true, total: existing };
+  }
+  if (!fs.existsSync(dataPath)) {
+    return { imported: 0, alreadyPopulated: false, total: 0 };
+  }
+  const raw = JSON.parse(fs.readFileSync(dataPath, 'utf8'));
+  const records = Array.isArray(raw?.records) ? raw.records : [];
+  if (records.length === 0) {
+    return { imported: 0, alreadyPopulated: false, total: 0 };
+  }
+
+  const insertStmt = targetDb.prepare(`
+    INSERT OR IGNORE INTO gn_divisions (
+      gn_code, gn_number, name, province, province_code,
+      district, district_code, ds_division, ds_division_code, is_active
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+  `);
+
+  let inserted = 0;
+  targetDb.exec('BEGIN IMMEDIATE;');
+  try {
+    for (const r of records) {
+      const gnCode = String(r.gn_code || '').trim();
+      const name = String(r.name || '').trim();
+      const province = String(r.province || '').trim();
+      const district = String(r.district || '').trim();
+      const dsDivision = String(r.ds_division || '').trim();
+      if (!gnCode || !name || !province || !district || !dsDivision) continue;
+      const info = insertStmt.run(
+        gnCode,
+        String(r.gn_number || '').trim(),
+        name,
+        province,
+        String(r.province_code || '').trim(),
+        district,
+        String(r.district_code || '').trim(),
+        dsDivision,
+        String(r.ds_division_code || '').trim()
+      );
+      if (info.changes > 0) inserted++;
+    }
+    targetDb.exec('COMMIT;');
+  } catch (err) {
+    try {
+      targetDb.exec('ROLLBACK;');
+    } catch {
+      // ignore rollback errors
+    }
+    throw err;
+  }
+
+  const total = targetDb.prepare('SELECT COUNT(*) AS c FROM gn_divisions').get().c;
+  return { imported: inserted, alreadyPopulated: false, total };
 }
 
 export const OWNER_PROFILE_PHOTO_SLOTS = ['photo_1', 'photo_2', 'photo_3'];
@@ -671,6 +941,7 @@ export function hydrateListing(row) {
   let facilities = [];
   let images = [];
   let vehicleSpecs = {};
+  let languages = [];
   try {
     facilities = JSON.parse(row.facilities_json || '[]');
   } catch {
@@ -687,9 +958,57 @@ export function hydrateListing(row) {
   } catch {
     vehicleSpecs = {};
   }
+  if (Array.isArray(row.languages)) {
+    languages = row.languages;
+  } else if (typeof row._languages_json === 'string') {
+    try {
+      const parsedLangs = JSON.parse(row._languages_json || '[]');
+      languages = Array.isArray(parsedLangs) ? parsedLangs.filter((l) => l && l.code) : [];
+    } catch {
+      languages = [];
+    }
+  } else if (row.id) {
+    try {
+      languages = db
+        .prepare(
+          `SELECT lg.id, lg.code, lg.name
+           FROM listing_languages ll
+           JOIN languages lg ON lg.id = ll.language_id
+           WHERE ll.listing_id = ? AND lg.is_active = 1
+           ORDER BY lg.sort_order ASC, lg.id ASC`
+        )
+        .all(row.id);
+    } catch {
+      languages = [];
+    }
+  }
+
+  const gnDivision = row.gn_division_id && (row._gn_name || row.gn_division_name)
+    ? {
+        id: Number(row.gn_division_id),
+        name: row._gn_name || row.gn_division_name,
+        gn_code: row._gn_code || row.gn_division_code || '',
+        gn_number: row._gn_number || row.gn_division_number || '',
+      }
+    : null;
+
+  const subCatName = row._sub_cat_name || row.sub_category || (row.category === 'transport' ? row.transport_type : null) || null;
+
+  const cleaned = { ...row };
+  delete cleaned._languages_json;
+  delete cleaned._gn_name;
+  delete cleaned._gn_code;
+  delete cleaned._gn_number;
+  delete cleaned._sub_cat_name;
+
   const safeCoords = getListingCoordinatesSync(row);
   return {
-    ...row,
+    ...cleaned,
+    gn_division_id: row.gn_division_id ?? null,
+    gn_division: gnDivision,
+    sub_category_id: row.sub_category_id ?? null,
+    sub_category: subCatName,
+    languages,
     latitude: safeCoords.latitude,
     longitude: safeCoords.longitude,
     facilities,
@@ -732,7 +1051,10 @@ export function sanitizeListingForPublic(listing) {
   if (vis.province === false) delete out.province;
   if (vis.district === false) delete out.district;
   if (vis.ds_division === false) delete out.ds_division;
-  if (vis.town === false) delete out.town;
+  if (vis.town === false) {
+    delete out.town;
+    delete out.gn_division;
+  }
   if (vis.vehicle_info === false) delete out.vehicle_specs;
 
   return out;

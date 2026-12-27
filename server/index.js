@@ -19,9 +19,19 @@ import {
   hydrateOwnerProfile,
   sanitizeOwnerProfileForPublic,
   recordAdminAuditLog,
+  MAIN_CATEGORY_LIST,
+  slugifyTaxonomy,
 } from './db.js';
 import { seedDatabase } from './seed.js';
-import { SRI_LANKA_LOCATIONS, matchesLocation, getCanonicalLocation } from './locations.js';
+import {
+  SRI_LANKA_LOCATIONS,
+  matchesLocation,
+  getCanonicalLocation,
+  normalizeProvince,
+  normalizeDistrict,
+  normalizeDsDivision,
+  buildLocationsWithGnHierarchy,
+} from './locations.js';
 import {
   resolveListingCoordinates,
   parseExplicitCoordinates,
@@ -376,8 +386,125 @@ app.get('/api/system/integrations', (_req, res) => {
   });
 });
 
-app.get('/api/locations', (_req, res) => {
-  res.json(SRI_LANKA_LOCATIONS);
+app.get('/api/locations', (req, res) => {
+  const includeGn = req.query?.include_gn === '1' || req.query?.include_gn === 'true';
+  if (!includeGn) {
+    return res.json(SRI_LANKA_LOCATIONS);
+  }
+  const rows = db
+    .prepare(
+      `SELECT id, gn_code, gn_number, name, province, province_code, district, district_code, ds_division, ds_division_code
+       FROM gn_divisions
+       WHERE is_active = 1
+       ORDER BY province, district, ds_division, name, gn_code`
+    )
+    .all();
+  res.json(buildLocationsWithGnHierarchy(SRI_LANKA_LOCATIONS, rows));
+});
+
+app.get('/api/locations/gn', (req, res) => {
+  const { province = '', district = '', ds_division = '', q = '' } = req.query || {};
+  const clauses = ['is_active = 1'];
+  const params = [];
+
+  const cleanProv = province ? normalizeProvince(String(province).trim()) : '';
+  const cleanDist = district ? normalizeDistrict(String(district).trim()) : '';
+  const cleanDs = ds_division ? normalizeDsDivision(String(ds_division).trim(), cleanDist) : '';
+
+  if (cleanProv) {
+    clauses.push('LOWER(province) = LOWER(?)');
+    params.push(cleanProv);
+  }
+  if (cleanDist) {
+    clauses.push('LOWER(district) = LOWER(?)');
+    params.push(cleanDist);
+  }
+  if (cleanDs) {
+    clauses.push('LOWER(ds_division) = LOWER(?)');
+    params.push(cleanDs);
+  }
+  const needle = String(q || '').trim().toLowerCase();
+  if (needle) {
+    clauses.push('(LOWER(name) LIKE ? OR LOWER(gn_code) LIKE ? OR LOWER(gn_number) LIKE ?)');
+    const like = `%${needle}%`;
+    params.push(like, like, like);
+  }
+
+  const gnDivisions = db
+    .prepare(
+      `SELECT id, gn_code, gn_number, name, province, province_code, district, district_code, ds_division, ds_division_code
+       FROM gn_divisions
+       WHERE ${clauses.join(' AND ')}
+       ORDER BY province, district, ds_division, name, gn_code`
+    )
+    .all(...params);
+
+  let dsDivisions = [];
+  if (cleanProv && cleanDist) {
+    dsDivisions = db
+      .prepare(
+        `SELECT DISTINCT ds_division
+         FROM gn_divisions
+         WHERE is_active = 1 AND LOWER(province) = LOWER(?) AND LOWER(district) = LOWER(?)
+         ORDER BY ds_division ASC`
+      )
+      .all(cleanProv, cleanDist)
+      .map((r) => r.ds_division);
+  }
+
+  const summary = db
+    .prepare(
+      `SELECT COUNT(*) AS total,
+              COUNT(DISTINCT province) AS provinces,
+              COUNT(DISTINCT district) AS districts,
+              COUNT(DISTINCT province || '|' || district || '|' || ds_division) AS ds_divisions
+       FROM gn_divisions
+       WHERE is_active = 1`
+    )
+    .get();
+
+  res.json({
+    gn_divisions: gnDivisions,
+    ds_divisions: dsDivisions,
+    total: gnDivisions.length,
+    summary,
+  });
+});
+
+app.get('/api/categories', (_req, res) => {
+  const subs = db
+    .prepare(
+      `SELECT id, main_category, name, slug, sort_order, is_active
+       FROM sub_categories
+       WHERE is_active = 1
+       ORDER BY main_category ASC, sort_order ASC, id ASC`
+    )
+    .all();
+
+  const grouped = new Map();
+  for (const sc of subs) {
+    if (!grouped.has(sc.main_category)) grouped.set(sc.main_category, []);
+    grouped.get(sc.main_category).push(sc);
+  }
+
+  const categories = MAIN_CATEGORY_LIST.map((cat) => ({
+    ...cat,
+    sub_categories: grouped.get(cat.key) || [],
+  }));
+
+  res.json({ categories, sub_categories: subs });
+});
+
+app.get('/api/languages', (_req, res) => {
+  const languages = db
+    .prepare(
+      `SELECT id, code, name, sort_order, is_active
+       FROM languages
+       WHERE is_active = 1
+       ORDER BY sort_order ASC, id ASC`
+    )
+    .all();
+  res.json({ languages });
 });
 
 function normalizeAndValidatePhone(rawPhone) {
@@ -854,6 +981,14 @@ app.post('/api/upload', requireAuth, uploadPhotosMiddleware, (req, res) => {
 
 const LISTING_WITH_OWNER_SELECT = `
   SELECT l.*, u.name as owner_name, u.status as _owner_status,
+         sc.name as _sub_cat_name,
+         gn.name as _gn_name, gn.gn_code as _gn_code, gn.gn_number as _gn_number,
+         (
+           SELECT COALESCE(json_group_array(json_object('id', lg.id, 'code', lg.code, 'name', lg.name)), '[]')
+           FROM listing_languages ll
+           JOIN languages lg ON lg.id = ll.language_id
+           WHERE ll.listing_id = l.id AND lg.is_active = 1
+         ) as _languages_json,
          op.business_name as _op_business_name, op.business_type as _op_business_type,
          op.business_description as _op_business_description, op.province as _op_province,
          op.district as _op_district, op.ds_division as _op_ds_division, op.town as _op_town,
@@ -862,6 +997,8 @@ const LISTING_WITH_OWNER_SELECT = `
          op.is_featured as _op_is_featured, op.featured_order as _op_featured_order
   FROM listings l
   LEFT JOIN users u ON u.id = l.owner_id
+  LEFT JOIN sub_categories sc ON sc.id = l.sub_category_id
+  LEFT JOIN gn_divisions gn ON gn.id = l.gn_division_id
   LEFT JOIN owner_profiles op ON op.user_id = l.owner_id
 `;
 
@@ -995,10 +1132,16 @@ app.get('/api/listings', (req, res) => {
   const {
     q = '',
     category = '',
+    sub_category = '',
+    sub_category_id = '',
     transport_type = '',
+    language = '',
+    languages = '',
     province = '',
     district = '',
     ds_division = '',
+    gs_division = '',
+    gn_division_id = '',
     town = '',
     listing_id = '',
     featured = '',
@@ -1013,12 +1156,92 @@ app.get('/api/listings', (req, res) => {
 
   if (category && category !== 'all') {
     clauses.push('l.category = ?');
-    params.push(category);
+    params.push(String(category).trim());
   }
+
+  const subCatIdRaw = String(sub_category_id || '').trim();
+  const subCatRaw = String(sub_category || '').trim();
+  if (subCatIdRaw && /^\d+$/.test(subCatIdRaw)) {
+    clauses.push('l.sub_category_id = ?');
+    params.push(Number(subCatIdRaw));
+  } else if (subCatRaw && subCatRaw !== 'all') {
+    if (/^\d+$/.test(subCatRaw)) {
+      clauses.push('l.sub_category_id = ?');
+      params.push(Number(subCatRaw));
+    } else {
+      clauses.push(
+        `(
+          l.sub_category_id IN (
+            SELECT id FROM sub_categories
+            WHERE (? = '' OR ? = 'all' OR main_category = ?)
+              AND (LOWER(slug) = LOWER(?) OR LOWER(name) = LOWER(?))
+          )
+          OR LOWER(IFNULL(l.sub_category, '')) = LOWER(?)
+          OR LOWER(IFNULL(l.transport_type, '')) = LOWER(?)
+        )`
+      );
+      const catFilter = String(category || '').trim();
+      params.push(catFilter, catFilter, catFilter, subCatRaw, subCatRaw, subCatRaw, subCatRaw);
+    }
+  }
+
   if (transport_type && transport_type !== 'all') {
     clauses.push('l.transport_type = ?');
-    params.push(transport_type);
+    params.push(String(transport_type).trim());
   }
+
+  const rawLangTokens = []
+    .concat(Array.isArray(languages) ? languages : String(languages || '').split(','))
+    .concat(Array.isArray(language) ? language : String(language || '').split(','))
+    .map((v) => String(v || '').trim())
+    .filter((v) => v && v.toLowerCase() !== 'all');
+
+  if (rawLangTokens.length > 0) {
+    const langConditions = [];
+    const langParams = [];
+    for (const token of rawLangTokens) {
+      if (/^\d+$/.test(token)) {
+        langConditions.push('lg.id = ?');
+        langParams.push(Number(token));
+      } else {
+        langConditions.push('LOWER(lg.code) = LOWER(?) OR LOWER(lg.name) = LOWER(?)');
+        langParams.push(token, token);
+      }
+    }
+    clauses.push(
+      `EXISTS (
+        SELECT 1
+        FROM listing_languages ll
+        JOIN languages lg ON lg.id = ll.language_id
+        WHERE ll.listing_id = l.id
+          AND lg.is_active = 1
+          AND (${langConditions.join(' OR ')})
+      )`
+    );
+    params.push(...langParams);
+  }
+
+  const gnIdRaw = String(gn_division_id || '').trim();
+  const gsRaw = String(gs_division || '').trim();
+  if (gnIdRaw && /^\d+$/.test(gnIdRaw)) {
+    clauses.push('l.gn_division_id = ?');
+    params.push(Number(gnIdRaw));
+  } else if (gsRaw) {
+    if (/^\d+$/.test(gsRaw)) {
+      clauses.push('l.gn_division_id = ?');
+      params.push(Number(gsRaw));
+    } else {
+      clauses.push(
+        `l.gn_division_id IN (
+          SELECT id FROM gn_divisions
+          WHERE is_active = 1
+            AND (LOWER(gn_code) = LOWER(?) OR LOWER(name) = LOWER(?))
+        )`
+      );
+      params.push(gsRaw, gsRaw);
+    }
+  }
+
   if (listing_id) {
     clauses.push('l.id = ?');
     params.push(Number(listing_id));
@@ -1079,6 +1302,7 @@ app.get('/api/listings', (req, res) => {
   if (qNeedle) {
     publicListings = publicListings.filter((item) => {
       const canonLoc = getCanonicalLocation(item);
+      const langNames = (item.languages || []).map((lg) => `${lg.name} ${lg.code}`).join(' ');
       return [
         item.name,
         item.short_description,
@@ -1087,12 +1311,15 @@ app.get('/api/listings', (req, res) => {
         item.district,
         item.ds_division,
         item.town,
+        item.gn_division?.name,
         canonLoc.province,
         canonLoc.district,
         canonLoc.ds_division,
         canonLoc.town,
         item.category,
+        item.sub_category,
         item.transport_type,
+        langNames,
         item.deal_title,
       ]
         .filter(Boolean)
@@ -1710,10 +1937,126 @@ app.post('/api/owner/profile/photos', requireRole('business_owner', 'admin'), up
 
 app.get('/api/owner/listings', requireRole('business_owner', 'admin'), (req, res) => {
   const rows = db
-    .prepare('SELECT * FROM listings WHERE owner_id = ? ORDER BY id DESC')
+    .prepare(
+      `SELECT l.*, sc.name as _sub_cat_name, gn.name as _gn_name, gn.gn_code as _gn_code, gn.gn_number as _gn_number,
+              (
+                SELECT COALESCE(json_group_array(json_object('id', lg.id, 'code', lg.code, 'name', lg.name)), '[]')
+                FROM listing_languages ll
+                JOIN languages lg ON lg.id = ll.language_id
+                WHERE ll.listing_id = l.id AND lg.is_active = 1
+              ) as _languages_json
+       FROM listings l
+       LEFT JOIN sub_categories sc ON sc.id = l.sub_category_id
+       LEFT JOIN gn_divisions gn ON gn.id = l.gn_division_id
+       WHERE l.owner_id = ?
+       ORDER BY l.id DESC`
+    )
     .all(req.user.id);
   res.json({ listings: rows.map(hydrateListing) });
 });
+
+function resolveSubCategoryInput(category, body, allowInactiveId = null) {
+  const rawId = body?.sub_category_id;
+  const rawName = String(body?.sub_category || '').trim();
+  if (rawId !== undefined && rawId !== null && String(rawId).trim() !== '') {
+    const idNum = Number(rawId);
+    if (!Number.isInteger(idNum) || idNum <= 0) {
+      throw new Error('Invalid sub-category selection.');
+    }
+    const row = db
+      .prepare('SELECT id, main_category, name, is_active FROM sub_categories WHERE id = ?')
+      .get(idNum);
+    if (!row || row.main_category !== category) {
+      throw new Error('Selected sub-category does not belong to the chosen Main Category.');
+    }
+    if (!row.is_active && Number(allowInactiveId) !== row.id) {
+      throw new Error('Selected sub-category is disabled.');
+    }
+    return { sub_category_id: row.id, sub_category: row.name };
+  }
+  if (rawName) {
+    const row = db
+      .prepare(
+        `SELECT id, main_category, name, is_active FROM sub_categories
+         WHERE main_category = ? AND (LOWER(name) = LOWER(?) OR LOWER(slug) = LOWER(?))
+         LIMIT 1`
+      )
+      .get(category, rawName, rawName);
+    if (row) {
+      if (!row.is_active && Number(allowInactiveId) !== row.id) {
+        throw new Error('Selected sub-category is disabled.');
+      }
+      return { sub_category_id: row.id, sub_category: row.name };
+    }
+    if (category === 'transport' && ALLOWED_TRANSPORT_TYPES.has(rawName)) {
+      return { sub_category_id: null, sub_category: rawName };
+    }
+    throw new Error('Selected sub-category is invalid for this Main Category.');
+  }
+  return { sub_category_id: null, sub_category: null };
+}
+
+function resolveLanguageIdsInput(body) {
+  if (body?.language_ids === undefined && body?.languages === undefined) {
+    return null; // Not specified (keep existing on PATCH, empty on POST)
+  }
+  const rawTokens = []
+    .concat(Array.isArray(body.language_ids) ? body.language_ids : [])
+    .concat(Array.isArray(body.languages) ? body.languages : typeof body.languages === 'string' ? body.languages.split(',') : []);
+
+  const allActive = db
+    .prepare('SELECT id, code, name FROM languages WHERE is_active = 1')
+    .all();
+  const byId = new Map(allActive.map((l) => [String(l.id), l.id]));
+  const byCode = new Map(allActive.map((l) => [l.code.toLowerCase(), l.id]));
+  const byName = new Map(allActive.map((l) => [l.name.toLowerCase(), l.id]));
+
+  const resolvedIds = new Set();
+  for (const item of rawTokens) {
+    if (item && typeof item === 'object') {
+      const idKey = String(item.id ?? '').trim();
+      const codeKey = String(item.code ?? '').trim().toLowerCase();
+      const nameKey = String(item.name ?? '').trim().toLowerCase();
+      if (byId.has(idKey)) resolvedIds.add(byId.get(idKey));
+      else if (byCode.has(codeKey)) resolvedIds.add(byCode.get(codeKey));
+      else if (byName.has(nameKey)) resolvedIds.add(byName.get(nameKey));
+      continue;
+    }
+    const token = String(item ?? '').trim();
+    if (!token) continue;
+    if (byId.has(token)) resolvedIds.add(byId.get(token));
+    else if (byCode.has(token.toLowerCase())) resolvedIds.add(byCode.get(token.toLowerCase()));
+    else if (byName.has(token.toLowerCase())) resolvedIds.add(byName.get(token.toLowerCase()));
+    else throw new Error(`Unknown or inactive language: "${token}".`);
+  }
+  return Array.from(resolvedIds);
+}
+
+function syncListingLanguages(listingId, languageIds) {
+  if (!Array.isArray(languageIds)) return;
+  db.prepare('DELETE FROM listing_languages WHERE listing_id = ?').run(listingId);
+  const insert = db.prepare('INSERT OR IGNORE INTO listing_languages (listing_id, language_id) VALUES (?, ?)');
+  for (const langId of languageIds) {
+    insert.run(listingId, langId);
+  }
+}
+
+function resolveGnDivisionInput(body) {
+  const rawId = body?.gn_division_id;
+  if (rawId === undefined) return { provided: false, row: null };
+  if (rawId === null || String(rawId).trim() === '') return { provided: true, row: null };
+  const idNum = Number(rawId);
+  if (!Number.isInteger(idNum) || idNum <= 0) {
+    throw new Error('Invalid GS Division selection.');
+  }
+  const row = db
+    .prepare('SELECT id, gn_code, gn_number, name, province, district, ds_division FROM gn_divisions WHERE id = ? AND is_active = 1')
+    .get(idNum);
+  if (!row) {
+    throw new Error('Selected GS Division was not found or is inactive.');
+  }
+  return { provided: true, row };
+}
 
 const ALLOWED_LISTING_CATEGORIES = new Set(['hotels', 'restaurants', 'things-to-do', 'attractions', 'transport', 'tours']);
 const ALLOWED_TRANSPORT_TYPES = new Set([
@@ -1804,37 +2147,68 @@ function parseAndValidateVehicleSpecs(body, transportType, requireFields = true)
 
 app.post('/api/owner/listings', requireRole('business_owner', 'admin'), async (req, res) => {
   const body = req.body || {};
-  const required = [
-    'name',
-    'category',
-    'short_description',
-    'description',
-    'province',
-    'district',
-    'ds_division',
-    'town',
-    'address',
-    'contact_phone',
-    'whatsapp_number',
-  ];
-  for (const field of required) {
-    if (!String(body[field] || '').trim()) {
-      return res.status(400).json({ error: `Field "${field}" is required.` });
-    }
+
+  let gnInfo;
+  let subCatResolved;
+  let languageIds;
+  try {
+    gnInfo = resolveGnDivisionInput(body);
+    languageIds = resolveLanguageIdsInput(body);
+  } catch (err) {
+    return res.status(400).json({ error: err.message });
   }
-  const category = String(body.category).trim();
+
+  const category = String(body.category || '').trim();
   if (!ALLOWED_LISTING_CATEGORIES.has(category)) {
     return res.status(400).json({ error: 'Invalid listing category.' });
   }
-  const transportType = category === 'transport' ? String(body.transport_type || '').trim() : null;
-  if (category === 'transport' && !ALLOWED_TRANSPORT_TYPES.has(transportType)) {
-    return res.status(400).json({ error: 'A valid Transport Sub-Type is required for Transport listings.' });
+
+  try {
+    subCatResolved = resolveSubCategoryInput(category, body);
+  } catch (err) {
+    return res.status(400).json({ error: err.message });
+  }
+
+  const effectiveProvince = String(body.province || gnInfo.row?.province || '').trim();
+  const effectiveDistrict = String(body.district || gnInfo.row?.district || '').trim();
+  const effectiveDs = String(body.ds_division || gnInfo.row?.ds_division || '').trim();
+  const effectiveTown = String(body.town || gnInfo.row?.name || '').trim();
+
+  const requiredChecks = [
+    ['name', body.name],
+    ['short_description', body.short_description],
+    ['description', body.description],
+    ['province', effectiveProvince],
+    ['district', effectiveDistrict],
+    ['ds_division', effectiveDs],
+    ['town', effectiveTown],
+    ['address', body.address],
+    ['contact_phone', body.contact_phone],
+    ['whatsapp_number', body.whatsapp_number],
+  ];
+  for (const [field, val] of requiredChecks) {
+    if (!String(val || '').trim()) {
+      return res.status(400).json({ error: `Field "${field}" is required.` });
+    }
+  }
+
+  const NON_VEHICLE_TRANSPORT_SUBS = new Set(['guide only', 'driver only']);
+  const transportType = category === 'transport'
+    ? String(body.transport_type || subCatResolved.sub_category || '').trim() || null
+    : null;
+  if (category === 'transport' && !ALLOWED_TRANSPORT_TYPES.has(transportType) && !subCatResolved.sub_category) {
+    return res.status(400).json({ error: 'A valid Transport Sub-Category is required for Transport listings.' });
   }
 
   let vehicleSpecs = {};
   if (category === 'transport') {
+    const hasIncomingSpecs = body.vehicle_specs !== undefined || body.vehicle_specs_json !== undefined;
+    const isExemptSub = NON_VEHICLE_TRANSPORT_SUBS.has(String(transportType || '').toLowerCase());
+    const requireSpecs = ALLOWED_TRANSPORT_TYPES.has(transportType) || (!isExemptSub && hasIncomingSpecs);
     try {
-      vehicleSpecs = parseAndValidateVehicleSpecs(body, transportType, true);
+      if (requireSpecs || hasIncomingSpecs) {
+        vehicleSpecs = parseAndValidateVehicleSpecs(body, transportType, requireSpecs);
+      }
     } catch (err) {
       return res.status(400).json({ error: err.message });
     }
@@ -1859,58 +2233,84 @@ app.post('/api/owner/listings', requireRole('business_owner', 'admin'), async (r
 
   const locationPayload = {
     country: 'Sri Lanka',
-    province: String(body.province).trim(),
-    district: String(body.district).trim(),
-    ds_division: String(body.ds_division).trim(),
-    town: String(body.town).trim(),
+    province: effectiveProvince,
+    district: effectiveDistrict,
+    ds_division: effectiveDs,
+    town: effectiveTown,
     address: String(body.address).trim(),
     latitude: body.latitude,
     longitude: body.longitude,
   };
   const resolvedCoords = await resolveListingCoordinates(locationPayload);
 
-  const info = db
-    .prepare(`
-      INSERT INTO listings (
-        owner_id, name, category, transport_type, short_description, description,
-        country, province, district, ds_division, town, address,
-        latitude, longitude, facilities_json, price_lkr, price_unit, bookable,
-        availability, contact_phone, contact_email, whatsapp_number, website_url, images_json,
-        vehicle_specs_json, status
-      ) VALUES (?, ?, ?, ?, ?, ?, 'Sri Lanka', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING')
-    `)
-    .run(
-      req.user.id,
-      String(body.name).trim(),
-      category,
-      transportType,
-      String(body.short_description).trim(),
-      String(body.description).trim(),
-      locationPayload.province,
-      locationPayload.district,
-      locationPayload.ds_division,
-      locationPayload.town,
-      locationPayload.address,
-      resolvedCoords ? resolvedCoords.latitude : null,
-      resolvedCoords ? resolvedCoords.longitude : null,
-      JSON.stringify(facilities),
-      Number(body.price_lkr || 0),
-      String(body.price_unit || (category === 'transport' ? 'per day' : 'per night')).trim(),
-      body.bookable === false ? 0 : 1,
-      String(body.availability || 'Available Daily').trim(),
-      String(body.contact_phone).trim(),
-      String(body.contact_email || req.user.email || '').trim(),
-      String(body.whatsapp_number).trim(),
-      websiteUrl,
-      JSON.stringify(images),
-      JSON.stringify(vehicleSpecs)
-    );
+  let createdId;
+  db.exec('BEGIN IMMEDIATE;');
+  try {
+    const info = db
+      .prepare(`
+        INSERT INTO listings (
+          owner_id, name, category, sub_category_id, sub_category, transport_type,
+          short_description, description,
+          country, province, district, ds_division, town, gn_division_id, address,
+          latitude, longitude, facilities_json, price_lkr, price_unit, bookable,
+          availability, contact_phone, contact_email, whatsapp_number, website_url, images_json,
+          vehicle_specs_json, status
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Sri Lanka', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING')
+      `)
+      .run(
+        req.user.id,
+        String(body.name).trim(),
+        category,
+        subCatResolved.sub_category_id,
+        subCatResolved.sub_category,
+        transportType,
+        String(body.short_description).trim(),
+        String(body.description).trim(),
+        locationPayload.province,
+        locationPayload.district,
+        locationPayload.ds_division,
+        locationPayload.town,
+        gnInfo.row ? gnInfo.row.id : null,
+        locationPayload.address,
+        resolvedCoords ? resolvedCoords.latitude : null,
+        resolvedCoords ? resolvedCoords.longitude : null,
+        JSON.stringify(facilities),
+        Number(body.price_lkr || 0),
+        String(body.price_unit || (category === 'transport' ? 'per day' : 'per night')).trim(),
+        body.bookable === false ? 0 : 1,
+        String(body.availability || 'Available Daily').trim(),
+        String(body.contact_phone).trim(),
+        String(body.contact_email || req.user.email || '').trim(),
+        String(body.whatsapp_number).trim(),
+        websiteUrl,
+        JSON.stringify(images),
+        JSON.stringify(vehicleSpecs)
+      );
+    createdId = info.lastInsertRowid;
+    if (Array.isArray(languageIds)) {
+      syncListingLanguages(createdId, languageIds);
+    }
+    db.exec('COMMIT;');
+  } catch (err) {
+    try {
+      db.exec('ROLLBACK;');
+    } catch {}
+    return res.status(500).json({ error: 'Unable to save listing cleanly.' });
+  }
 
-  const created = db.prepare('SELECT * FROM listings WHERE id = ?').get(info.lastInsertRowid);
+  const created = db
+    .prepare(
+      `SELECT l.*, sc.name as _sub_cat_name, gn.name as _gn_name, gn.gn_code as _gn_code, gn.gn_number as _gn_number
+       FROM listings l
+       LEFT JOIN sub_categories sc ON sc.id = l.sub_category_id
+       LEFT JOIN gn_divisions gn ON gn.id = l.gn_division_id
+       WHERE l.id = ?`
+    )
+    .get(createdId);
   notifyAdmins(db, {
     type: 'LISTING_STATUS',
     title: 'New Business Listing Submitted',
-    message: `"${created.name}" (${created.transport_type || created.category}) is awaiting Admin approval.`,
+    message: `"${created.name}" (${created._sub_cat_name || created.transport_type || created.category}) is awaiting Admin approval.`,
     link: '/admin?tab=pending-listings',
   });
   res.status(201).json({ listing: hydrateListing(created) });
@@ -1927,31 +2327,53 @@ app.patch('/api/owner/listings/:id', requireRole('business_owner', 'admin'), asy
   }
 
   const body = req.body || {};
-  const required = [
-    'name',
-    'category',
-    'short_description',
-    'description',
-    'province',
-    'district',
-    'ds_division',
-    'town',
-    'address',
-    'contact_phone',
-    'whatsapp_number',
-  ];
-  for (const field of required) {
-    if (!String(body[field] || '').trim()) {
-      return res.status(400).json({ error: `Field "${field}" is required.` });
-    }
-  }
-  const category = String(body.category).trim();
+  const category = String(body.category || '').trim();
   if (!ALLOWED_LISTING_CATEGORIES.has(category)) {
     return res.status(400).json({ error: 'Invalid listing category.' });
   }
-  const transportType = category === 'transport' ? String(body.transport_type || '').trim() : null;
-  if (category === 'transport' && !ALLOWED_TRANSPORT_TYPES.has(transportType)) {
-    return res.status(400).json({ error: 'A valid Transport Sub-Type is required for Transport listings.' });
+
+  let gnInfo;
+  let subCatResolved;
+  let languageIds;
+  try {
+    gnInfo = resolveGnDivisionInput(body);
+    subCatResolved = resolveSubCategoryInput(category, body, existing.sub_category_id);
+    languageIds = resolveLanguageIdsInput(body);
+  } catch (err) {
+    return res.status(400).json({ error: err.message });
+  }
+
+  const nextGnId = gnInfo.provided ? (gnInfo.row ? gnInfo.row.id : null) : (existing.gn_division_id ?? null);
+  const nextProvince = String(body.province || gnInfo.row?.province || '').trim();
+  const nextDistrict = String(body.district || gnInfo.row?.district || '').trim();
+  const nextDsDivision = String(body.ds_division || gnInfo.row?.ds_division || '').trim();
+  const nextTown = String(body.town || gnInfo.row?.name || (gnInfo.provided ? '' : existing.town) || '').trim();
+  const nextAddress = String(body.address || '').trim();
+
+  const requiredChecks = [
+    ['name', body.name],
+    ['short_description', body.short_description],
+    ['description', body.description],
+    ['province', nextProvince],
+    ['district', nextDistrict],
+    ['ds_division', nextDsDivision],
+    ['town', nextTown],
+    ['address', nextAddress],
+    ['contact_phone', body.contact_phone],
+    ['whatsapp_number', body.whatsapp_number],
+  ];
+  for (const [field, val] of requiredChecks) {
+    if (!String(val || '').trim()) {
+      return res.status(400).json({ error: `Field "${field}" is required.` });
+    }
+  }
+
+  const NON_VEHICLE_TRANSPORT_SUBS = new Set(['guide only', 'driver only']);
+  const transportType = category === 'transport'
+    ? String(body.transport_type || subCatResolved.sub_category || existing.transport_type || '').trim() || null
+    : null;
+  if (category === 'transport' && !ALLOWED_TRANSPORT_TYPES.has(transportType) && !subCatResolved.sub_category) {
+    return res.status(400).json({ error: 'A valid Transport Sub-Category is required for Transport listings.' });
   }
 
   let existingSpecs = {};
@@ -1965,7 +2387,8 @@ app.patch('/api/owner/listings/:id', requireRole('business_owner', 'admin'), asy
   let vehicleSpecs = {};
   if (category === 'transport') {
     const hasIncomingSpecs = body.vehicle_specs !== undefined || body.vehicle_specs_json !== undefined;
-    const shouldRequireSpecs = hasIncomingSpecs || Object.keys(existingSpecs).length > 0;
+    const isExemptSub = NON_VEHICLE_TRANSPORT_SUBS.has(String(transportType || '').toLowerCase());
+    const shouldRequireSpecs = !isExemptSub && (hasIncomingSpecs || (ALLOWED_TRANSPORT_TYPES.has(transportType) && Object.keys(existingSpecs).length > 0));
     try {
       vehicleSpecs = hasIncomingSpecs
         ? parseAndValidateVehicleSpecs(body, transportType, shouldRequireSpecs)
@@ -2001,11 +2424,6 @@ app.patch('/api/owner/listings/:id', requireRole('business_owner', 'admin'), asy
     return res.status(400).json({ error: err.message });
   }
 
-  const nextProvince = String(body.province).trim();
-  const nextDistrict = String(body.district).trim();
-  const nextDsDivision = String(body.ds_division).trim();
-  const nextTown = String(body.town).trim();
-  const nextAddress = String(body.address).trim();
   const locationChanged =
     nextProvince !== String(existing.province || '').trim() ||
     nextDistrict !== String(existing.district || '').trim() ||
@@ -2034,43 +2452,67 @@ app.patch('/api/owner/listings/:id', requireRole('business_owner', 'admin'), asy
     nextLon = resolvedCoords ? resolvedCoords.longitude : null;
   }
 
-  db.prepare(`
-    UPDATE listings
-    SET name = ?, category = ?, transport_type = ?, short_description = ?, description = ?,
-        province = ?, district = ?, ds_division = ?, town = ?, address = ?,
-        latitude = ?, longitude = ?,
-        facilities_json = ?, price_lkr = ?, price_unit = ?, bookable = ?,
-        availability = ?, contact_phone = ?, contact_email = ?, whatsapp_number = ?,
-        website_url = ?, images_json = ?, vehicle_specs_json = ?, status = 'PENDING', updated_at = datetime('now')
-    WHERE id = ?
-  `).run(
-    String(body.name).trim(),
-    category,
-    transportType,
-    String(body.short_description).trim(),
-    String(body.description).trim(),
-    nextProvince,
-    nextDistrict,
-    nextDsDivision,
-    nextTown,
-    nextAddress,
-    nextLat,
-    nextLon,
-    JSON.stringify(facilities),
-    Number(body.price_lkr || 0),
-    String(body.price_unit || (category === 'transport' ? 'per day' : 'per night')).trim(),
-    body.bookable === false ? 0 : 1,
-    String(body.availability || 'Available Daily').trim(),
-    String(body.contact_phone).trim(),
-    String(body.contact_email || req.user.email || '').trim(),
-    String(body.whatsapp_number).trim(),
-    websiteUrl,
-    JSON.stringify(images),
-    JSON.stringify(vehicleSpecs),
-    id
-  );
+  db.exec('BEGIN IMMEDIATE;');
+  try {
+    db.prepare(`
+      UPDATE listings
+      SET name = ?, category = ?, sub_category_id = ?, sub_category = ?, transport_type = ?,
+          short_description = ?, description = ?,
+          province = ?, district = ?, ds_division = ?, town = ?, gn_division_id = ?, address = ?,
+          latitude = ?, longitude = ?,
+          facilities_json = ?, price_lkr = ?, price_unit = ?, bookable = ?,
+          availability = ?, contact_phone = ?, contact_email = ?, whatsapp_number = ?,
+          website_url = ?, images_json = ?, vehicle_specs_json = ?, status = 'PENDING', updated_at = datetime('now')
+      WHERE id = ?
+    `).run(
+      String(body.name).trim(),
+      category,
+      subCatResolved.sub_category_id,
+      subCatResolved.sub_category,
+      transportType,
+      String(body.short_description).trim(),
+      String(body.description).trim(),
+      nextProvince,
+      nextDistrict,
+      nextDsDivision,
+      nextTown,
+      nextGnId,
+      nextAddress,
+      nextLat,
+      nextLon,
+      JSON.stringify(facilities),
+      Number(body.price_lkr || 0),
+      String(body.price_unit || (category === 'transport' ? 'per day' : 'per night')).trim(),
+      body.bookable === false ? 0 : 1,
+      String(body.availability || 'Available Daily').trim(),
+      String(body.contact_phone).trim(),
+      String(body.contact_email || req.user.email || '').trim(),
+      String(body.whatsapp_number).trim(),
+      websiteUrl,
+      JSON.stringify(images),
+      JSON.stringify(vehicleSpecs),
+      id
+    );
+    if (Array.isArray(languageIds)) {
+      syncListingLanguages(id, languageIds);
+    }
+    db.exec('COMMIT;');
+  } catch (err) {
+    try {
+      db.exec('ROLLBACK;');
+    } catch {}
+    return res.status(500).json({ error: 'Unable to update listing cleanly.' });
+  }
 
-  const updated = db.prepare('SELECT * FROM listings WHERE id = ?').get(id);
+  const updated = db
+    .prepare(
+      `SELECT l.*, sc.name as _sub_cat_name, gn.name as _gn_name, gn.gn_code as _gn_code, gn.gn_number as _gn_number
+       FROM listings l
+       LEFT JOIN sub_categories sc ON sc.id = l.sub_category_id
+       LEFT JOIN gn_divisions gn ON gn.id = l.gn_division_id
+       WHERE l.id = ?`
+    )
+    .get(id);
   notifyAdmins(db, {
     type: 'LISTING_STATUS',
     title: 'Listing Resubmitted for Review',
@@ -2216,9 +2658,19 @@ app.post('/api/owner/advertisements', requireRole('business_owner', 'admin'), (r
 app.get('/api/admin/overview', requireRole('admin'), (_req, res) => {
   const listings = db
     .prepare(`
-      SELECT l.*, u.name as owner_name, u.email as owner_email
+      SELECT l.*, u.name as owner_name, u.email as owner_email,
+             sc.name as _sub_cat_name,
+             gn.name as _gn_name, gn.gn_code as _gn_code, gn.gn_number as _gn_number,
+             (
+               SELECT COALESCE(json_group_array(json_object('id', lg.id, 'code', lg.code, 'name', lg.name)), '[]')
+               FROM listing_languages ll
+               JOIN languages lg ON lg.id = ll.language_id
+               WHERE ll.listing_id = l.id AND lg.is_active = 1
+             ) as _languages_json
       FROM listings l
       JOIN users u ON u.id = l.owner_id
+      LEFT JOIN sub_categories sc ON sc.id = l.sub_category_id
+      LEFT JOIN gn_divisions gn ON gn.id = l.gn_division_id
       ORDER BY CASE WHEN l.status = 'PENDING' THEN 0 ELSE 1 END, l.id DESC
     `)
     .all()
@@ -2998,6 +3450,377 @@ app.delete('/api/admin/users/:id/permanent', requireRole('admin'), (req, res) =>
     },
     message: 'Business Owner account and owned assets permanently deleted.',
   });
+});
+
+app.patch('/api/admin/listings/:id', requireRole('admin'), async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    return res.status(400).json({ error: 'Invalid listing ID.' });
+  }
+  const existing = db.prepare('SELECT * FROM listings WHERE id = ?').get(id);
+  if (!existing) {
+    return res.status(404).json({ error: 'Listing not found.' });
+  }
+
+  const body = req.body || {};
+  const category = body.category !== undefined ? String(body.category).trim() : existing.category;
+  if (!ALLOWED_LISTING_CATEGORIES.has(category)) {
+    return res.status(400).json({ error: 'Invalid main listing category.' });
+  }
+
+  let subCatResolved = { sub_category_id: existing.sub_category_id ?? null, sub_category: existing.sub_category ?? null };
+  let gnInfo = { provided: false, row: null };
+  let languageIds = null;
+
+  try {
+    if (body.sub_category_id !== undefined || body.sub_category !== undefined || category !== existing.category) {
+      subCatResolved = resolveSubCategoryInput(category, body, existing.sub_category_id);
+    }
+    gnInfo = resolveGnDivisionInput(body);
+    languageIds = resolveLanguageIdsInput(body);
+  } catch (err) {
+    return res.status(400).json({ error: err.message });
+  }
+
+  const nextGnId = gnInfo.provided ? (gnInfo.row ? gnInfo.row.id : null) : (existing.gn_division_id ?? null);
+  const nextProvince = String(body.province ?? gnInfo.row?.province ?? existing.province ?? '').trim();
+  const nextDistrict = String(body.district ?? gnInfo.row?.district ?? existing.district ?? '').trim();
+  const nextDsDivision = String(body.ds_division ?? gnInfo.row?.ds_division ?? existing.ds_division ?? '').trim();
+  const nextTown = String(body.town ?? (gnInfo.row ? gnInfo.row.name : existing.town) ?? '').trim();
+  const nextPriceLkr = body.price_lkr !== undefined ? Math.max(0, Number(body.price_lkr || 0)) : existing.price_lkr;
+  const nextPriceUnit = body.price_unit !== undefined ? String(body.price_unit || '').trim() : existing.price_unit;
+  const nextTransportType = category === 'transport'
+    ? (body.transport_type !== undefined
+        ? String(body.transport_type || '').trim() || null
+        : subCatResolved.sub_category || existing.transport_type || null)
+    : null;
+
+  if (!Number.isFinite(nextPriceLkr)) {
+    return res.status(400).json({ error: 'Invalid price value.' });
+  }
+
+  db.exec('BEGIN IMMEDIATE;');
+  try {
+    db.prepare(`
+      UPDATE listings
+      SET category = ?,
+          sub_category_id = ?,
+          sub_category = ?,
+          transport_type = ?,
+          province = ?,
+          district = ?,
+          ds_division = ?,
+          town = ?,
+          gn_division_id = ?,
+          price_lkr = ?,
+          price_unit = ?,
+          updated_at = datetime('now')
+      WHERE id = ?
+    `).run(
+      category,
+      subCatResolved.sub_category_id,
+      subCatResolved.sub_category,
+      nextTransportType,
+      nextProvince,
+      nextDistrict,
+      nextDsDivision,
+      nextTown,
+      nextGnId,
+      nextPriceLkr,
+      nextPriceUnit,
+      id
+    );
+    if (Array.isArray(languageIds)) {
+      syncListingLanguages(id, languageIds);
+    }
+    recordAdminAuditLog(db, {
+      adminUserId: req.user.id,
+      action: 'LISTING_TAXONOMY_UPDATED',
+      targetEntityType: 'listing',
+      targetEntityId: id,
+      details: {
+        category,
+        sub_category_id: subCatResolved.sub_category_id,
+        gn_division_id: nextGnId,
+        languages_count: Array.isArray(languageIds) ? languageIds.length : undefined,
+      },
+    });
+    db.exec('COMMIT;');
+  } catch (err) {
+    try {
+      db.exec('ROLLBACK;');
+    } catch {}
+    return res.status(500).json({ error: 'Unable to update listing metadata.' });
+  }
+
+  const updated = db
+    .prepare(
+      `SELECT l.*, sc.name as _sub_cat_name, gn.name as _gn_name, gn.gn_code as _gn_code, gn.gn_number as _gn_number
+       FROM listings l
+       LEFT JOIN sub_categories sc ON sc.id = l.sub_category_id
+       LEFT JOIN gn_divisions gn ON gn.id = l.gn_division_id
+       WHERE l.id = ?`
+    )
+    .get(id);
+  res.json({ listing: hydrateListing(updated) });
+});
+
+app.get('/api/admin/taxonomy', requireRole('admin'), (_req, res) => {
+  const subCategories = db
+    .prepare(
+      `SELECT sc.*,
+              (SELECT COUNT(*) FROM listings l WHERE l.sub_category_id = sc.id) as listing_count
+       FROM sub_categories sc
+       ORDER BY sc.main_category ASC, sc.sort_order ASC, sc.id ASC`
+    )
+    .all()
+    .map((r) => ({ ...r, is_active: Boolean(r.is_active) }));
+
+  const languages = db
+    .prepare(
+      `SELECT lg.*,
+              (SELECT COUNT(*) FROM listing_languages ll WHERE ll.language_id = lg.id) as listing_count
+       FROM languages lg
+       ORDER BY lg.sort_order ASC, lg.id ASC`
+    )
+    .all()
+    .map((r) => ({ ...r, is_active: Boolean(r.is_active) }));
+
+  res.json({
+    main_categories: MAIN_CATEGORY_LIST,
+    sub_categories: subCategories,
+    languages,
+  });
+});
+
+app.post('/api/admin/sub-categories', requireRole('admin'), (req, res) => {
+  const body = req.body || {};
+  const mainCategory = String(body.main_category || '').trim();
+  const name = String(body.name || '').trim();
+  const sortOrder = Number.isFinite(Number(body.sort_order)) ? Math.max(0, Math.floor(Number(body.sort_order))) : 0;
+  const isActive = body.is_active === false ? 0 : 1;
+
+  if (!ALLOWED_LISTING_CATEGORIES.has(mainCategory)) {
+    return res.status(400).json({ error: 'Invalid Main Category.' });
+  }
+  if (!name || name.length < 2) {
+    return res.status(400).json({ error: 'Sub-category name must be at least 2 characters.' });
+  }
+  const slug = slugifyTaxonomy(body.slug || name);
+  if (!slug) {
+    return res.status(400).json({ error: 'Sub-category name must contain letters or digits.' });
+  }
+
+  const dup = db
+    .prepare('SELECT id FROM sub_categories WHERE main_category = ? AND slug = ?')
+    .get(mainCategory, slug);
+  if (dup) {
+    return res.status(409).json({ error: 'A sub-category with this name already exists under that Main Category.' });
+  }
+
+  const info = db
+    .prepare(
+      `INSERT INTO sub_categories (main_category, name, slug, sort_order, is_active)
+       VALUES (?, ?, ?, ?, ?)`
+    )
+    .run(mainCategory, name, slug, sortOrder, isActive);
+
+  const created = db.prepare('SELECT * FROM sub_categories WHERE id = ?').get(info.lastInsertRowid);
+  recordAdminAuditLog(db, {
+    adminUserId: req.user.id,
+    action: 'SUB_CATEGORY_CREATED',
+    targetEntityType: 'sub_category',
+    targetEntityId: created.id,
+    details: { main_category: mainCategory, slug },
+  });
+  res.status(201).json({ sub_category: { ...created, is_active: Boolean(created.is_active), listing_count: 0 } });
+});
+
+app.patch('/api/admin/sub-categories/:id', requireRole('admin'), (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    return res.status(400).json({ error: 'Invalid sub-category ID.' });
+  }
+  const existing = db.prepare('SELECT * FROM sub_categories WHERE id = ?').get(id);
+  if (!existing) {
+    return res.status(404).json({ error: 'Sub-category not found.' });
+  }
+
+  const body = req.body || {};
+  const nextMainCat = body.main_category !== undefined ? String(body.main_category).trim() : existing.main_category;
+  if (!ALLOWED_LISTING_CATEGORIES.has(nextMainCat)) {
+    return res.status(400).json({ error: 'Invalid Main Category.' });
+  }
+  const nextName = body.name !== undefined ? String(body.name).trim() : existing.name;
+  if (!nextName || nextName.length < 2) {
+    return res.status(400).json({ error: 'Sub-category name must be at least 2 characters.' });
+  }
+  const nextSlug = body.name !== undefined || body.slug !== undefined ? slugifyTaxonomy(body.slug || nextName) : existing.slug;
+  if (!nextSlug) {
+    return res.status(400).json({ error: 'Invalid sub-category slug.' });
+  }
+
+  const conflict = db
+    .prepare('SELECT id FROM sub_categories WHERE main_category = ? AND slug = ? AND id != ?')
+    .get(nextMainCat, nextSlug, id);
+  if (conflict) {
+    return res.status(409).json({ error: 'Another sub-category with this name already exists under that Main Category.' });
+  }
+
+  const nextOrder = body.sort_order !== undefined && Number.isFinite(Number(body.sort_order))
+    ? Math.max(0, Math.floor(Number(body.sort_order)))
+    : existing.sort_order;
+  const nextActive = typeof body.is_active === 'boolean' ? (body.is_active ? 1 : 0) : existing.is_active;
+
+  db.exec('BEGIN IMMEDIATE;');
+  try {
+    db.prepare(
+      `UPDATE sub_categories
+       SET main_category = ?, name = ?, slug = ?, sort_order = ?, is_active = ?, updated_at = datetime('now')
+       WHERE id = ?`
+    ).run(nextMainCat, nextName, nextSlug, nextOrder, nextActive, id);
+
+    if (nextName !== existing.name) {
+      db.prepare('UPDATE listings SET sub_category = ? WHERE sub_category_id = ?').run(nextName, id);
+    }
+    recordAdminAuditLog(db, {
+      adminUserId: req.user.id,
+      action: 'SUB_CATEGORY_UPDATED',
+      targetEntityType: 'sub_category',
+      targetEntityId: id,
+      details: { main_category: nextMainCat, is_active: Boolean(nextActive), sort_order: nextOrder },
+    });
+    db.exec('COMMIT;');
+  } catch (err) {
+    try {
+      db.exec('ROLLBACK;');
+    } catch {}
+    return res.status(500).json({ error: 'Failed to update sub-category.' });
+  }
+
+  const updated = db
+    .prepare('SELECT sc.*, (SELECT COUNT(*) FROM listings l WHERE l.sub_category_id = sc.id) as listing_count FROM sub_categories sc WHERE sc.id = ?')
+    .get(id);
+  res.json({ sub_category: { ...updated, is_active: Boolean(updated.is_active) } });
+});
+
+app.delete('/api/admin/sub-categories/:id', requireRole('admin'), (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    return res.status(400).json({ error: 'Invalid sub-category ID.' });
+  }
+  const existing = db.prepare('SELECT * FROM sub_categories WHERE id = ?').get(id);
+  if (!existing) {
+    return res.status(404).json({ error: 'Sub-category not found.' });
+  }
+  const mode = String(req.query?.mode || '').trim();
+  const usageCount = db.prepare('SELECT COUNT(*) as c FROM listings WHERE sub_category_id = ?').get(id).c;
+
+  if (usageCount > 0 && mode !== 'force') {
+    db.prepare("UPDATE sub_categories SET is_active = 0, updated_at = datetime('now') WHERE id = ?").run(id);
+    recordAdminAuditLog(db, {
+      adminUserId: req.user.id,
+      action: 'SUB_CATEGORY_DEACTIVATED',
+      targetEntityType: 'sub_category',
+      targetEntityId: id,
+      details: { usage_count: usageCount },
+    });
+    return res.json({ ok: true, deactivated: true, deleted: false, usage_count: usageCount });
+  }
+
+  db.prepare('DELETE FROM sub_categories WHERE id = ?').run(id);
+  recordAdminAuditLog(db, {
+    adminUserId: req.user.id,
+    action: 'SUB_CATEGORY_DELETED',
+    targetEntityType: 'sub_category',
+    targetEntityId: id,
+    details: { main_category: existing.main_category },
+  });
+  res.json({ ok: true, deleted: true, deactivated: false });
+});
+
+app.post('/api/admin/languages', requireRole('admin'), (req, res) => {
+  const body = req.body || {};
+  const name = String(body.name || '').trim();
+  const code = String(body.code || '').trim().toLowerCase();
+  const sortOrder = Number.isFinite(Number(body.sort_order)) ? Math.max(0, Math.floor(Number(body.sort_order))) : 0;
+  const isActive = body.is_active === false ? 0 : 1;
+
+  if (!name || name.length < 2) {
+    return res.status(400).json({ error: 'Language name must be at least 2 characters.' });
+  }
+  if (!/^[a-z]{2,10}(-[a-z]{2,8})?$/.test(code)) {
+    return res.status(400).json({ error: 'Language code must be a valid short code (e.g., si, ta, zh, ar, fr, de).' });
+  }
+
+  const dup = db
+    .prepare('SELECT id FROM languages WHERE LOWER(code) = LOWER(?) OR LOWER(name) = LOWER(?)')
+    .get(code, name);
+  if (dup) {
+    return res.status(409).json({ error: 'Language code or name already exists.' });
+  }
+
+  const info = db
+    .prepare('INSERT INTO languages (code, name, sort_order, is_active) VALUES (?, ?, ?, ?)')
+    .run(code, name, sortOrder, isActive);
+  const created = db.prepare('SELECT * FROM languages WHERE id = ?').get(info.lastInsertRowid);
+  recordAdminAuditLog(db, {
+    adminUserId: req.user.id,
+    action: 'LANGUAGE_CREATED',
+    targetEntityType: 'language',
+    targetEntityId: created.id,
+    details: { code },
+  });
+  res.status(201).json({ language: { ...created, is_active: Boolean(created.is_active), listing_count: 0 } });
+});
+
+app.patch('/api/admin/languages/:id', requireRole('admin'), (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    return res.status(400).json({ error: 'Invalid language ID.' });
+  }
+  const existing = db.prepare('SELECT * FROM languages WHERE id = ?').get(id);
+  if (!existing) {
+    return res.status(404).json({ error: 'Language not found.' });
+  }
+
+  const body = req.body || {};
+  const nextName = body.name !== undefined ? String(body.name).trim() : existing.name;
+  const nextCode = body.code !== undefined ? String(body.code).trim().toLowerCase() : existing.code;
+  const nextOrder = body.sort_order !== undefined && Number.isFinite(Number(body.sort_order))
+    ? Math.max(0, Math.floor(Number(body.sort_order)))
+    : existing.sort_order;
+  const nextActive = typeof body.is_active === 'boolean' ? (body.is_active ? 1 : 0) : existing.is_active;
+
+  if (!nextName || nextName.length < 2) {
+    return res.status(400).json({ error: 'Language name must be at least 2 characters.' });
+  }
+  if (!/^[a-z]{2,10}(-[a-z]{2,8})?$/.test(nextCode)) {
+    return res.status(400).json({ error: 'Invalid language code format.' });
+  }
+  const conflict = db
+    .prepare('SELECT id FROM languages WHERE (LOWER(code) = LOWER(?) OR LOWER(name) = LOWER(?)) AND id != ?')
+    .get(nextCode, nextName, id);
+  if (conflict) {
+    return res.status(409).json({ error: 'Another language already uses this code or name.' });
+  }
+
+  db.prepare(
+    `UPDATE languages SET code = ?, name = ?, sort_order = ?, is_active = ?, updated_at = datetime('now') WHERE id = ?`
+  ).run(nextCode, nextName, nextOrder, nextActive, id);
+
+  recordAdminAuditLog(db, {
+    adminUserId: req.user.id,
+    action: 'LANGUAGE_UPDATED',
+    targetEntityType: 'language',
+    targetEntityId: id,
+    details: { code: nextCode, is_active: Boolean(nextActive), sort_order: nextOrder },
+  });
+
+  const updated = db
+    .prepare('SELECT lg.*, (SELECT COUNT(*) FROM listing_languages ll WHERE ll.language_id = lg.id) as listing_count FROM languages lg WHERE lg.id = ?')
+    .get(id);
+  res.json({ language: { ...updated, is_active: Boolean(updated.is_active) } });
 });
 
 app.patch('/api/admin/listings/:id/status', requireRole('admin'), (req, res) => {

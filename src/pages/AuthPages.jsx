@@ -640,6 +640,7 @@ export function RegisterPage() {
                   value={businessLoc}
                   onChange={setBusinessLoc}
                   includeSpecificPlace={false}
+                  selectionMode="town"
                   compact
                   required
                 />

@@ -1,62 +1,211 @@
 import React, { useEffect, useState } from 'react';
 import { apiRequest } from '../lib/api';
 
+let cachedLocationsTree = null;
+let locationsTreeInFlight = null;
+
+function loadBaseLocationsTree() {
+  if (cachedLocationsTree) return Promise.resolve(cachedLocationsTree);
+  if (locationsTreeInFlight) return locationsTreeInFlight;
+  locationsTreeInFlight = apiRequest('/api/locations')
+    .then((data) => {
+      cachedLocationsTree = data;
+      return data;
+    })
+    .finally(() => {
+      locationsTreeInFlight = null;
+    });
+  return locationsTreeInFlight;
+}
+
 export function LocationCascader({
   value,
   onChange,
   includeSpecificPlace = true,
   showDsAndTown = true,
+  selectionMode = 'filter', // 'filter' (gs_division string) | 'record' (gn_division_id) | 'town' (legacy)
   compact = false,
   required = false,
 }) {
-  const [tree, setTree] = useState(null);
+  const [tree, setTree] = useState(cachedLocationsTree);
+  const [districtExtraDs, setDistrictExtraDs] = useState([]);
+  const [gsDivisions, setGsDivisions] = useState([]);
+  const [gsLoading, setGsLoading] = useState(false);
   const [matchingPlaces, setMatchingPlaces] = useState([]);
 
   useEffect(() => {
-    apiRequest('/api/locations')
-      .then((data) => setTree(data))
+    let active = true;
+    loadBaseLocationsTree()
+      .then((data) => {
+        if (active) setTree(data);
+      })
       .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, []);
+
+  // Load any extra official DS divisions for the selected District lazily
+  useEffect(() => {
+    if (!showDsAndTown || !value.province || !value.district) {
+      setDistrictExtraDs([]);
+      return;
+    }
+    let active = true;
+    const controller = new AbortController();
+    const params = new URLSearchParams({
+      province: value.province,
+      district: value.district,
+    });
+    apiRequest(`/api/locations/gn?${params.toString()}&q=__none__`, { signal: controller.signal })
+      .then((d) => {
+        if (active) setDistrictExtraDs(Array.isArray(d?.ds_divisions) ? d.ds_divisions : []);
+      })
+      .catch(() => {
+        if (active) setDistrictExtraDs([]);
+      });
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [showDsAndTown, value.province, value.district]);
+
+  // Lazily fetch ONLY the GS Divisions for the selected DS Division (avoids loading 14,020 rows)
+  useEffect(() => {
+    if (!showDsAndTown || selectionMode === 'town' || !value.province || !value.district || !value.ds_division) {
+      setGsDivisions([]);
+      setGsLoading(false);
+      return;
+    }
+    let active = true;
+    const controller = new AbortController();
+    setGsLoading(true);
+    const params = new URLSearchParams({
+      province: value.province,
+      district: value.district,
+      ds_division: value.ds_division,
+    });
+    apiRequest(`/api/locations/gn?${params.toString()}`, { signal: controller.signal })
+      .then((d) => {
+        if (active) setGsDivisions(Array.isArray(d?.gn_divisions) ? d.gn_divisions : []);
+      })
+      .catch((err) => {
+        if (active && err?.name !== 'AbortError') setGsDivisions([]);
+      })
+      .finally(() => {
+        if (active) setGsLoading(false);
+      });
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [showDsAndTown, selectionMode, value.province, value.district, value.ds_division]);
 
   useEffect(() => {
     if (!includeSpecificPlace) return;
+    let active = true;
+    const controller = new AbortController();
     const params = new URLSearchParams();
     if (value.province) params.set('province', value.province);
     if (value.district) params.set('district', value.district);
     if (value.ds_division) params.set('ds_division', value.ds_division);
+    if (value.gs_division) params.set('gs_division', value.gs_division);
     if (value.town) params.set('town', value.town);
 
-    apiRequest(`/api/listings?${params.toString()}`)
-      .then((d) => setMatchingPlaces(d.listings || []))
-      .catch(() => setMatchingPlaces([]));
-  }, [includeSpecificPlace, value.province, value.district, value.ds_division, value.town]);
+    apiRequest(`/api/listings?${params.toString()}`, { signal: controller.signal })
+      .then((d) => {
+        if (active) setMatchingPlaces(d.listings || []);
+      })
+      .catch((err) => {
+        if (active && err?.name !== 'AbortError') setMatchingPlaces([]);
+      });
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [includeSpecificPlace, value.province, value.district, value.ds_division, value.gs_division, value.town]);
 
   const provinces = tree?.provinces || [];
   const selectedProvinceObj = provinces.find((p) => p.name === value.province);
   const districts = selectedProvinceObj?.districts || [];
   const selectedDistrictObj = districts.find((d) => d.name === value.district);
-  const dsDivisions = selectedDistrictObj?.dsDivisions || [];
-  const selectedDsObj = dsDivisions.find((ds) => ds.name === value.ds_division);
-  const towns = selectedDsObj?.towns || [];
+
+  const baseDsDivisions = selectedDistrictObj?.dsDivisions || [];
+  const mergedDsNames = Array.from(
+    new Set([
+      ...baseDsDivisions.map((ds) => ds.name),
+      ...districtExtraDs,
+    ])
+  );
+  const selectedDsObj = baseDsDivisions.find((ds) => ds.name === value.ds_division);
+  const legacyTowns = selectedDsObj?.towns || [];
 
   const hasLegacyProvince = Boolean(value.province) && !provinces.some((p) => p.name === value.province);
   const hasLegacyDistrict = Boolean(value.district) && !districts.some((d) => d.name === value.district);
-  const hasLegacyDs = Boolean(value.ds_division) && !dsDivisions.some((ds) => ds.name === value.ds_division);
-  const hasLegacyTown = Boolean(value.town) && !towns.includes(value.town);
+  const hasLegacyDs = Boolean(value.ds_division) && !mergedDsNames.includes(value.ds_division);
+  const hasLegacyTown = Boolean(value.town) && !legacyTowns.includes(value.town);
 
   const updateField = (field, nextVal) => {
     if (field === 'province') {
-      onChange({ ...value, province: nextVal, district: '', ds_division: '', town: '', listing_id: '' });
+      onChange({
+        ...value,
+        province: nextVal,
+        district: '',
+        ds_division: '',
+        gs_division: '',
+        gn_division_id: '',
+        town: '',
+        listing_id: '',
+      });
     } else if (field === 'district') {
-      onChange({ ...value, district: nextVal, ds_division: '', town: '', listing_id: '' });
+      onChange({
+        ...value,
+        district: nextVal,
+        ds_division: '',
+        gs_division: '',
+        gn_division_id: '',
+        town: '',
+        listing_id: '',
+      });
     } else if (field === 'ds_division') {
-      onChange({ ...value, ds_division: nextVal, town: '', listing_id: '' });
+      onChange({
+        ...value,
+        ds_division: nextVal,
+        gs_division: '',
+        gn_division_id: '',
+        town: '',
+        listing_id: '',
+      });
+    } else if (field === 'gs_division') {
+      if (selectionMode === 'record') {
+        const matched = gsDivisions.find((g) => String(g.id) === String(nextVal));
+        onChange({
+          ...value,
+          gn_division_id: nextVal ? Number(nextVal) : '',
+          gs_division: matched?.name || '',
+          town: matched?.name || value.town || '',
+          listing_id: '',
+        });
+      } else {
+        onChange({
+          ...value,
+          gs_division: nextVal,
+          gn_division_id: '',
+          listing_id: '',
+        });
+      }
     } else if (field === 'town') {
       onChange({ ...value, town: nextVal, listing_id: '' });
     } else {
       onChange({ ...value, [field]: nextVal });
     }
   };
+
+  const finalValue = selectionMode === 'town'
+    ? value.town || ''
+    : selectionMode === 'record'
+      ? String(value.gn_division_id || '')
+      : value.gs_division || '';
 
   return (
     <div
@@ -80,6 +229,7 @@ export function LocationCascader({
           onChange={(e) => updateField('province', e.target.value)}
           required={required}
           aria-label="Province"
+          data-testid="location-province"
         >
           <option value="">All Provinces</option>
           {hasLegacyProvince && (
@@ -102,6 +252,7 @@ export function LocationCascader({
           disabled={!value.province}
           required={required}
           aria-label="District"
+          data-testid="location-district"
         >
           <option value="">{value.province ? 'All Districts' : 'Select Province first'}</option>
           {hasLegacyDistrict && (
@@ -126,40 +277,84 @@ export function LocationCascader({
               disabled={!value.district}
               required={required}
               aria-label="DS Division"
+              data-testid="location-ds-division"
             >
               <option value="">{value.district ? 'All DS Divisions' : 'Select District first'}</option>
               {hasLegacyDs && (
                 <option value={value.ds_division}>{value.ds_division} (Legacy)</option>
               )}
-              {dsDivisions.map((ds) => (
-                <option key={ds.name} value={ds.name}>
-                  {ds.name}
+              {mergedDsNames.map((dsName) => (
+                <option key={dsName} value={dsName}>
+                  {dsName}
                 </option>
               ))}
             </select>
           </div>
 
-          <div className="field" style={{ minWidth: 0 }}>
-            <label>Town / Area {required && '*'}</label>
-            <select
-              className="select"
-              value={value.town || ''}
-              onChange={(e) => updateField('town', e.target.value)}
-              disabled={!value.ds_division}
-              required={required}
-              aria-label="Town or Area"
-            >
-              <option value="">{value.ds_division ? 'All Towns / Areas' : 'Select DS Division first'}</option>
-              {hasLegacyTown && (
-                <option value={value.town}>{value.town} (Legacy)</option>
-              )}
-              {towns.map((t) => (
-                <option key={t} value={t}>
-                  {t}
+          {selectionMode === 'town' ? (
+            <div className="field" style={{ minWidth: 0 }}>
+              <label>Town / Area {required && '*'}</label>
+              <select
+                className="select"
+                value={finalValue}
+                onChange={(e) => updateField('town', e.target.value)}
+                disabled={!value.ds_division}
+                required={required}
+                aria-label="Town or Area"
+              >
+                <option value="">{value.ds_division ? 'All Towns / Areas' : 'Select DS Division first'}</option>
+                {hasLegacyTown && (
+                  <option value={value.town}>{value.town} (Legacy)</option>
+                )}
+                {legacyTowns.map((t) => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : (
+            <div className="field" style={{ minWidth: 0 }}>
+              <label title="Grama Niladhari Division / ග්‍රාම නිලධාරී වසම">
+                GS Division {required && !value.town ? '*' : ''}
+                <span style={{ display: 'block', fontSize: '0.7rem', fontWeight: 500, color: 'var(--text-muted)' }}>
+                  Grama Niladhari Division / ග්‍රාම නිලධාරී වසම
+                </span>
+              </label>
+              <select
+                className="select"
+                value={finalValue}
+                onChange={(e) => updateField('gs_division', e.target.value)}
+                disabled={!value.ds_division || gsLoading}
+                required={required && selectionMode === 'record' && !value.town}
+                aria-label="GS Division (Grama Niladhari Division)"
+                data-testid="location-gs-division"
+              >
+                <option value="">
+                  {!value.ds_division
+                    ? 'Select DS Division first'
+                    : gsLoading
+                      ? 'Loading GS Divisions...'
+                      : selectionMode === 'record'
+                        ? 'Select GS Division'
+                        : 'All GS Divisions'}
                 </option>
-              ))}
-            </select>
-          </div>
+                {gsDivisions.map((gn) => (
+                  <option
+                    key={gn.id}
+                    value={selectionMode === 'record' ? String(gn.id) : gn.name}
+                  >
+                    {gn.name}{gn.gn_number ? ` (${gn.gn_number})` : ''}
+                  </option>
+                ))}
+              </select>
+              {selectionMode === 'record' && value.town && !value.gn_division_id && (
+                <small style={{ color: 'var(--text-muted)', fontSize: '0.72rem', marginTop: 3 }}>
+                  Legacy Town / Area preserved: <strong>{value.town}</strong>
+                </small>
+              )}
+            </div>
+          )}
         </>
       )}
 
@@ -172,10 +367,10 @@ export function LocationCascader({
             onChange={(e) => updateField('listing_id', e.target.value)}
             aria-label="Specific Place or Business"
           >
-            <option value="">All Matching Places ({matchingPlaces.length})</option>
-            {matchingPlaces.map((p) => (
-              <option key={p.id} value={String(p.id)}>
-                {p.name} ({p.town})
+            <option value="">Any Matching Business ({matchingPlaces.length})</option>
+            {matchingPlaces.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name} ({m.gn_division?.name || m.town || m.district})
               </option>
             ))}
           </select>

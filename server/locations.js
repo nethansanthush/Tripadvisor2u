@@ -600,3 +600,61 @@ export function getDistrictVariants(value) {
   const canon = normalizeDistrict(raw);
   return Array.from(new Set([raw, canon].filter(Boolean)));
 }
+
+export function buildLocationsWithGnHierarchy(baseLocations, gnRows = []) {
+  const byDsKey = new Map();
+  const extraDsByProvDist = new Map();
+  for (const row of gnRows) {
+    const key = `${row.province}|${row.district}|${row.ds_division}`;
+    if (!byDsKey.has(key)) byDsKey.set(key, []);
+    byDsKey.get(key).push({
+      id: row.id,
+      gn_code: row.gn_code,
+      gn_number: row.gn_number || '',
+      name: row.name,
+    });
+    const pdKey = `${row.province}|${row.district}`;
+    if (!extraDsByProvDist.has(pdKey)) extraDsByProvDist.set(pdKey, new Set());
+    extraDsByProvDist.get(pdKey).add(row.ds_division);
+  }
+
+  let includedCount = 0;
+  const provinces = (baseLocations?.provinces || []).map((prov) => ({
+    ...prov,
+    districts: (prov.districts || []).map((dist) => {
+      const existingNames = new Set((dist.dsDivisions || []).map((d) => d.name));
+      const mergedDs = (dist.dsDivisions || []).map((ds) => {
+        const key = `${prov.name}|${dist.name}|${ds.name}`;
+        const gsDivisions = byDsKey.get(key) || [];
+        includedCount += gsDivisions.length;
+        return {
+          ...ds,
+          gsDivisions,
+        };
+      });
+      const allDsForDist = extraDsByProvDist.get(`${prov.name}|${dist.name}`) || new Set();
+      for (const dsName of allDsForDist) {
+        if (existingNames.has(dsName)) continue;
+        const gsDivisions = byDsKey.get(`${prov.name}|${dist.name}|${dsName}`) || [];
+        includedCount += gsDivisions.length;
+        mergedDs.push({
+          name: dsName,
+          towns: [],
+          gsDivisions,
+        });
+      }
+      return {
+        ...dist,
+        dsDivisions: mergedDs,
+      };
+    }),
+  }));
+
+  return {
+    ...baseLocations,
+    provinces,
+    gn_summary: {
+      total: includedCount,
+    },
+  };
+}

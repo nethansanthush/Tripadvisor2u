@@ -12,8 +12,10 @@ export function ListingCard({ listing, onEnquire, onBook }) {
   const thumb = galleryUrls[0];
   const [lightboxState, setLightboxState] = useState({ open: false, images: [], index: 0, title: '' });
   const displayName = listing.name || listing.transport_type || listing.category?.replace(/-/g, ' ') || 'Verified Listing';
-  const locSummary = [listing.town, listing.district].filter(Boolean).join(', ');
   const subLocSummary = [listing.province, listing.ds_division].filter(Boolean).join(' • ');
+  const finalLocLabel = listing.gn_division?.name || listing.town;
+  const locSummary = [finalLocLabel, listing.district].filter(Boolean).join(', ');
+  const supportedLangs = Array.isArray(listing.languages) ? listing.languages : [];
   const ownerProfile = listing.owner_profile;
   const visibleOwnerPhotos = Array.isArray(ownerProfile?.verified_photos)
     ? ownerProfile.verified_photos
@@ -45,7 +47,7 @@ export function ListingCard({ listing, onEnquire, onBook }) {
         </button>
         <div className="card-badges">
           <span className="badge badge-green">
-            {listing.transport_type || listing.category.replace(/-/g, ' ')}
+            {listing.sub_category || listing.transport_type || listing.category.replace(/-/g, ' ')}
           </span>
           {listing.is_deal ? (
             <span className="badge badge-amber">
@@ -80,6 +82,27 @@ export function ListingCard({ listing, onEnquire, onBook }) {
           </p>
         )}
         {listing.short_description && <p className="card-desc">{listing.short_description}</p>}
+
+        {supportedLangs.length > 0 && (
+          <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+            {supportedLangs.map((lg) => (
+              <span
+                key={lg.code || lg.id}
+                style={{
+                  fontSize: '0.7rem',
+                  fontWeight: 600,
+                  padding: '2px 7px',
+                  borderRadius: 999,
+                  background: '#f1f5f9',
+                  border: '1px solid #cbd5e1',
+                  color: '#334155',
+                }}
+              >
+                {lg.name}
+              </span>
+            ))}
+          </div>
+        )}
 
         {visibleOwnerPhotos.length > 0 && (
           <div

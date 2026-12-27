@@ -259,6 +259,31 @@ export function ListingDetailPage({ onEnquire, onBook }) {
             <div style={{ fontSize: '0.86rem', color: 'var(--text-secondary)', marginTop: 4 }}>
               Availability: <strong>{listing.availability}</strong>
             </div>
+            {(listing.sub_category || listing.transport_type || (Array.isArray(listing.languages) && listing.languages.length > 0)) && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
+                {(listing.sub_category || listing.transport_type) && (
+                  <span className="badge badge-green">
+                    {listing.sub_category || listing.transport_type}
+                  </span>
+                )}
+                {(listing.languages || []).map((lg) => (
+                  <span
+                    key={lg.code || lg.id}
+                    style={{
+                      fontSize: '0.76rem',
+                      fontWeight: 600,
+                      padding: '3px 9px',
+                      borderRadius: 999,
+                      background: '#f1f5f9',
+                      border: '1px solid #cbd5e1',
+                      color: '#334155',
+                    }}
+                  >
+                    {lg.name}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
 
           {listing.vehicle_specs && Object.keys(listing.vehicle_specs).length > 0 && (
@@ -339,7 +364,20 @@ export function ListingDetailPage({ onEnquire, onBook }) {
                 {listing.province && <><span style={{ color: 'var(--text-muted)' }}>Province:</span><strong>{listing.province}</strong></>}
                 {listing.district && <><span style={{ color: 'var(--text-muted)' }}>District:</span><strong>{listing.district}</strong></>}
                 {listing.ds_division && <><span style={{ color: 'var(--text-muted)' }}>DS Division:</span><strong>{listing.ds_division}</strong></>}
-                {listing.town && <><span style={{ color: 'var(--text-muted)' }}>Town / Area:</span><strong>{listing.town}</strong></>}
+                {listing.gn_division?.name ? (
+                  <>
+                    <span style={{ color: 'var(--text-muted)' }}>GS Division:</span>
+                    <strong>
+                      {listing.gn_division.name}
+                      {listing.gn_division.gn_number ? ` (${listing.gn_division.gn_number})` : ''}
+                    </strong>
+                  </>
+                ) : listing.town ? (
+                  <>
+                    <span style={{ color: 'var(--text-muted)' }}>Town / Area:</span>
+                    <strong>{listing.town}</strong>
+                  </>
+                ) : null}
                 {listing.address && <><span style={{ color: 'var(--text-muted)' }}>Address:</span><span>{listing.address}</span></>}
               </div>
             )}

@@ -1,18 +1,15 @@
 import React from 'react';
 import { Banknote, RotateCcw } from 'lucide-react';
 
-export const PRICE_SLIDER_MIN = 0;
-export const PRICE_SLIDER_MAX = 200000;
-export const PRICE_SLIDER_STEP = 1000;
+export const PRICE_SLIDER_MIN = 500;
+export const PRICE_SLIDER_MAX = 1000000;
+export const PRICE_SLIDER_STEP = 500;
 
-/**
- * Budget tiers aligned to existing approved Sri Lankan listing prices in LKR (Rs. 0 – Rs. 185,000).
- */
 export const BUDGET_PRESETS = [
-  { key: 'budget', label: 'Budget', hint: 'Rs. 0 – Rs. 10,000', min: 0, max: 10000 },
-  { key: 'moderate', label: 'Moderate', hint: 'Rs. 10,000 – Rs. 25,000', min: 10000, max: 25000 },
-  { key: 'premium', label: 'Premium', hint: 'Rs. 25,000 – Rs. 50,000', min: 25000, max: 50000 },
-  { key: 'luxury', label: 'Luxury', hint: 'Rs. 50,000 – Rs. 200,000', min: 50000, max: 200000 },
+  { key: 'budget', label: 'Budget', hint: 'Rs. 500 – Rs. 10,000', min: 500, max: 10000 },
+  { key: 'moderate', label: 'Moderate', hint: 'Rs. 10,000 – Rs. 50,000', min: 10000, max: 50000 },
+  { key: 'premium', label: 'Premium', hint: 'Rs. 50,000 – Rs. 200,000', min: 50000, max: 200000 },
+  { key: 'luxury', label: 'Luxury', hint: 'Rs. 200,000 – Rs. 1,000,000', min: 200000, max: 1000000 },
 ];
 
 export function formatRs(amount) {
@@ -30,12 +27,13 @@ export function PriceRangeFilter({ minPrice = '', maxPrice = '', onChange }) {
   const sliderMin = Math.max(PRICE_SLIDER_MIN, Math.min(PRICE_SLIDER_MAX, numericMin));
   const sliderMax = Math.max(sliderMin, Math.min(PRICE_SLIDER_MAX, numericMax));
 
-  const leftPct = (sliderMin / PRICE_SLIDER_MAX) * 100;
-  const widthPct = Math.max(0, ((sliderMax - sliderMin) / PRICE_SLIDER_MAX) * 100);
+  const span = PRICE_SLIDER_MAX - PRICE_SLIDER_MIN;
+  const leftPct = ((sliderMin - PRICE_SLIDER_MIN) / span) * 100;
+  const widthPct = Math.max(0, ((sliderMax - sliderMin) / span) * 100);
 
   const selectedDisplay = isActive
-    ? `${formatRs(numericMin)} – ${hasMax ? formatRs(numericMax) : `${formatRs(PRICE_SLIDER_MAX)}+`}`
-    : `All Prices (${formatRs(PRICE_SLIDER_MIN)} – ${formatRs(PRICE_SLIDER_MAX)}+)`;
+    ? `${formatRs(numericMin)} – ${hasMax ? formatRs(numericMax) : formatRs(PRICE_SLIDER_MAX)}`
+    : `All Prices (${formatRs(PRICE_SLIDER_MIN)} – ${formatRs(PRICE_SLIDER_MAX)})`;
 
   const applyRange = (nextMin, nextMax) => {
     onChange?.({
@@ -66,7 +64,7 @@ export function PriceRangeFilter({ minPrice = '', maxPrice = '', onChange }) {
       <div className="price-filter-head">
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.84rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-            <Banknote size={15} color="#059669" /> Price Range / Budget
+            <Banknote size={15} color="#059669" /> Price Range (LKR)
           </span>
           <strong className="price-range-readout" data-testid="price-range-display">
             {selectedDisplay}
@@ -103,7 +101,7 @@ export function PriceRangeFilter({ minPrice = '', maxPrice = '', onChange }) {
             data-testid={`budget-preset-${preset.key}`}
             onClick={() => applyRange(preset.min, preset.max)}
           >
-            {preset.label} ({preset.key === 'luxury' ? 'Rs. 50k+' : `${formatRs(preset.min)} – ${formatRs(preset.max)}`})
+            {preset.label} ({preset.hint})
           </button>
         ))}
       </div>
@@ -147,10 +145,11 @@ export function PriceRangeFilter({ minPrice = '', maxPrice = '', onChange }) {
             <input
               id="min-price-input"
               type="number"
-              min="0"
+              min={PRICE_SLIDER_MIN}
+              max={PRICE_SLIDER_MAX}
               step="500"
               className="input"
-              placeholder="0"
+              placeholder="500"
               value={hasMin ? minPrice : ''}
               data-testid="price-input-min"
               onChange={(e) => {
@@ -164,10 +163,11 @@ export function PriceRangeFilter({ minPrice = '', maxPrice = '', onChange }) {
             <input
               id="max-price-input"
               type="number"
-              min="0"
+              min={PRICE_SLIDER_MIN}
+              max={PRICE_SLIDER_MAX}
               step="500"
               className="input"
-              placeholder="200000"
+              placeholder="1000000"
               value={hasMax ? maxPrice : ''}
               data-testid="price-input-max"
               onChange={(e) => {

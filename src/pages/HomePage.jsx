@@ -14,6 +14,12 @@ import {
 } from '../components/HeroBackgroundSlideshow';
 import { PhotoLightbox } from '../components/PhotoLightbox';
 import { BUDGET_PRESETS, formatRs } from '../components/PriceRangeFilter';
+import {
+  useTaxonomy,
+  MainCategorySelect,
+  SubCategorySelect,
+  LanguageFilterGroup,
+} from '../components/TaxonomyFilters';
 
 const POPULAR_DESTINATIONS = [
   { name: 'Nugegoda & Kotte', province: 'Western', district: 'Colombo', ds_division: 'Sri Jayawardenepura Kotte', town: 'Nugegoda', tag: 'Wetland Retreats & Dining' },
@@ -28,14 +34,17 @@ const POPULAR_DESTINATIONS = [
 
 export function HomePage({ onEnquire, onBook }) {
   const navigate = useNavigate();
+  const { categories, languages: availableLanguages } = useTaxonomy();
   const [listings, setListings] = useState([]);
   const [ads, setAds] = useState([]);
   const [featuredPartners, setFeaturedPartners] = useState([]);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('all');
+  const [subCategory, setSubCategory] = useState('all');
+  const [selectedLanguages, setSelectedLanguages] = useState([]);
   const [budgetPreset, setBudgetPreset] = useState('');
-  const [loc, setLoc] = useState({ province: '', district: '', ds_division: '', town: '', listing_id: '' });
+  const [loc, setLoc] = useState({ province: '', district: '', ds_division: '', gs_division: '', town: '', listing_id: '' });
   const [activeSlide, setActiveSlide] = useState(0);
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
   const [partnerLightbox, setPartnerLightbox] = useState({ open: false, images: [], index: 0, title: '' });
@@ -80,9 +89,12 @@ export function HomePage({ onEnquire, onBook }) {
     const params = new URLSearchParams();
     if (query.trim()) params.set('q', query.trim());
     if (category !== 'all') params.set('category', category);
+    if (category !== 'all' && subCategory && subCategory !== 'all') params.set('sub_category', subCategory);
+    if (selectedLanguages.length > 0) params.set('languages', selectedLanguages.join(','));
     if (loc.province) params.set('province', loc.province);
     if (loc.district) params.set('district', loc.district);
     if (loc.ds_division) params.set('ds_division', loc.ds_division);
+    if (loc.gs_division) params.set('gs_division', loc.gs_division);
     if (loc.town) params.set('town', loc.town);
     const chosenBudget = BUDGET_PRESETS.find((b) => b.key === budgetPreset);
     if (chosenBudget) {
@@ -148,14 +160,14 @@ export function HomePage({ onEnquire, onBook }) {
               Explore Sri Lanka’s Finest Hotels, Heritage Places, Transport & Curated Tours
             </h1>
             <p className="hero-lead">
-              Filter seamlessly from Province to District, DS Division, Town/Area, and exact businesses—book stays,
-              hire licensed drivers, or connect directly on WhatsApp.
+              Filter seamlessly from Province to District, DS Division, and GS Division—explore stays, curated tours,
+              and licensed transport by category, language, and budget, or connect directly on WhatsApp.
             </p>
 
             <form onSubmit={handleSearchSubmit} className="panel hero-search-form">
               <div className="form-grid" style={{ marginBottom: 12 }}>
                 <div className="field field-wide">
-                  <label>Search Hotels, Places, Transport, Tours, Towns or Businesses</label>
+                  <label>Search Hotels, Places, Transport, Tours, GS Divisions or Businesses</label>
                   <input
                     className="input"
                     placeholder="Try: Nugegoda, Sigiriya, Van Rental, Yala Safari, Galle Fort..."
@@ -163,18 +175,27 @@ export function HomePage({ onEnquire, onBook }) {
                     onChange={(e) => setQuery(e.target.value)}
                   />
                 </div>
-                <div className="field">
-                  <label>Category</label>
-                  <select className="select" value={category} onChange={(e) => setCategory(e.target.value)}>
-                    <option value="all">All Categories</option>
-                    <option value="hotels">Hotels</option>
-                    <option value="restaurants">Restaurants</option>
-                    <option value="things-to-do">Things to Do</option>
-                    <option value="attractions">Attractions / Places</option>
-                    <option value="transport">Transport</option>
-                    <option value="tours">Tours</option>
-                  </select>
-                </div>
+                <MainCategorySelect
+                  categories={categories}
+                  value={category}
+                  onChange={(nextCat) => {
+                    setCategory(nextCat);
+                    setSubCategory('all');
+                  }}
+                />
+                <SubCategorySelect
+                  categories={categories}
+                  mainCategory={category}
+                  value={subCategory}
+                  onChange={setSubCategory}
+                />
+                <LanguageFilterGroup
+                  languages={availableLanguages}
+                  selected={selectedLanguages}
+                  onChange={setSelectedLanguages}
+                  label="Language"
+                  mode="select"
+                />
                 <div className="field">
                   <label>Budget (Rs.)</label>
                   <select
@@ -183,10 +204,10 @@ export function HomePage({ onEnquire, onBook }) {
                     data-testid="hero-budget-select"
                     onChange={(e) => setBudgetPreset(e.target.value)}
                   >
-                    <option value="">Any Budget</option>
+                    <option value="">Any Budget (Rs. 500 – Rs. 1,000,000)</option>
                     {BUDGET_PRESETS.map((b) => (
                       <option key={b.key} value={b.key}>
-                        {b.label} ({b.key === 'luxury' ? 'Rs. 50k+' : `${formatRs(b.min)} – ${formatRs(b.max)}`})
+                        {b.label} ({b.hint})
                       </option>
                     ))}
                   </select>
@@ -197,7 +218,7 @@ export function HomePage({ onEnquire, onBook }) {
 
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginTop: 14 }}>
                 <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                  Cascading hierarchy: Sri Lanka → Province → District → DS Division → Town / Area → Place
+                  Cascading hierarchy: Sri Lanka → Province → District → DS Division → GS Division (Grama Niladhari Division) → Place
                 </span>
                 <button type="submit" className="btn btn-primary">
                   <Search size={16} /> Search Sri Lanka

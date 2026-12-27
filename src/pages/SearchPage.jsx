@@ -1,22 +1,35 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Search } from 'lucide-react';
-import { apiRequest, TRANSPORT_TYPES } from '../lib/api';
+import { apiRequest } from '../lib/api';
 import { LocationCascader } from '../components/LocationCascader';
 import { ListingCard } from '../components/ListingCard';
 import { PriceRangeFilter } from '../components/PriceRangeFilter';
+import {
+  useTaxonomy,
+  MainCategorySelect,
+  SubCategorySelect,
+  LanguageFilterGroup,
+} from '../components/TaxonomyFilters';
 
 function readStateFromSearchParams(sp) {
+  const rawLangs = sp.get('languages') || sp.get('language') || '';
+  const selectedLangs = rawLangs
+    ? rawLangs.split(',').map((s) => s.trim()).filter(Boolean)
+    : [];
+
   return {
     q: sp.get('q') || '',
     category: sp.get('category') || 'all',
-    transportType: sp.get('transport_type') || 'all',
+    subCategory: sp.get('sub_category') || sp.get('transport_type') || 'all',
+    languages: selectedLangs,
     sort: sp.get('sort') || 'featured',
     featuredOnly: sp.get('featured') === '1',
     loc: {
       province: sp.get('province') || '',
       district: sp.get('district') || '',
       ds_division: sp.get('ds_division') || '',
+      gs_division: sp.get('gs_division') || '',
       town: sp.get('town') || '',
       listing_id: sp.get('listing_id') || '',
     },
@@ -28,11 +41,13 @@ function readStateFromSearchParams(sp) {
 }
 
 export function SearchPage({ onEnquire, onBook }) {
+  const { categories, languages: availableLanguages } = useTaxonomy();
   const [searchParams, setSearchParams] = useSearchParams();
   const initial = readStateFromSearchParams(searchParams);
   const [q, setQ] = useState(initial.q);
   const [category, setCategory] = useState(initial.category);
-  const [transportType, setTransportType] = useState(initial.transportType);
+  const [subCategory, setSubCategory] = useState(initial.subCategory);
+  const [selectedLanguages, setSelectedLanguages] = useState(initial.languages);
   const [sort, setSort] = useState(initial.sort);
   const [featuredOnly, setFeaturedOnly] = useState(initial.featuredOnly);
   const [loc, setLoc] = useState(initial.loc);
@@ -49,7 +64,8 @@ export function SearchPage({ onEnquire, onBook }) {
     const parsed = readStateFromSearchParams(searchParams);
     setQ(parsed.q);
     setCategory(parsed.category);
-    setTransportType(parsed.transportType);
+    setSubCategory(parsed.subCategory);
+    setSelectedLanguages(parsed.languages);
     setSort(parsed.sort);
     setFeaturedOnly(parsed.featuredOnly);
     setLoc(parsed.loc);
@@ -65,10 +81,16 @@ export function SearchPage({ onEnquire, onBook }) {
     const params = new URLSearchParams();
     if (q.trim()) params.set('q', q.trim());
     if (category !== 'all') params.set('category', category);
-    if (category === 'transport' && transportType !== 'all') params.set('transport_type', transportType);
+    if (category !== 'all' && subCategory && subCategory !== 'all') {
+      params.set('sub_category', subCategory);
+    }
+    if (selectedLanguages.length > 0) {
+      params.set('languages', selectedLanguages.join(','));
+    }
     if (loc.province) params.set('province', loc.province);
     if (loc.district) params.set('district', loc.district);
     if (loc.ds_division) params.set('ds_division', loc.ds_division);
+    if (loc.gs_division) params.set('gs_division', loc.gs_division);
     if (loc.town) params.set('town', loc.town);
     if (loc.listing_id) params.set('listing_id', loc.listing_id);
     if (priceFilter.min_price !== '') params.set('min_price', priceFilter.min_price);
@@ -104,7 +126,7 @@ export function SearchPage({ onEnquire, onBook }) {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [q, category, transportType, loc, priceFilter, featuredOnly, sort, searchParams, setSearchParams]);
+  }, [q, category, subCategory, selectedLanguages, loc, priceFilter, featuredOnly, sort, searchParams, setSearchParams]);
 
   return (
     <div className="container section">
@@ -115,7 +137,7 @@ export function SearchPage({ onEnquire, onBook }) {
           </span>
           <h1 className="section-title" style={{ fontSize: '1.85rem' }}>Search All Places, Stays & Services</h1>
           <p className="section-sub">
-            Search across Hotels, Restaurants, Attractions, Things to Do, Transport, Tours, Destinations, Towns & Businesses.
+            Filter by Main Category, Sub Category, Language, Budget Range, Province, District, DS Division & GS Division.
           </p>
         </div>
         <button
@@ -124,10 +146,11 @@ export function SearchPage({ onEnquire, onBook }) {
           onClick={() => {
             setQ('');
             setCategory('all');
-            setTransportType('all');
+            setSubCategory('all');
+            setSelectedLanguages([]);
             setFeaturedOnly(false);
             setSort('featured');
-            setLoc({ province: '', district: '', ds_division: '', town: '', listing_id: '' });
+            setLoc({ province: '', district: '', ds_division: '', gs_division: '', town: '', listing_id: '' });
             setPriceFilter({ min_price: '', max_price: '' });
           }}
         >
@@ -138,37 +161,28 @@ export function SearchPage({ onEnquire, onBook }) {
       <div className="panel" style={{ marginBottom: 22 }}>
         <div className="form-grid" style={{ marginBottom: 12 }}>
           <div className="field field-wide">
-            <label>Search Keyword (Name, Town, Area, Destination, Business)</label>
+            <label>Search Keyword (Name, GS Division, Area, Destination, Business)</label>
             <input
               className="input"
-              placeholder="e.g., Nugegoda, Galle Fort, Sigiriya, Van, Safari..."
+              placeholder="e.g., Ella, Sigiriya, Safari, 7 Day Tour, Sinhala..."
               value={q}
               onChange={(e) => setQ(e.target.value)}
             />
           </div>
-          <div className="field">
-            <label>Category</label>
-            <select className="select" value={category} onChange={(e) => setCategory(e.target.value)}>
-              <option value="all">All Categories</option>
-              <option value="hotels">Hotels</option>
-              <option value="restaurants">Restaurants</option>
-              <option value="things-to-do">Things to Do</option>
-              <option value="attractions">Attractions / Places</option>
-              <option value="transport">Transport</option>
-              <option value="tours">Tours</option>
-            </select>
-          </div>
-          {category === 'transport' && (
-            <div className="field">
-              <label>Transport Sub-Type</label>
-              <select className="select" value={transportType} onChange={(e) => setTransportType(e.target.value)}>
-                <option value="all">All Transport Types</option>
-                {TRANSPORT_TYPES.map((t) => (
-                  <option key={t} value={t}>{t}</option>
-                ))}
-              </select>
-            </div>
-          )}
+          <MainCategorySelect
+            categories={categories}
+            value={category}
+            onChange={(nextCat) => {
+              setCategory(nextCat);
+              setSubCategory('all');
+            }}
+          />
+          <SubCategorySelect
+            categories={categories}
+            mainCategory={category}
+            value={subCategory}
+            onChange={setSubCategory}
+          />
           <div className="field">
             <label>Sort By</label>
             <select className="select" value={sort} onChange={(e) => setSort(e.target.value)}>
@@ -181,7 +195,15 @@ export function SearchPage({ onEnquire, onBook }) {
           </div>
         </div>
 
-        <LocationCascader value={loc} onChange={setLoc} />
+        <LanguageFilterGroup
+          languages={availableLanguages}
+          selected={selectedLanguages}
+          onChange={setSelectedLanguages}
+        />
+
+        <div style={{ marginTop: 12 }}>
+          <LocationCascader value={loc} onChange={setLoc} />
+        </div>
 
         <PriceRangeFilter
           minPrice={priceFilter.min_price}
@@ -207,7 +229,7 @@ export function SearchPage({ onEnquire, onBook }) {
         <div className="panel">
           <h3 style={{ marginTop: 0 }}>No matching approved listings found.</h3>
           <p style={{ color: 'var(--text-muted)', marginBottom: 0 }}>
-            Try removing one of the location filters or adjusting your search query.
+            Try removing one of the location, language, sub-category, or price filters.
           </p>
         </div>
       ) : (

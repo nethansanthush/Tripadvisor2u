@@ -22,11 +22,14 @@ import {
   assetUrl,
   buildWhatsAppUrl,
   formatLkr,
+  invalidateTaxonomyCache,
   PRODUCT_CATEGORIES,
   PRODUCT_AVAILABILITY,
 } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { BrandLogo } from '../components/BrandLogo';
+import { LocationCascader } from '../components/LocationCascader';
+import { MainCategorySelect, SubCategorySelect, LanguageFilterGroup } from '../components/TaxonomyFilters';
 
 function ListingVisibilityControls({ listing, onToggle }) {
   if (!listing) return null;
@@ -249,6 +252,13 @@ export function AdminDashboard() {
   const [rejectedCustomers, setRejectedCustomers] = useState([]);
   const [notificationCleanupMode, setNotificationCleanupMode] = useState('read_or_old');
   const [cleanupModal, setCleanupModal] = useState(null);
+  const [taxonomy, setTaxonomy] = useState({ main_categories: [], sub_categories: [], languages: [] });
+  const [subCatFilterMain, setSubCatFilterMain] = useState('all');
+  const [newSubCat, setNewSubCat] = useState({ main_category: 'tours', name: '', sort_order: 1 });
+  const [editingSubCat, setEditingSubCat] = useState(null);
+  const [newLang, setNewLang] = useState({ name: '', code: '', sort_order: 5 });
+  const [editingLang, setEditingLang] = useState(null);
+  const [editingListingMeta, setEditingListingMeta] = useState(null);
 
   const switchTab = (nextTab) => {
     setTab(nextTab);
@@ -264,16 +274,18 @@ export function AdminDashboard() {
 
   const loadAdmin = useCallback(async () => {
     try {
-      const [overview, sys, cleanupRes, rejectedCustRes] = await Promise.all([
+      const [overview, sys, cleanupRes, rejectedCustRes, taxRes] = await Promise.all([
         apiRequest('/api/admin/overview'),
         apiRequest('/api/system/integrations'),
         apiRequest('/api/admin/cleanup/summary'),
         apiRequest('/api/admin/cleanup/rejected-customers'),
+        apiRequest('/api/admin/taxonomy'),
       ]);
       setData(overview);
       setIntegrations(sys);
       setCleanupSummary(cleanupRes?.summary || null);
       setRejectedCustomers(rejectedCustRes?.customers || []);
+      setTaxonomy(taxRes || { main_categories: [], sub_categories: [], languages: [] });
       setError('');
     } catch (err) {
       setError(err.message);
@@ -735,6 +747,8 @@ export function AdminDashboard() {
     return (
       l.name.toLowerCase().includes(needle) ||
       l.category.toLowerCase().includes(needle) ||
+      (l.sub_category || '').toLowerCase().includes(needle) ||
+      (l.gn_division?.name || '').toLowerCase().includes(needle) ||
       l.town.toLowerCase().includes(needle) ||
       l.district.toLowerCase().includes(needle)
     );
@@ -858,6 +872,9 @@ export function AdminDashboard() {
         </button>
         <button type="button" className={`pill-tab ${tab === 'cleanup' ? 'active' : ''}`} onClick={() => switchTab('cleanup')}>
           <Trash2 size={13} style={{ verticalAlign: 'middle', marginRight: 4 }} /> Data Cleanup
+        </button>
+        <button type="button" className={`pill-tab ${tab === 'taxonomy' ? 'active' : ''}`} onClick={() => switchTab('taxonomy')}>
+          Categories &amp; Languages
         </button>
         <button type="button" className={`pill-tab ${tab === 'integrations' ? 'active' : ''}`} onClick={() => switchTab('integrations')}>
           <Server size={13} style={{ verticalAlign: 'middle', marginRight: 4 }} /> API & Integrations
@@ -1199,12 +1216,17 @@ export function AdminDashboard() {
                   <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
                     <div>
                       <span className="badge badge-amber">{l.status}</span>{' '}
-                      <span className="badge badge-green">{l.transport_type || l.category}</span>
+                      <span className="badge badge-green">{l.sub_category || l.transport_type || l.category}</span>
                       <h3 style={{ margin: '8px 0 4px' }}>{l.name}</h3>
                       <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--text-muted)' }}>
-                        Submitted by: {l.owner_name} ({l.owner_email}) • {l.town}, {l.ds_division}, {l.district}, {l.province}
+                        Submitted by: {l.owner_name} ({l.owner_email}) • {l.gn_division?.name || l.town}, {l.ds_division}, {l.district}, {l.province}
                         {l.address ? ` • Address: ${l.address}` : ''} • Submitted: {l.created_at}
                       </p>
+                      {Array.isArray(l.languages) && l.languages.length > 0 && (
+                        <p style={{ margin: '4px 0 0', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+                          <strong>Languages:</strong> {l.languages.map((lg) => lg.name).join(', ')}
+                        </p>
+                      )}
                       {l.vehicle_specs && Object.keys(l.vehicle_specs).length > 0 && (
                         <div style={{ marginTop: 8, fontSize: '0.82rem', color: 'var(--green-bright)' }}>
                           <strong>Vehicle Specs:</strong>{' '}
@@ -1868,8 +1890,8 @@ export function AdminDashboard() {
                         {l.name}
                       </Link>
                     </td>
-                    <td>{l.transport_type || l.category}</td>
-                    <td>{l.town}, {l.district}</td>
+                    <td>{l.sub_category || l.transport_type || l.category}</td>
+                    <td>{l.gn_division?.name || l.town}, {l.district}</td>
                     <td><span className={`badge ${statusBadge(l.status)}`}>{l.status}</span></td>
                     <td>
                       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -1907,6 +1929,32 @@ export function AdminDashboard() {
                         >
                           {selectedAllListingId === l.id ? 'Hide Controls' : 'Show/Hide Fields'}
                         </button>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() =>
+                            setEditingListingMeta({
+                              id: l.id,
+                              name: l.name,
+                              category: l.category,
+                              sub_category_id: l.sub_category_id ? String(l.sub_category_id) : '',
+                              sub_category: l.sub_category || '',
+                              languages: Array.isArray(l.languages) ? l.languages.map((lg) => lg.code) : [],
+                              price_lkr: Number(l.price_lkr || 0),
+                              price_unit: l.price_unit || '',
+                              loc: {
+                                province: l.province || '',
+                                district: l.district || '',
+                                ds_division: l.ds_division || '',
+                                gs_division: l.gn_division?.name || '',
+                                gn_division_id: l.gn_division_id ? String(l.gn_division_id) : '',
+                                town: l.town || '',
+                              },
+                            })
+                          }
+                        >
+                          <Pencil size={13} /> Edit Category / GS / Price
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -1914,6 +1962,110 @@ export function AdminDashboard() {
               </tbody>
             </table>
           </div>
+          {editingListingMeta && (
+            <div className="panel" style={{ marginTop: 16, border: '1px solid var(--border-strong)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+                <h3 style={{ margin: 0 }}>
+                  Edit Listing #{editingListingMeta.id} — {editingListingMeta.name}
+                </h3>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEditingListingMeta(null)}>
+                  Cancel Edit
+                </button>
+              </div>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setError('');
+                  setFeedback('');
+                  try {
+                    await apiRequest(`/api/admin/listings/${editingListingMeta.id}`, {
+                      method: 'PATCH',
+                      body: {
+                        category: editingListingMeta.category,
+                        sub_category_id: editingListingMeta.sub_category_id ? Number(editingListingMeta.sub_category_id) : null,
+                        languages: editingListingMeta.languages || [],
+                        province: editingListingMeta.loc.province,
+                        district: editingListingMeta.loc.district,
+                        ds_division: editingListingMeta.loc.ds_division,
+                        gn_division_id: editingListingMeta.loc.gn_division_id ? Number(editingListingMeta.loc.gn_division_id) : null,
+                        town: editingListingMeta.loc.town,
+                        price_lkr: Number(editingListingMeta.price_lkr || 0),
+                        price_unit: editingListingMeta.price_unit,
+                      },
+                    });
+                    setFeedback(`Listing #${editingListingMeta.id} category, languages, location, and price updated.`);
+                    setEditingListingMeta(null);
+                    await loadAdmin();
+                  } catch (err) {
+                    setError(err.message);
+                  }
+                }}
+              >
+                <div className="form-grid" style={{ marginBottom: 12 }}>
+                  <MainCategorySelect
+                    categories={(taxonomy.main_categories || []).map((c) => ({ key: c.key, label: c.label }))}
+                    value={editingListingMeta.category}
+                    includeAllOption={false}
+                    onChange={(nextCat) =>
+                      setEditingListingMeta((prev) => ({ ...prev, category: nextCat, sub_category_id: '', sub_category: '' }))
+                    }
+                  />
+                  <SubCategorySelect
+                    categories={(taxonomy.main_categories || []).map((mc) => ({
+                      ...mc,
+                      sub_categories: (taxonomy.sub_categories || []).filter((sc) => sc.main_category === mc.key && sc.is_active),
+                    }))}
+                    mainCategory={editingListingMeta.category}
+                    value={editingListingMeta.sub_category_id}
+                    valueKey="id"
+                    includeAllOption={false}
+                    onChange={(nextSubId) =>
+                      setEditingListingMeta((prev) => ({ ...prev, sub_category_id: nextSubId }))
+                    }
+                  />
+                  <div className="field">
+                    <label>Price (LKR)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      className="input"
+                      value={editingListingMeta.price_lkr}
+                      onChange={(e) =>
+                        setEditingListingMeta((prev) => ({ ...prev, price_lkr: Number(e.target.value) }))
+                      }
+                    />
+                  </div>
+                  <div className="field">
+                    <label>Price Unit</label>
+                    <input
+                      className="input"
+                      value={editingListingMeta.price_unit}
+                      onChange={(e) =>
+                        setEditingListingMeta((prev) => ({ ...prev, price_unit: e.target.value }))
+                      }
+                    />
+                  </div>
+                </div>
+                <LanguageFilterGroup
+                  languages={(taxonomy.languages || []).filter((lg) => lg.is_active)}
+                  selected={editingListingMeta.languages}
+                  onChange={(nextLangs) => setEditingListingMeta((prev) => ({ ...prev, languages: nextLangs }))}
+                  label="Supported Service Languages"
+                />
+                <div style={{ marginTop: 12 }}>
+                  <LocationCascader
+                    value={editingListingMeta.loc}
+                    onChange={(nextLoc) => setEditingListingMeta((prev) => ({ ...prev, loc: nextLoc }))}
+                    includeSpecificPlace={false}
+                    selectionMode="record"
+                  />
+                </div>
+                <div style={{ display: 'flex', gap: 10, marginTop: 14 }}>
+                  <button type="submit" className="btn btn-primary btn-sm">Save Listing Metadata</button>
+                </div>
+              </form>
+            </div>
+          )}
           {selectedAllListingId && (() => {
             const activeListing = (data?.listings || []).find((item) => item.id === selectedAllListingId);
             if (!activeListing) return null;
@@ -2350,6 +2502,332 @@ export function AdminDashboard() {
                 </div>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {tab === 'taxonomy' && (
+        <div className="panel" data-testid="admin-taxonomy-panel">
+          <h2 style={{ marginTop: 0 }}>Manage Main Categories → Sub Categories &amp; Supported Languages</h2>
+          <p style={{ color: 'var(--text-muted)', fontSize: '0.88rem', marginBottom: 16 }}>
+            Add, edit, reorder, enable/disable, or deactivate Sub Categories per Main Category and Languages without modifying existing listings.
+          </p>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))', gap: 18, marginBottom: 22 }}>
+            <form
+              className="panel"
+              style={{ margin: 0, background: 'var(--surface-subtle)' }}
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setError('');
+                setFeedback('');
+                try {
+                  if (editingSubCat) {
+                    await apiRequest(`/api/admin/sub-categories/${editingSubCat.id}`, {
+                      method: 'PATCH',
+                      body: editingSubCat,
+                    });
+                    setFeedback(`Updated sub-category "${editingSubCat.name}".`);
+                    setEditingSubCat(null);
+                  } else {
+                    await apiRequest('/api/admin/sub-categories', {
+                      method: 'POST',
+                      body: newSubCat,
+                    });
+                    setFeedback(`Added sub-category "${newSubCat.name}" under ${newSubCat.main_category}.`);
+                    setNewSubCat((prev) => ({ ...prev, name: '', sort_order: prev.sort_order + 1 }));
+                  }
+                  invalidateTaxonomyCache();
+                  await loadAdmin();
+                } catch (err) {
+                  setError(err.message);
+                }
+              }}
+            >
+              <h3 style={{ marginTop: 0 }}>
+                {editingSubCat ? `Edit Sub Category #${editingSubCat.id}` : 'Add Sub Category'}
+              </h3>
+              <div className="form-grid">
+                <MainCategorySelect
+                  categories={(taxonomy.main_categories || [])}
+                  value={editingSubCat ? editingSubCat.main_category : newSubCat.main_category}
+                  includeAllOption={false}
+                  label="Main Category"
+                  required
+                  onChange={(val) =>
+                    editingSubCat
+                      ? setEditingSubCat((p) => ({ ...p, main_category: val }))
+                      : setNewSubCat((p) => ({ ...p, main_category: val }))
+                  }
+                />
+                <div className="field">
+                  <label>Sub Category Name *</label>
+                  <input
+                    className="input"
+                    placeholder="e.g., 5 Day Cultural Tour"
+                    value={editingSubCat ? editingSubCat.name : newSubCat.name}
+                    onChange={(e) =>
+                      editingSubCat
+                        ? setEditingSubCat((p) => ({ ...p, name: e.target.value }))
+                        : setNewSubCat((p) => ({ ...p, name: e.target.value }))
+                    }
+                    required
+                  />
+                </div>
+                <div className="field">
+                  <label>Display Order</label>
+                  <input
+                    type="number"
+                    min={0}
+                    className="input"
+                    value={editingSubCat ? editingSubCat.sort_order : newSubCat.sort_order}
+                    onChange={(e) => {
+                      const val = Number(e.target.value || 0);
+                      editingSubCat
+                        ? setEditingSubCat((p) => ({ ...p, sort_order: val }))
+                        : setNewSubCat((p) => ({ ...p, sort_order: val }));
+                    }}
+                  />
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
+                <button type="submit" className="btn btn-primary btn-sm">
+                  {editingSubCat ? 'Save Sub Category' : 'Add Sub Category'}
+                </button>
+                {editingSubCat && (
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEditingSubCat(null)}>
+                    Cancel
+                  </button>
+                )}
+              </div>
+            </form>
+
+            <form
+              className="panel"
+              style={{ margin: 0, background: 'var(--surface-subtle)' }}
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setError('');
+                setFeedback('');
+                try {
+                  if (editingLang) {
+                    await apiRequest(`/api/admin/languages/${editingLang.id}`, {
+                      method: 'PATCH',
+                      body: editingLang,
+                    });
+                    setFeedback(`Updated language "${editingLang.name}".`);
+                    setEditingLang(null);
+                  } else {
+                    await apiRequest('/api/admin/languages', {
+                      method: 'POST',
+                      body: newLang,
+                    });
+                    setFeedback(`Added language "${newLang.name}" (${newLang.code}).`);
+                    setNewLang((prev) => ({ name: '', code: '', sort_order: prev.sort_order + 1 }));
+                  }
+                  invalidateTaxonomyCache();
+                  await loadAdmin();
+                } catch (err) {
+                  setError(err.message);
+                }
+              }}
+            >
+              <h3 style={{ marginTop: 0 }}>
+                {editingLang ? `Edit Language #${editingLang.id}` : 'Add Service Language'}
+              </h3>
+              <div className="form-grid">
+                <div className="field">
+                  <label>Language Name *</label>
+                  <input
+                    className="input"
+                    placeholder="e.g., French, German, Japanese"
+                    value={editingLang ? editingLang.name : newLang.name}
+                    onChange={(e) =>
+                      editingLang
+                        ? setEditingLang((p) => ({ ...p, name: e.target.value }))
+                        : setNewLang((p) => ({ ...p, name: e.target.value }))
+                    }
+                    required
+                  />
+                </div>
+                <div className="field">
+                  <label>Code *</label>
+                  <input
+                    className="input"
+                    placeholder="e.g., fr, de, ja"
+                    value={editingLang ? editingLang.code : newLang.code}
+                    onChange={(e) =>
+                      editingLang
+                        ? setEditingLang((p) => ({ ...p, code: e.target.value }))
+                        : setNewLang((p) => ({ ...p, code: e.target.value }))
+                    }
+                    required
+                  />
+                </div>
+                <div className="field">
+                  <label>Display Order</label>
+                  <input
+                    type="number"
+                    min={0}
+                    className="input"
+                    value={editingLang ? editingLang.sort_order : newLang.sort_order}
+                    onChange={(e) => {
+                      const val = Number(e.target.value || 0);
+                      editingLang
+                        ? setEditingLang((p) => ({ ...p, sort_order: val }))
+                        : setNewLang((p) => ({ ...p, sort_order: val }));
+                    }}
+                  />
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
+                <button type="submit" className="btn btn-primary btn-sm">
+                  {editingLang ? 'Save Language' : 'Add Language'}
+                </button>
+                {editingLang && (
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEditingLang(null)}>
+                    Cancel
+                  </button>
+                )}
+              </div>
+            </form>
+          </div>
+
+          <div style={{ marginBottom: 12, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+            <h3 style={{ margin: 0 }}>Configured Sub Categories ({(taxonomy.sub_categories || []).length})</h3>
+            <div style={{ minWidth: 220 }}>
+              <MainCategorySelect
+                categories={(taxonomy.main_categories || [])}
+                value={subCatFilterMain}
+                onChange={setSubCatFilterMain}
+                label="Filter by Main Category"
+              />
+            </div>
+          </div>
+
+          <div className="table-wrap" style={{ marginBottom: 22 }}>
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Main Category</th>
+                  <th>Sub Category</th>
+                  <th>Order</th>
+                  <th>Listings</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(taxonomy.sub_categories || [])
+                  .filter((sc) => subCatFilterMain === 'all' || sc.main_category === subCatFilterMain)
+                  .map((sc) => (
+                    <tr key={sc.id}>
+                      <td>{sc.main_category}</td>
+                      <td><strong>{sc.name}</strong></td>
+                      <td>{sc.sort_order}</td>
+                      <td>{sc.listing_count || 0}</td>
+                      <td>
+                        <span className={`badge ${sc.is_active ? 'badge-green' : 'badge-rose'}`}>
+                          {sc.is_active ? 'ENABLED' : 'DISABLED'}
+                        </span>
+                      </td>
+                      <td>
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => setEditingSubCat({ id: sc.id, main_category: sc.main_category, name: sc.name, sort_order: sc.sort_order })}
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={async () => {
+                              await apiRequest(`/api/admin/sub-categories/${sc.id}`, {
+                                method: 'PATCH',
+                                body: { is_active: !sc.is_active },
+                              });
+                              invalidateTaxonomyCache();
+                              await loadAdmin();
+                            }}
+                          >
+                            {sc.is_active ? 'Disable' : 'Enable'}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-rose btn-sm"
+                            onClick={async () => {
+                              const res = await apiRequest(`/api/admin/sub-categories/${sc.id}`, { method: 'DELETE' });
+                              setFeedback(res.deactivated ? `Deactivated "${sc.name}" (used by existing listings).` : `Deleted "${sc.name}".`);
+                              invalidateTaxonomyCache();
+                              await loadAdmin();
+                            }}
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </div>
+
+          <h3>Configured Languages ({(taxonomy.languages || []).length})</h3>
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Code</th>
+                  <th>Order</th>
+                  <th>Listings</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(taxonomy.languages || []).map((lg) => (
+                  <tr key={lg.id}>
+                    <td><strong>{lg.name}</strong></td>
+                    <td><code>{lg.code}</code></td>
+                    <td>{lg.sort_order}</td>
+                    <td>{lg.listing_count || 0}</td>
+                    <td>
+                      <span className={`badge ${lg.is_active ? 'badge-green' : 'badge-rose'}`}>
+                        {lg.is_active ? 'ENABLED' : 'DISABLED'}
+                      </span>
+                    </td>
+                    <td>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => setEditingLang({ id: lg.id, name: lg.name, code: lg.code, sort_order: lg.sort_order })}
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={async () => {
+                            await apiRequest(`/api/admin/languages/${lg.id}`, {
+                              method: 'PATCH',
+                              body: { is_active: !lg.is_active },
+                            });
+                            invalidateTaxonomyCache();
+                            await loadAdmin();
+                          }}
+                        >
+                          {lg.is_active ? 'Disable' : 'Enable'}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </div>
       )}
