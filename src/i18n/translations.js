@@ -1,3 +1,5 @@
+import { DS_DIVISION_TRANSLATIONS } from './dsDivisionNames.js';
+
 export const UI_LANGUAGES = [
   { code: 'si', label: 'Sinhala', nativeLabel: 'සිංහල', dir: 'ltr' },
   { code: 'en', label: 'English', nativeLabel: 'English', dir: 'ltr' },
@@ -126,6 +128,10 @@ export const TRANSLATIONS = {
     anyMatchingBusiness: 'Any Matching Business',
     legacyTag: 'Legacy',
     legacyTownPreserved: 'Legacy Town / Area preserved:',
+    locationLoadError: 'Unable to load Sri Lanka locations. Please refresh.',
+    gsLoadError: 'Unable to load GS Divisions.',
+    noDsDivisionsFound: 'No DS Divisions available',
+    noGsDivisionsFound: 'No GS Divisions available',
 
     promoEyebrow: 'Featured Sri Lanka Promotion',
     adFeaturedSpace: 'Featured Advertisement Space',
@@ -865,6 +871,10 @@ export const TRANSLATIONS = {
     anyMatchingBusiness: 'ගැළපෙන ඕනෑම ව්‍යාපාරයක්',
     legacyTag: 'පැරණි',
     legacyTownPreserved: 'පැරණි නගරය / ප්‍රදේශය සුරැකිණි:',
+    locationLoadError: 'ශ්‍රී ලංකා ස්ථාන දත්ත පූරණය කළ නොහැක. කරුණාකර පිටුව නැවත පූරණය කරන්න.',
+    gsLoadError: 'ග්‍රාම නිලධාරී වසම් පූරණය කළ නොහැක.',
+    noDsDivisionsFound: 'ප්‍රාදේශීය ලේකම් කොට්ඨාස නොමැත',
+    noGsDivisionsFound: 'ග්‍රාම නිලධාරී වසම් නොමැත',
 
     promoEyebrow: 'විශේෂ ශ්‍රී ලංකා ප්‍රවර්ධන',
     adFeaturedSpace: 'විශේෂිත දැන්වීම් අවකාශය',
@@ -1604,6 +1614,10 @@ export const TRANSLATIONS = {
     anyMatchingBusiness: 'பொருத்தமான எந்த வணிகமும்',
     legacyTag: 'பழையது',
     legacyTownPreserved: 'பழைய நகரம் / பகுதி பாதுகாக்கப்பட்டது:',
+    locationLoadError: 'இலங்கை இடங்களை ஏற்ற முடியவில்லை. தயவுசெய்து புதுப்பிக்கவும்.',
+    gsLoadError: 'GS பிரிவுகளை ஏற்ற முடியவில்லை.',
+    noDsDivisionsFound: 'பிரதேச செயலகங்கள் எதுவும் இல்லை',
+    noGsDivisionsFound: 'GS பிரிவுகள் எதுவும் இல்லை',
 
     promoEyebrow: 'சிறப்பு இலங்கை விளம்பரம்',
     adFeaturedSpace: 'சிறப்பு விளம்பர இடம்',
@@ -2343,6 +2357,10 @@ export const TRANSLATIONS = {
     anyMatchingBusiness: '任意匹配商家',
     legacyTag: '旧版',
     legacyTownPreserved: '保留原城镇/区域：',
+    locationLoadError: '无法加载斯里兰卡地区列表，请刷新重试。',
+    gsLoadError: '无法加载 GS 村级行政区。',
+    noDsDivisionsFound: '暂无可用 DS 行政分区',
+    noGsDivisionsFound: '暂无可用 GS 分区',
 
     promoEyebrow: '精选斯里兰卡推广',
     adFeaturedSpace: '精选广告位',
@@ -3082,6 +3100,10 @@ export const TRANSLATIONS = {
     anyMatchingBusiness: 'أي عمل مطابق',
     legacyTag: 'قديم',
     legacyTownPreserved: 'تم الاحتفاظ بالمدينة / المنطقة السابقة:',
+    locationLoadError: 'تعذر تحميل مواقع سريلانكا. يرجى تحديث الصفحة.',
+    gsLoadError: 'تعذر تحميل أقسام GS.',
+    noDsDivisionsFound: 'لا توجد أقسام إدارية متاحة',
+    noGsDivisionsFound: 'لا توجد أقسام GS متاحة',
 
     promoEyebrow: 'ترويج سريلانكي مميز',
     adFeaturedSpace: 'مساحة إعلانية مميزة',
@@ -3929,4 +3951,46 @@ export function translateLookupValue(group, rawValue, langCode) {
   }
   if (!entry) return str;
   return entry[langCode] || entry.en || str;
+}
+
+const DS_DIVISION_LOWER_LOOKUP = Object.fromEntries(
+  Object.entries(DS_DIVISION_TRANSLATIONS).map(([k, v]) => [k.toLowerCase(), v])
+);
+
+const DS_DIVISION_ALIAS_MAP = {
+  horowpathana: 'Horowpothana',
+  nachchaduwa: 'Nachchadoowa',
+  'nuwaragam palatha central': 'Anuradhapura Central',
+  'nuwaragam palatha east': 'Anuradhapura East',
+};
+
+export function translateDsDivision(rawValue, langCode) {
+  if (rawValue === null || rawValue === undefined) return '';
+  const str = String(rawValue).trim();
+  if (!str || langCode === 'en') return str;
+  const canonicalStr = DS_DIVISION_ALIAS_MAP[str.toLowerCase()] || str;
+  const dsEntry =
+    DS_DIVISION_TRANSLATIONS[canonicalStr] || DS_DIVISION_LOWER_LOOKUP[canonicalStr.toLowerCase()];
+  if (dsEntry && typeof dsEntry[langCode] === 'string' && dsEntry[langCode].trim()) {
+    return dsEntry[langCode];
+  }
+  const distEntry = VALUE_TRANSLATIONS.district?.[canonicalStr];
+  if (distEntry && typeof distEntry[langCode] === 'string' && distEntry[langCode].trim()) {
+    return distEntry[langCode];
+  }
+  return str;
+}
+
+export function translateGsDivision(gnOrName, langCode) {
+  if (!gnOrName) return '';
+  if (typeof gnOrName === 'string') return gnOrName.trim();
+  const baseName = String(gnOrName.name || '').trim();
+  if (!baseName) return '';
+  if (langCode === 'si' && typeof gnOrName.name_si === 'string' && gnOrName.name_si.trim()) {
+    return gnOrName.name_si.trim();
+  }
+  if (langCode === 'ta' && typeof gnOrName.name_ta === 'string' && gnOrName.name_ta.trim()) {
+    return gnOrName.name_ta.trim();
+  }
+  return baseName;
 }

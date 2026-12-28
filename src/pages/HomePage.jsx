@@ -34,7 +34,7 @@ const POPULAR_DESTINATIONS = [
 
 export function HomePage({ onEnquire, onBook }) {
   const navigate = useNavigate();
-  const { t, tRs, tProvince, tDistrict, tSubCategory, tBusinessType } = useLanguage();
+  const { t, tRs, tProvince, tDistrict, tDsDivision, tSubCategory, tBusinessType } = useLanguage();
   const { categories } = useTaxonomy();
   const tierLabels = {
     budget: t('tierBudget'),
@@ -291,7 +291,7 @@ export function HomePage({ onEnquire, onBook }) {
               const locParts = [
                 tProvince(partner.province),
                 tDistrict(partner.district),
-                partner.ds_division,
+                tDsDivision(partner.ds_division),
                 partner.town,
               ].filter(Boolean);
               const visiblePhotos = Array.isArray(partner.verified_photos)

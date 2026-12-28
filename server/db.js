@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { normalizeSriLankaPhone } from './whatsapp.js';
 import { getListingCoordinatesSync } from './geocoding.js';
+import { getGnDivisionI18n } from './locations.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -983,11 +984,15 @@ export function hydrateListing(row) {
     }
   }
 
+  const gnCode = row._gn_code || row.gn_division_code || '';
+  const gnI18n = gnCode ? getGnDivisionI18n(gnCode) : { name_si: '', name_ta: '' };
   const gnDivision = row.gn_division_id && (row._gn_name || row.gn_division_name)
     ? {
         id: Number(row.gn_division_id),
         name: row._gn_name || row.gn_division_name,
-        gn_code: row._gn_code || row.gn_division_code || '',
+        name_si: gnI18n.name_si,
+        name_ta: gnI18n.name_ta,
+        gn_code: gnCode,
         gn_number: row._gn_number || row.gn_division_number || '',
       }
     : null;

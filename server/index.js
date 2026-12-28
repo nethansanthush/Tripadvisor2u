@@ -31,6 +31,7 @@ import {
   normalizeDistrict,
   normalizeDsDivision,
   buildLocationsWithGnHierarchy,
+  enrichGnDivisionRow,
 } from './locations.js';
 import {
   resolveListingCoordinates,
@@ -437,7 +438,8 @@ app.get('/api/locations/gn', (req, res) => {
        WHERE ${clauses.join(' AND ')}
        ORDER BY province, district, ds_division, name, gn_code`
     )
-    .all(...params);
+    .all(...params)
+    .map(enrichGnDivisionRow);
 
   let dsDivisions = [];
   if (cleanProv && cleanDist) {
@@ -4053,10 +4055,18 @@ app.use(
 );
 
 if (fs.existsSync(DIST_DIR)) {
-  app.use('/Tripadvisor2u', express.static(DIST_DIR));
-  app.use(express.static(DIST_DIR));
+  const staticDistOpts = {
+    setHeaders: (res, filePath) => {
+      if (filePath.endsWith('.html')) {
+        res.setHeader('Cache-Control', 'no-cache');
+      }
+    },
+  };
+  app.use('/Tripadvisor2u', express.static(DIST_DIR, staticDistOpts));
+  app.use(express.static(DIST_DIR, staticDistOpts));
   app.get('*', (req, res, next) => {
     if (req.path.startsWith('/api/') || req.path.startsWith('/uploads/')) return next();
+    res.setHeader('Cache-Control', 'no-cache');
     res.sendFile(path.join(DIST_DIR, 'index.html'));
   });
 }

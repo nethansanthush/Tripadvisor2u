@@ -23,7 +23,7 @@ import {
 import { useLanguage } from '../context/LanguageContext';
 
 export function OwnerDashboard() {
-  const { t, tCat, tSubCategory, tBusinessType, tProvince, tDistrict, tStatus, tProductCategory, tAdType, tOption, tPrice } = useLanguage();
+  const { t, tCat, tSubCategory, tBusinessType, tProvince, tDistrict, tDsDivision, tGsDivision, tStatus, tProductCategory, tAdType, tOption, tPrice } = useLanguage();
   const { user, loading: authLoading } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const [listings, setListings] = useState([]);
@@ -703,7 +703,7 @@ export function OwnerDashboard() {
                       </Link>
                     </td>
                     <td>{tSubCategory(l.transport_type) || tCat(l.category)?.label || l.category}</td>
-                    <td>{[l.town, l.ds_division, l.district ? tDistrict(l.district) : ''].filter(Boolean).join(', ')}</td>
+                    <td>{[tGsDivision(l.gn_division) || l.town, l.ds_division ? tDsDivision(l.ds_division) : '', l.district ? tDistrict(l.district) : ''].filter(Boolean).join(', ')}</td>
                     <td>
                       {l.website_url ? (
                         <a href={l.website_url} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--green-bright)', textDecoration: 'underline' }}>
@@ -1809,7 +1809,7 @@ export function OwnerDashboard() {
               <div>
                 <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>{t('thLocation')}</div>
                 <strong>
-                  {[ownerProfile.province ? tProvince(ownerProfile.province) : '', ownerProfile.district ? tDistrict(ownerProfile.district) : '', ownerProfile.ds_division, ownerProfile.town].filter(Boolean).join(' → ') || '—'}
+                  {[ownerProfile.province ? tProvince(ownerProfile.province) : '', ownerProfile.district ? tDistrict(ownerProfile.district) : '', ownerProfile.ds_division ? tDsDivision(ownerProfile.ds_division) : '', ownerProfile.town].filter(Boolean).join(' → ') || '—'}
                 </strong>
               </div>
               <div>

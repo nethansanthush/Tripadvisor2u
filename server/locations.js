@@ -1,4 +1,45 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { CANONICAL_LOCATIONS_TREE, CANONICAL_SRI_LANKA_LOCATIONS } from './locations-data.js';
+
+const __locationsFilename = fileURLToPath(import.meta.url);
+const __locationsDirname = path.dirname(__locationsFilename);
+const GN_I18N_PATH = path.join(__locationsDirname, 'gn-divisions-i18n.json');
+let cachedGnI18n = null;
+
+function getGnI18nMap() {
+  if (cachedGnI18n) return cachedGnI18n;
+  try {
+    const raw = fs.readFileSync(GN_I18N_PATH, 'utf8');
+    const parsed = JSON.parse(raw);
+    cachedGnI18n = parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    cachedGnI18n = {};
+  }
+  return cachedGnI18n;
+}
+
+export function getGnDivisionI18n(gnCode) {
+  const code = String(gnCode || '').trim();
+  if (!code) return { name_si: '', name_ta: '' };
+  const pair = getGnI18nMap()[code];
+  if (!Array.isArray(pair)) return { name_si: '', name_ta: '' };
+  return {
+    name_si: typeof pair[0] === 'string' ? pair[0] : '',
+    name_ta: typeof pair[1] === 'string' ? pair[1] : '',
+  };
+}
+
+export function enrichGnDivisionRow(row) {
+  if (!row || typeof row !== 'object') return row;
+  const i18n = getGnDivisionI18n(row.gn_code);
+  return {
+    ...row,
+    name_si: i18n.name_si || row.name_si || '',
+    name_ta: i18n.name_ta || row.name_ta || '',
+  };
+}
 
 // Legacy 41-DS dataset preserved for reference and backward compatibility with stored DB values.
 export const LEGACY_SRI_LANKA_LOCATIONS = {
@@ -607,12 +648,14 @@ export function buildLocationsWithGnHierarchy(baseLocations, gnRows = []) {
   for (const row of gnRows) {
     const key = `${row.province}|${row.district}|${row.ds_division}`;
     if (!byDsKey.has(key)) byDsKey.set(key, []);
-    byDsKey.get(key).push({
-      id: row.id,
-      gn_code: row.gn_code,
-      gn_number: row.gn_number || '',
-      name: row.name,
-    });
+    byDsKey.get(key).push(
+      enrichGnDivisionRow({
+        id: row.id,
+        gn_code: row.gn_code,
+        gn_number: row.gn_number || '',
+        name: row.name,
+      })
+    );
     const pdKey = `${row.province}|${row.district}`;
     if (!extraDsByProvDist.has(pdKey)) extraDsByProvDist.set(pdKey, new Set());
     extraDsByProvDist.get(pdKey).add(row.ds_division);

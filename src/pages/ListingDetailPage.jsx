@@ -10,7 +10,7 @@ import { useLanguage } from '../context/LanguageContext';
 export function ListingDetailPage({ onEnquire, onBook }) {
   const { id } = useParams();
   const { user } = useAuth();
-  const { t, tCat, tSubCategory, tServiceLang, tBusinessType, tProvince, tDistrict, tStatus, tAdType, tOption, tPrice } = useLanguage();
+  const { t, tCat, tSubCategory, tServiceLang, tBusinessType, tProvince, tDistrict, tDsDivision, tGsDivision, tStatus, tAdType, tOption, tPrice } = useLanguage();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -365,12 +365,12 @@ export function ListingDetailPage({ onEnquire, onBook }) {
                 <span style={{ color: 'var(--text-muted)' }}>{t('country')}:</span><strong>{t('sriLanka')}</strong>
                 {listing.province && <><span style={{ color: 'var(--text-muted)' }}>{t('province')}:</span><strong>{tProvince(listing.province)}</strong></>}
                 {listing.district && <><span style={{ color: 'var(--text-muted)' }}>{t('district')}:</span><strong>{tDistrict(listing.district)}</strong></>}
-                {listing.ds_division && <><span style={{ color: 'var(--text-muted)' }}>{t('dsDivision')}:</span><strong>{listing.ds_division}</strong></>}
+                {listing.ds_division && <><span style={{ color: 'var(--text-muted)' }}>{t('dsDivision')}:</span><strong>{tDsDivision(listing.ds_division)}</strong></>}
                 {listing.gn_division?.name ? (
                   <>
                     <span style={{ color: 'var(--text-muted)' }}>{t('gsDivision')}:</span>
                     <strong>
-                      {listing.gn_division.name}
+                      {tGsDivision(listing.gn_division)}
                       {listing.gn_division.gn_number ? ` (${listing.gn_division.gn_number})` : ''}
                     </strong>
                   </>
@@ -507,7 +507,7 @@ export function ListingDetailPage({ onEnquire, onBook }) {
                 <strong style={{ color: 'var(--text-primary)' }}>{t('locationCoordsUnavailable')}</strong>
                 <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--text-muted)' }}>
                   {t('locationCoordsNote')}
-                  {hasLocationFields ? ` (${[listing.town, listing.ds_division, listing.district ? tDistrict(listing.district) : '', listing.province ? tProvince(listing.province) : ''].filter(Boolean).join(', ')})` : ''}
+                  {hasLocationFields ? ` (${[tGsDivision(listing.gn_division) || listing.town, listing.ds_division ? tDsDivision(listing.ds_division) : '', listing.district ? tDistrict(listing.district) : '', listing.province ? tProvince(listing.province) : ''].filter(Boolean).join(', ')})` : ''}
                 </p>
               </div>
             )}
@@ -531,7 +531,7 @@ export function ListingDetailPage({ onEnquire, onBook }) {
             )}
             {(ownerProfile.town || ownerProfile.district || ownerProfile.province) && (
               <div style={{ fontSize: '0.86rem', color: 'var(--text-muted)', marginBottom: 6 }}>
-                {[ownerProfile.town, ownerProfile.ds_division, ownerProfile.district ? tDistrict(ownerProfile.district) : '', ownerProfile.province ? tProvince(ownerProfile.province) : ''].filter(Boolean).join(', ')}
+                {[ownerProfile.town, ownerProfile.ds_division ? tDsDivision(ownerProfile.ds_division) : '', ownerProfile.district ? tDistrict(ownerProfile.district) : '', ownerProfile.province ? tProvince(ownerProfile.province) : ''].filter(Boolean).join(', ')}
               </div>
             )}
           {ownerProfile.business_description && (

@@ -6,7 +6,7 @@ import { PhotoLightbox } from './PhotoLightbox';
 import { useLanguage } from '../context/LanguageContext';
 
 export function ListingCard({ listing, onEnquire, onBook }) {
-  const { t, tCat, tSubCategory, tServiceLang, tBusinessType, tProvince, tDistrict, tPrice } = useLanguage();
+  const { t, tCat, tSubCategory, tServiceLang, tBusinessType, tProvince, tDistrict, tDsDivision, tGsDivision, tPrice } = useLanguage();
   const rawGallery = Array.isArray(listing.images) && listing.images.length > 0
     ? listing.images
     : ['/seed-images/hotel-colombo.svg'];
@@ -14,8 +14,8 @@ export function ListingCard({ listing, onEnquire, onBook }) {
   const thumb = galleryUrls[0];
   const [lightboxState, setLightboxState] = useState({ open: false, images: [], index: 0, title: '' });
   const displayName = listing.name || tSubCategory(listing.transport_type) || tCat(listing.category)?.label || t('verifiedListingFallback');
-  const subLocSummary = [listing.province ? tProvince(listing.province) : '', listing.ds_division].filter(Boolean).join(' • ');
-  const finalLocLabel = listing.gn_division?.name || listing.town;
+  const subLocSummary = [listing.province ? tProvince(listing.province) : '', listing.ds_division ? tDsDivision(listing.ds_division) : ''].filter(Boolean).join(' • ');
+  const finalLocLabel = tGsDivision(listing.gn_division) || listing.town;
   const locSummary = [finalLocLabel, listing.district ? tDistrict(listing.district) : ''].filter(Boolean).join(', ');
   const supportedLangs = Array.isArray(listing.languages) ? listing.languages : [];
   const ownerProfile = listing.owner_profile;
