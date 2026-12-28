@@ -22,7 +22,7 @@ export function CategoryPage({ categoryKey, onEnquire, onBook }) {
   const [q, setQ] = useState('');
   const [subCategory, setSubCategory] = useState('all');
   const [selectedLanguages, setSelectedLanguages] = useState([]);
-  const [loc, setLoc] = useState({ province: '', district: '', ds_division: '', gs_division: '', town: '', listing_id: '' });
+  const [loc, setLoc] = useState({ country: 'Sri Lanka', province: '', district: '', ds_division: '', gs_division: '', town: '', listing_id: '' });
   const [priceFilter, setPriceFilter] = useState({ min_price: '', max_price: '' });
 
   useEffect(() => {
@@ -43,6 +43,7 @@ export function CategoryPage({ categoryKey, onEnquire, onBook }) {
       params.set('languages', selectedLanguages.join(','));
     }
     if (q.trim()) params.set('q', q.trim());
+    params.set('country', loc.country || 'Sri Lanka');
     if (loc.province) params.set('province', loc.province);
     if (loc.district) params.set('district', loc.district);
     if (loc.ds_division) params.set('ds_division', loc.ds_division);
@@ -99,7 +100,7 @@ export function CategoryPage({ categoryKey, onEnquire, onBook }) {
             setQ('');
             setSubCategory('all');
             setSelectedLanguages([]);
-            setLoc({ province: '', district: '', ds_division: '', gs_division: '', town: '', listing_id: '' });
+            setLoc({ country: 'Sri Lanka', province: '', district: '', ds_division: '', gs_division: '', town: '', listing_id: '' });
             setPriceFilter({ min_price: '', max_price: '' });
           }}
         >

@@ -1,6 +1,12 @@
 import fs from 'node:fs';
 import express from 'express';
-import { getProvinceVariants, getDistrictVariants } from './locations.js';
+import {
+  getProvinceVariants,
+  getDistrictVariants,
+  DEFAULT_COUNTRY_CODE,
+  SUPPORTED_COUNTRY_CODES,
+  normalizeCountry,
+} from './locations.js';
 
 const ALLOWED_MODERATION_STATUSES = ['PENDING', 'APPROVED', 'REJECTED', 'CHANGES_REQUESTED'];
 const ALLOWED_AVAILABILITY = ['In Stock', 'Limited Stock', 'Made to Order', 'Out of Stock'];
@@ -71,6 +77,7 @@ export function createMarketplaceRouter({
       q = '',
       category = '',
       shop_id = '',
+      country = '',
       province = '',
       district = '',
       availability = '',
@@ -80,6 +87,12 @@ export function createMarketplaceRouter({
 
     const clauses = ["p.status = 'APPROVED'", "s.status = 'APPROVED'"];
     const params = [];
+
+    if (country && country !== 'all') {
+      const cleanCountry = normalizeCountry(country);
+      clauses.push("LOWER(IFNULL(NULLIF(TRIM(s.country), ''), 'Sri Lanka')) = LOWER(?)");
+      params.push(cleanCountry);
+    }
 
     if (category && category !== 'all') {
       clauses.push('p.category = ?');
@@ -222,9 +235,15 @@ export function createMarketplaceRouter({
   });
 
   router.get('/marketplace/shops', (req, res) => {
-    const { q = '', category = '', province = '', district = '', featured = '' } = req.query;
+    const { q = '', category = '', country = '', province = '', district = '', featured = '' } = req.query;
     const clauses = ["s.status = 'APPROVED'"];
     const params = [];
+
+    if (country && country !== 'all') {
+      const cleanCountry = normalizeCountry(country);
+      clauses.push("LOWER(IFNULL(NULLIF(TRIM(s.country), ''), 'Sri Lanka')) = LOWER(?)");
+      params.push(cleanCountry);
+    }
 
     if (category && category !== 'all') {
       clauses.push('s.category = ?');
@@ -385,6 +404,11 @@ export function createMarketplaceRouter({
       return res.status(400).json({ error: err.message });
     }
 
+    const shopCountry = normalizeCountry(body.country, DEFAULT_COUNTRY_CODE);
+    if (!SUPPORTED_COUNTRY_CODES.has(shopCountry)) {
+      return res.status(400).json({ error: 'Unsupported destination country.' });
+    }
+
     const slug = buildUniqueShopSlug(db, body.name);
     const info = db
       .prepare(`
@@ -393,7 +417,7 @@ export function createMarketplaceRouter({
           country, province, district, ds_division, town, address,
           contact_phone, contact_email, whatsapp_number, website_url,
           logo_image, banner_image, status
-        ) VALUES (?, ?, ?, ?, ?, ?, 'Sri Lanka', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING')
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING')
       `)
       .run(
         req.user.id,
@@ -402,6 +426,7 @@ export function createMarketplaceRouter({
         String(body.tagline || '').trim(),
         String(body.description).trim(),
         String(body.category || 'General Marketplace').trim(),
+        shopCountry,
         String(body.province || '').trim(),
         String(body.district || '').trim(),
         String(body.ds_division || '').trim(),
@@ -455,11 +480,16 @@ export function createMarketplaceRouter({
       }
     }
 
+    const nextCountry = normalizeCountry(body.country, existing.country || DEFAULT_COUNTRY_CODE);
+    if (!SUPPORTED_COUNTRY_CODES.has(nextCountry)) {
+      return res.status(400).json({ error: 'Unsupported destination country.' });
+    }
+
     const slug = nextName !== existing.name ? buildUniqueShopSlug(db, nextName, existing.id) : existing.slug;
     db.prepare(`
       UPDATE shops
       SET name = ?, slug = ?, tagline = ?, description = ?, category = ?,
-          province = ?, district = ?, ds_division = ?, town = ?, address = ?,
+          country = ?, province = ?, district = ?, ds_division = ?, town = ?, address = ?,
           contact_phone = ?, contact_email = ?, whatsapp_number = ?, website_url = ?,
           logo_image = ?, banner_image = ?, status = 'PENDING', updated_at = datetime('now')
       WHERE id = ?
@@ -468,6 +498,8 @@ export function createMarketplaceRouter({
       slug,
       String(body.tagline ?? existing.tagline ?? '').trim(),
       nextDescription,
+      String(body.category ?? existing.category ?? 'General Marketplace').trim(),
+      nextCountry,
       String(body.category ?? existing.category ?? 'General Marketplace').trim(),
       String(body.province ?? existing.province ?? '').trim(),
       String(body.district ?? existing.district ?? '').trim(),

@@ -44,9 +44,9 @@ export function OwnerDashboard() {
   const [error, setError] = useState('');
 
   const { categories, languages: availableLanguages } = useTaxonomy();
-  const [loc, setLoc] = useState({ province: '', district: '', ds_division: '', gs_division: '', gn_division_id: '', town: '' });
-  const [shopLoc, setShopLoc] = useState({ province: '', district: '', ds_division: '', town: '' });
-  const [adLoc, setAdLoc] = useState({ province: 'Western', district: 'Colombo', ds_division: '', town: '' });
+  const [loc, setLoc] = useState({ country: 'Sri Lanka', province: '', district: '', ds_division: '', gs_division: '', gn_division_id: '', town: '' });
+  const [shopLoc, setShopLoc] = useState({ country: 'Sri Lanka', province: '', district: '', ds_division: '', town: '' });
+  const [adLoc, setAdLoc] = useState({ country: 'Sri Lanka', province: 'Western', district: 'Colombo', ds_division: '', town: '' });
   const FUEL_TYPES = ['Diesel', 'Petrol', 'Hybrid', 'Electric'];
   const TRANSMISSION_TYPES = ['Automatic', 'Manual'];
   const defaultVehicleForm = (transportType = 'Car Rentals') => ({
@@ -174,6 +174,7 @@ export function OwnerDashboard() {
           banner_image: activeShop.banner_image || '',
         });
         setShopLoc({
+          country: activeShop.country || 'Sri Lanka',
           province: activeShop.province || '',
           district: activeShop.district || '',
           ds_division: activeShop.ds_division || '',
@@ -296,7 +297,7 @@ export function OwnerDashboard() {
       images: [],
     }));
     setVehicleForm(defaultVehicleForm(transportType));
-    setLoc({ province: '', district: '', ds_division: '', gs_division: '', gn_division_id: '', town: '' });
+    setLoc({ country: 'Sri Lanka', province: '', district: '', ds_division: '', gs_division: '', gn_division_id: '', town: '' });
   };
 
   const openListingPreset = (preset) => {
@@ -345,6 +346,7 @@ export function OwnerDashboard() {
       seating_capacity: specs.seating_capacity ?? (tType === 'Van Rentals' ? 14 : tType === 'Bike Rentals' ? 2 : 4),
     });
     setLoc({
+      country: l.country || 'Sri Lanka',
       province: l.province || '',
       district: l.district || '',
       ds_division: l.ds_division || '',

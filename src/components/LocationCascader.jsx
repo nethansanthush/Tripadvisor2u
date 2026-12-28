@@ -1,6 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { apiRequest } from '../lib/api';
 import { useLanguage } from '../context/LanguageContext';
+import {
+  DEFAULT_COUNTRY_CODE,
+  SUPPORTED_COUNTRIES,
+  getCountryConfig,
+  normalizeCountry,
+  isSriLankaCountry,
+  getInternationalLevelOptions,
+} from '../../shared/destinations';
 
 let cachedLocationsTree = null;
 let locationsTreeInFlight = null;
@@ -28,7 +36,10 @@ export function LocationCascader({
   compact = false,
   required = false,
 }) {
-  const { t, tProvince, tDistrict, tDsDivision, tGsDivision } = useLanguage();
+  const { t, tProvince, tDistrict, tDsDivision, tGsDivision, tCountryName } = useLanguage();
+  const normalizedCountry = normalizeCountry(value?.country, DEFAULT_COUNTRY_CODE);
+  const countryConfig = getCountryConfig(normalizedCountry) || SUPPORTED_COUNTRIES[0];
+  const isSriLanka = isSriLankaCountry(normalizedCountry);
   const [tree, setTree] = useState(cachedLocationsTree);
   const [locationError, setLocationError] = useState(false);
   const [districtExtraDs, setDistrictExtraDs] = useState([]);
@@ -54,9 +65,9 @@ export function LocationCascader({
     };
   }, []);
 
-  // Load any extra official DS divisions for the selected District lazily
+  // Load any extra official DS divisions for the selected District lazily (Sri Lanka only)
   useEffect(() => {
-    if (!showDsAndTown || !value.province || !value.district) {
+    if (!isSriLanka || !showDsAndTown || !value.province || !value.district) {
       setDistrictExtraDs([]);
       return;
     }
@@ -77,11 +88,11 @@ export function LocationCascader({
       active = false;
       controller.abort();
     };
-  }, [showDsAndTown, value.province, value.district]);
+  }, [isSriLanka, showDsAndTown, value.province, value.district]);
 
-  // Lazily fetch ONLY the GS Divisions for the selected DS Division (avoids loading 14,020 rows)
+  // Lazily fetch ONLY the GS Divisions for the selected DS Division (Sri Lanka only)
   useEffect(() => {
-    if (!showDsAndTown || selectionMode === 'town' || !value.province || !value.district || !value.ds_division) {
+    if (!isSriLanka || !showDsAndTown || selectionMode === 'town' || !value.province || !value.district || !value.ds_division) {
       setGsDivisions([]);
       setGsLoading(false);
       setGsError(false);
@@ -116,13 +127,14 @@ export function LocationCascader({
       active = false;
       controller.abort();
     };
-  }, [showDsAndTown, selectionMode, value.province, value.district, value.ds_division]);
+  }, [isSriLanka, showDsAndTown, selectionMode, value.province, value.district, value.ds_division]);
 
   useEffect(() => {
     if (!includeSpecificPlace) return;
     let active = true;
     const controller = new AbortController();
     const params = new URLSearchParams();
+    if (normalizedCountry) params.set('country', normalizedCountry);
     if (value.province) params.set('province', value.province);
     if (value.district) params.set('district', value.district);
     if (value.ds_division) params.set('ds_division', value.ds_division);
@@ -140,7 +152,7 @@ export function LocationCascader({
       active = false;
       controller.abort();
     };
-  }, [includeSpecificPlace, value.province, value.district, value.ds_division, value.gs_division, value.town]);
+  }, [includeSpecificPlace, normalizedCountry, value.province, value.district, value.ds_division, value.gs_division, value.town]);
 
   const provinces = tree?.provinces || [];
   const normProvTarget = String(value.province || '').replace(/\s+Province$/i, '').trim().toLowerCase();
@@ -181,9 +193,23 @@ export function LocationCascader({
   const hasLegacyTown = Boolean(value.town) && !legacyTowns.includes(value.town);
 
   const updateField = (field, nextVal) => {
-    if (field === 'province') {
+    if (field === 'country') {
+      const nextCountry = normalizeCountry(nextVal, DEFAULT_COUNTRY_CODE);
       onChange({
         ...value,
+        country: nextCountry,
+        province: '',
+        district: '',
+        ds_division: '',
+        gs_division: '',
+        gn_division_id: '',
+        town: '',
+        listing_id: '',
+      });
+    } else if (field === 'province') {
+      onChange({
+        ...value,
+        country: normalizedCountry,
         province: nextVal,
         district: '',
         ds_division: '',
@@ -195,6 +221,7 @@ export function LocationCascader({
     } else if (field === 'district') {
       onChange({
         ...value,
+        country: normalizedCountry,
         district: nextVal,
         ds_division: '',
         gs_division: '',
@@ -205,6 +232,7 @@ export function LocationCascader({
     } else if (field === 'ds_division') {
       onChange({
         ...value,
+        country: normalizedCountry,
         ds_division: nextVal,
         gs_division: '',
         gn_division_id: '',
@@ -216,6 +244,7 @@ export function LocationCascader({
         const matched = gsDivisions.find((g) => String(g.id) === String(nextVal));
         onChange({
           ...value,
+          country: normalizedCountry,
           gn_division_id: nextVal ? Number(nextVal) : '',
           gs_division: matched?.name || '',
           town: matched?.name || value.town || '',
@@ -224,15 +253,16 @@ export function LocationCascader({
       } else {
         onChange({
           ...value,
+          country: normalizedCountry,
           gs_division: nextVal,
           gn_division_id: '',
           listing_id: '',
         });
       }
     } else if (field === 'town') {
-      onChange({ ...value, town: nextVal, listing_id: '' });
+      onChange({ ...value, country: normalizedCountry, town: nextVal, listing_id: '' });
     } else {
-      onChange({ ...value, [field]: nextVal });
+      onChange({ ...value, country: normalizedCountry, [field]: nextVal });
     }
   };
 
@@ -241,6 +271,12 @@ export function LocationCascader({
     : selectionMode === 'record'
       ? String(value.gn_division_id || '')
       : value.gs_division || '';
+
+  const { levels: intlLevels, optionsByField: intlOptionsByField } = getInternationalLevelOptions(
+    normalizedCountry,
+    value
+  );
+  const visibleIntlLevels = showDsAndTown ? intlLevels : intlLevels.slice(0, 2);
 
   return (
     <div
@@ -252,159 +288,212 @@ export function LocationCascader({
       }}
     >
       <div className="field" style={{ minWidth: 0 }}>
-        <label>{t('country')}</label>
-        <input className="input" value={t('sriLanka')} readOnly aria-label={`${t('country')} ${t('sriLanka')}`} />
-      </div>
-
-      <div className="field" style={{ minWidth: 0 }}>
-        <label>{t('province')} {required && '*'}</label>
+        <label>{t('country')} {required && '*'}</label>
         <select
           className="select"
-          value={resolvedProvinceValue}
-          onChange={(e) => updateField('province', e.target.value)}
+          value={normalizedCountry}
+          onChange={(e) => updateField('country', e.target.value)}
           required={required}
-          aria-label={t('province')}
-          data-testid="location-province"
+          aria-label={t('country')}
+          data-testid="location-country"
         >
-          <option value="">{t('allProvinces')}</option>
-          {hasLegacyProvince && (
-            <option value={value.province}>{tProvince(value.province)} ({t('legacyTag')})</option>
-          )}
-          {provinces.map((p) => (
-            <option key={p.name} value={p.name}>
-              {tProvince(p.name)}
+          {SUPPORTED_COUNTRIES.map((c) => (
+            <option key={c.code} value={c.code}>
+              {c.flag ? `${c.flag} ` : ''}{tCountryName(c.code)}
             </option>
           ))}
         </select>
       </div>
 
-      <div className="field" style={{ minWidth: 0 }}>
-        <label>{t('district')} {required && '*'}</label>
-        <select
-          className="select"
-          value={resolvedDistrictValue}
-          onChange={(e) => updateField('district', e.target.value)}
-          disabled={!value.province}
-          required={required}
-          aria-label={t('district')}
-          data-testid="location-district"
-        >
-          <option value="">{value.province ? t('allDistricts') : t('selectProvinceFirst')}</option>
-          {hasLegacyDistrict && (
-            <option value={value.district}>{tDistrict(value.district)} ({t('legacyTag')})</option>
-          )}
-          {districts.map((d) => (
-            <option key={d.name} value={d.name}>
-              {tDistrict(d.name)}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      {showDsAndTown && (
+      {isSriLanka ? (
         <>
           <div className="field" style={{ minWidth: 0 }}>
-            <label>{t('dsDivision')} {required && '*'}</label>
+            <label>{t('province')} {required && '*'}</label>
             <select
               className="select"
-              value={resolvedDsValue}
-              onChange={(e) => updateField('ds_division', e.target.value)}
-              disabled={!value.district}
+              value={resolvedProvinceValue}
+              onChange={(e) => updateField('province', e.target.value)}
               required={required}
-              aria-label={t('dsDivision')}
-              data-testid="location-ds-division"
+              aria-label={t('province')}
+              data-testid="location-province"
             >
-              <option value="">
-                {!value.district
-                  ? t('selectDistrictFirst')
-                  : mergedDsNames.length === 0 && !hasLegacyDs
-                    ? t('noDsDivisionsFound')
-                    : t('allDsDivisions')}
-              </option>
-              {hasLegacyDs && (
-                <option value={value.ds_division}>{tDsDivision(value.ds_division)} ({t('legacyTag')})</option>
+              <option value="">{t('allProvinces')}</option>
+              {hasLegacyProvince && (
+                <option value={value.province}>{tProvince(value.province)} ({t('legacyTag')})</option>
               )}
-              {mergedDsNames.map((dsName) => (
-                <option key={dsName} value={dsName}>
-                  {tDsDivision(dsName)}
+              {provinces.map((p) => (
+                <option key={p.name} value={p.name}>
+                  {tProvince(p.name)}
                 </option>
               ))}
             </select>
           </div>
 
-          {selectionMode === 'town' ? (
-            <div className="field" style={{ minWidth: 0 }}>
-              <label>{t('townAreaSelectLabel')} {required && '*'}</label>
-              <select
-                className="select"
-                value={finalValue}
-                onChange={(e) => updateField('town', e.target.value)}
-                disabled={!value.ds_division}
-                required={required}
-                aria-label={t('townAreaSelectLabel')}
-              >
-                <option value="">{value.ds_division ? t('allTownsAreas') : t('selectDsFirst')}</option>
-                {hasLegacyTown && (
-                  <option value={value.town}>{value.town} ({t('legacyTag')})</option>
-                )}
-                {legacyTowns.map((tName) => (
-                  <option key={tName} value={tName}>
-                    {tName}
-                  </option>
-                ))}
-              </select>
-            </div>
-          ) : (
-            <div className="field" style={{ minWidth: 0 }}>
-              <label title={t('gsDivisionSub')}>
-                {t('gsDivision')} {required && !value.town ? '*' : ''}
-                <span style={{ display: 'block', fontSize: '0.7rem', fontWeight: 500, color: 'var(--text-muted)' }}>
-                  {t('gsDivisionSub')}
-                </span>
-              </label>
-              <select
-                className="select"
-                value={finalValue}
-                onChange={(e) => updateField('gs_division', e.target.value)}
-                disabled={!value.ds_division || gsLoading}
-                required={required && selectionMode === 'record' && !value.town}
-                aria-label={t('gsDivision')}
-                data-testid="location-gs-division"
-              >
-                <option value="">
-                  {!value.ds_division
-                    ? t('selectDsFirst')
-                    : gsLoading
-                      ? t('loadingGsDivisions')
-                      : gsError
-                        ? t('gsLoadError')
-                        : gsDivisions.length === 0
-                          ? t('noGsDivisionsFound')
-                          : selectionMode === 'record'
-                            ? t('selectGsDivision')
-                            : t('allGsDivisions')}
+          <div className="field" style={{ minWidth: 0 }}>
+            <label>{t('district')} {required && '*'}</label>
+            <select
+              className="select"
+              value={resolvedDistrictValue}
+              onChange={(e) => updateField('district', e.target.value)}
+              disabled={!value.province}
+              required={required}
+              aria-label={t('district')}
+              data-testid="location-district"
+            >
+              <option value="">{value.province ? t('allDistricts') : t('selectProvinceFirst')}</option>
+              {hasLegacyDistrict && (
+                <option value={value.district}>{tDistrict(value.district)} ({t('legacyTag')})</option>
+              )}
+              {districts.map((d) => (
+                <option key={d.name} value={d.name}>
+                  {tDistrict(d.name)}
                 </option>
-                {gsDivisions.map((gn) => (
-                  <option
-                    key={gn.id}
-                    value={selectionMode === 'record' ? String(gn.id) : gn.name}
-                  >
-                    {tGsDivision(gn)}{gn.gn_number ? ` (${gn.gn_number})` : ''}
+              ))}
+            </select>
+          </div>
+
+          {showDsAndTown && (
+            <>
+              <div className="field" style={{ minWidth: 0 }}>
+                <label>{t('dsDivision')} {required && '*'}</label>
+                <select
+                  className="select"
+                  value={resolvedDsValue}
+                  onChange={(e) => updateField('ds_division', e.target.value)}
+                  disabled={!value.district}
+                  required={required}
+                  aria-label={t('dsDivision')}
+                  data-testid="location-ds-division"
+                >
+                  <option value="">
+                    {!value.district
+                      ? t('selectDistrictFirst')
+                      : mergedDsNames.length === 0 && !hasLegacyDs
+                        ? t('noDsDivisionsFound')
+                        : t('allDsDivisions')}
                   </option>
-                ))}
-              </select>
-              {gsError && value.ds_division && !gsLoading && (
-                <small role="alert" style={{ color: 'var(--danger)', fontSize: '0.72rem', marginTop: 3 }}>
-                  {t('gsLoadError')}
-                </small>
+                  {hasLegacyDs && (
+                    <option value={value.ds_division}>{tDsDivision(value.ds_division)} ({t('legacyTag')})</option>
+                  )}
+                  {mergedDsNames.map((dsName) => (
+                    <option key={dsName} value={dsName}>
+                      {tDsDivision(dsName)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {selectionMode === 'town' ? (
+                <div className="field" style={{ minWidth: 0 }}>
+                  <label>{t('townAreaSelectLabel')} {required && '*'}</label>
+                  <select
+                    className="select"
+                    value={finalValue}
+                    onChange={(e) => updateField('town', e.target.value)}
+                    disabled={!value.ds_division}
+                    required={required}
+                    aria-label={t('townAreaSelectLabel')}
+                  >
+                    <option value="">{value.ds_division ? t('allTownsAreas') : t('selectDsFirst')}</option>
+                    {hasLegacyTown && (
+                      <option value={value.town}>{value.town} ({t('legacyTag')})</option>
+                    )}
+                    {legacyTowns.map((tName) => (
+                      <option key={tName} value={tName}>
+                        {tName}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : (
+                <div className="field" style={{ minWidth: 0 }}>
+                  <label title={t('gsDivisionSub')}>
+                    {t('gsDivision')} {required && !value.town ? '*' : ''}
+                    <span style={{ display: 'block', fontSize: '0.7rem', fontWeight: 500, color: 'var(--text-muted)' }}>
+                      {t('gsDivisionSub')}
+                    </span>
+                  </label>
+                  <select
+                    className="select"
+                    value={finalValue}
+                    onChange={(e) => updateField('gs_division', e.target.value)}
+                    disabled={!value.ds_division || gsLoading}
+                    required={required && selectionMode === 'record' && !value.town}
+                    aria-label={t('gsDivision')}
+                    data-testid="location-gs-division"
+                  >
+                    <option value="">
+                      {!value.ds_division
+                        ? t('selectDsFirst')
+                        : gsLoading
+                          ? t('loadingGsDivisions')
+                          : gsError
+                            ? t('gsLoadError')
+                            : gsDivisions.length === 0
+                              ? t('noGsDivisionsFound')
+                              : selectionMode === 'record'
+                                ? t('selectGsDivision')
+                                : t('allGsDivisions')}
+                    </option>
+                    {gsDivisions.map((gn) => (
+                      <option
+                        key={gn.id}
+                        value={selectionMode === 'record' ? String(gn.id) : gn.name}
+                      >
+                        {tGsDivision(gn)}{gn.gn_number ? ` (${gn.gn_number})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                  {gsError && value.ds_division && !gsLoading && (
+                    <small role="alert" style={{ color: 'var(--danger)', fontSize: '0.72rem', marginTop: 3 }}>
+                      {t('gsLoadError')}
+                    </small>
+                  )}
+                  {selectionMode === 'record' && value.town && !value.gn_division_id && (
+                    <small style={{ color: 'var(--text-muted)', fontSize: '0.72rem', marginTop: 3 }}>
+                      {t('legacyTownPreserved')} <strong>{value.town}</strong>
+                    </small>
+                  )}
+                </div>
               )}
-              {selectionMode === 'record' && value.town && !value.gn_division_id && (
-                <small style={{ color: 'var(--text-muted)', fontSize: '0.72rem', marginTop: 3 }}>
-                  {t('legacyTownPreserved')} <strong>{value.town}</strong>
-                </small>
-              )}
-            </div>
+            </>
           )}
+        </>
+      ) : (
+        <>
+          {visibleIntlLevels.map((lvl, idx) => {
+            const prevLvl = idx > 0 ? visibleIntlLevels[idx - 1] : null;
+            const prevMissing = Boolean(prevLvl && !value[prevLvl.field]);
+            const opts = intlOptionsByField[lvl.field] || [];
+            const currentVal = value[lvl.field] || '';
+            const hasCustomVal = Boolean(currentVal) && !opts.some((o) => o.toLowerCase() === currentVal.toLowerCase());
+            return (
+              <div className="field" key={`${countryConfig.code}_${lvl.field}`} style={{ minWidth: 0 }}>
+                <label>{t(lvl.labelKey)} {required && '*'}</label>
+                <select
+                  className="select"
+                  value={currentVal}
+                  onChange={(e) => updateField(lvl.field, e.target.value)}
+                  disabled={prevMissing}
+                  required={required}
+                  aria-label={t(lvl.labelKey)}
+                  data-testid={`location-intl-${lvl.field}`}
+                >
+                  <option value="">
+                    {prevMissing && lvl.selectPrevKey ? t(lvl.selectPrevKey) : t(lvl.allKey)}
+                  </option>
+                  {hasCustomVal && (
+                    <option value={currentVal}>{currentVal}</option>
+                  )}
+                  {opts.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            );
+          })}
         </>
       )}
 
@@ -420,13 +509,13 @@ export function LocationCascader({
             <option value="">{t('anyMatchingBusiness')} ({matchingPlaces.length})</option>
             {matchingPlaces.map((m) => (
               <option key={m.id} value={m.id}>
-                {m.name} ({tGsDivision(m.gn_division) || m.town || tDistrict(m.district)})
+                {m.name} ({isSriLanka ? (tGsDivision(m.gn_division) || m.town || tDistrict(m.district)) : (m.town || m.district || m.province)})
               </option>
             ))}
           </select>
         </div>
       )}
-      {locationError && (
+      {isSriLanka && locationError && (
         <div role="alert" style={{ gridColumn: '1 / -1', color: 'var(--danger)', fontSize: '0.82rem' }}>
           {t('locationLoadError')}
         </div>

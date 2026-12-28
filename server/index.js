@@ -32,6 +32,11 @@ import {
   normalizeDsDivision,
   buildLocationsWithGnHierarchy,
   enrichGnDivisionRow,
+  DEFAULT_COUNTRY_CODE,
+  SUPPORTED_COUNTRIES,
+  SUPPORTED_COUNTRY_CODES,
+  getCountryConfig,
+  normalizeCountry,
 } from './locations.js';
 import {
   resolveListingCoordinates,
@@ -387,10 +392,17 @@ app.get('/api/system/integrations', (_req, res) => {
   });
 });
 
+app.get('/api/locations/countries', (_req, res) => {
+  res.json({ countries: SUPPORTED_COUNTRIES });
+});
+
 app.get('/api/locations', (req, res) => {
   const includeGn = req.query?.include_gn === '1' || req.query?.include_gn === 'true';
   if (!includeGn) {
-    return res.json(SRI_LANKA_LOCATIONS);
+    return res.json({
+      ...SRI_LANKA_LOCATIONS,
+      countries: SUPPORTED_COUNTRIES,
+    });
   }
   const rows = db
     .prepare(
@@ -400,7 +412,10 @@ app.get('/api/locations', (req, res) => {
        ORDER BY province, district, ds_division, name, gn_code`
     )
     .all();
-  res.json(buildLocationsWithGnHierarchy(SRI_LANKA_LOCATIONS, rows));
+  res.json({
+    ...buildLocationsWithGnHierarchy(SRI_LANKA_LOCATIONS, rows),
+    countries: SUPPORTED_COUNTRIES,
+  });
 });
 
 app.get('/api/locations/gn', (req, res) => {
@@ -1139,6 +1154,7 @@ app.get('/api/listings', (req, res) => {
     transport_type = '',
     language = '',
     languages = '',
+    country = '',
     province = '',
     district = '',
     ds_division = '',
@@ -1295,20 +1311,23 @@ app.get('/api/listings', (req, res) => {
     return out;
   });
 
-  if (province || district || ds_division || town) {
+  if (country || province || district || ds_division || town) {
     publicListings = publicListings.filter((item) =>
-      matchesLocation(item, { province, district, ds_division, town })
+      matchesLocation(item, { country, province, district, ds_division, town })
     );
   }
   const qNeedle = String(q).trim().toLowerCase();
   if (qNeedle) {
     publicListings = publicListings.filter((item) => {
       const canonLoc = getCanonicalLocation(item);
+      const countryCfg = getCountryConfig(item.country);
       const langNames = (item.languages || []).map((lg) => `${lg.name} ${lg.code}`).join(' ');
       return [
         item.name,
         item.short_description,
         item.description,
+        item.country,
+        countryCfg?.defaultLabel,
         item.province,
         item.district,
         item.ds_division,
@@ -2150,11 +2169,19 @@ function parseAndValidateVehicleSpecs(body, transportType, requireFields = true)
 app.post('/api/owner/listings', requireRole('business_owner', 'admin'), async (req, res) => {
   const body = req.body || {};
 
-  let gnInfo;
+  const effectiveCountry = normalizeCountry(body.country, DEFAULT_COUNTRY_CODE);
+  if (!SUPPORTED_COUNTRY_CODES.has(effectiveCountry)) {
+    return res.status(400).json({ error: 'Unsupported destination country.' });
+  }
+  const isSriLanka = effectiveCountry === DEFAULT_COUNTRY_CODE;
+
+  let gnInfo = { provided: false, row: null };
   let subCatResolved;
   let languageIds;
   try {
-    gnInfo = resolveGnDivisionInput(body);
+    if (isSriLanka) {
+      gnInfo = resolveGnDivisionInput(body);
+    }
     languageIds = resolveLanguageIdsInput(body);
   } catch (err) {
     return res.status(400).json({ error: err.message });
@@ -2171,10 +2198,10 @@ app.post('/api/owner/listings', requireRole('business_owner', 'admin'), async (r
     return res.status(400).json({ error: err.message });
   }
 
-  const effectiveProvince = String(body.province || gnInfo.row?.province || '').trim();
-  const effectiveDistrict = String(body.district || gnInfo.row?.district || '').trim();
-  const effectiveDs = String(body.ds_division || gnInfo.row?.ds_division || '').trim();
-  const effectiveTown = String(body.town || gnInfo.row?.name || '').trim();
+  const effectiveProvince = String(body.province || (isSriLanka ? gnInfo.row?.province : '') || '').trim();
+  const effectiveDistrict = String(body.district || (isSriLanka ? gnInfo.row?.district : '') || '').trim();
+  const effectiveDs = String(body.ds_division || (isSriLanka ? gnInfo.row?.ds_division : '') || '').trim();
+  const effectiveTown = String(body.town || (isSriLanka ? gnInfo.row?.name : '') || '').trim();
 
   const requiredChecks = [
     ['name', body.name],
@@ -2182,7 +2209,7 @@ app.post('/api/owner/listings', requireRole('business_owner', 'admin'), async (r
     ['description', body.description],
     ['province', effectiveProvince],
     ['district', effectiveDistrict],
-    ['ds_division', effectiveDs],
+    ...(isSriLanka ? [['ds_division', effectiveDs]] : []),
     ['town', effectiveTown],
     ['address', body.address],
     ['contact_phone', body.contact_phone],
@@ -2234,7 +2261,7 @@ app.post('/api/owner/listings', requireRole('business_owner', 'admin'), async (r
   }
 
   const locationPayload = {
-    country: 'Sri Lanka',
+    country: effectiveCountry,
     province: effectiveProvince,
     district: effectiveDistrict,
     ds_division: effectiveDs,
@@ -2257,7 +2284,7 @@ app.post('/api/owner/listings', requireRole('business_owner', 'admin'), async (r
           latitude, longitude, facilities_json, price_lkr, price_unit, bookable,
           availability, contact_phone, contact_email, whatsapp_number, website_url, images_json,
           vehicle_specs_json, status
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Sri Lanka', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING')
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING')
       `)
       .run(
         req.user.id,
@@ -2268,11 +2295,12 @@ app.post('/api/owner/listings', requireRole('business_owner', 'admin'), async (r
         transportType,
         String(body.short_description).trim(),
         String(body.description).trim(),
+        locationPayload.country,
         locationPayload.province,
         locationPayload.district,
         locationPayload.ds_division,
         locationPayload.town,
-        gnInfo.row ? gnInfo.row.id : null,
+        isSriLanka && gnInfo.row ? gnInfo.row.id : null,
         locationPayload.address,
         resolvedCoords ? resolvedCoords.latitude : null,
         resolvedCoords ? resolvedCoords.longitude : null,
@@ -2334,22 +2362,32 @@ app.patch('/api/owner/listings/:id', requireRole('business_owner', 'admin'), asy
     return res.status(400).json({ error: 'Invalid listing category.' });
   }
 
-  let gnInfo;
+  const nextCountry = normalizeCountry(body.country, existing.country || DEFAULT_COUNTRY_CODE);
+  if (!SUPPORTED_COUNTRY_CODES.has(nextCountry)) {
+    return res.status(400).json({ error: 'Unsupported destination country.' });
+  }
+  const isSriLanka = nextCountry === DEFAULT_COUNTRY_CODE;
+
+  let gnInfo = { provided: false, row: null };
   let subCatResolved;
   let languageIds;
   try {
-    gnInfo = resolveGnDivisionInput(body);
+    if (isSriLanka) {
+      gnInfo = resolveGnDivisionInput(body);
+    }
     subCatResolved = resolveSubCategoryInput(category, body, existing.sub_category_id);
     languageIds = resolveLanguageIdsInput(body);
   } catch (err) {
     return res.status(400).json({ error: err.message });
   }
 
-  const nextGnId = gnInfo.provided ? (gnInfo.row ? gnInfo.row.id : null) : (existing.gn_division_id ?? null);
-  const nextProvince = String(body.province || gnInfo.row?.province || '').trim();
-  const nextDistrict = String(body.district || gnInfo.row?.district || '').trim();
-  const nextDsDivision = String(body.ds_division || gnInfo.row?.ds_division || '').trim();
-  const nextTown = String(body.town || gnInfo.row?.name || (gnInfo.provided ? '' : existing.town) || '').trim();
+  const nextGnId = isSriLanka
+    ? (gnInfo.provided ? (gnInfo.row ? gnInfo.row.id : null) : (existing.gn_division_id ?? null))
+    : null;
+  const nextProvince = String(body.province || (isSriLanka ? gnInfo.row?.province : '') || '').trim();
+  const nextDistrict = String(body.district || (isSriLanka ? gnInfo.row?.district : '') || '').trim();
+  const nextDsDivision = String(body.ds_division || (isSriLanka ? gnInfo.row?.ds_division : '') || '').trim();
+  const nextTown = String(body.town || (isSriLanka ? gnInfo.row?.name : '') || (gnInfo.provided ? '' : existing.town) || '').trim();
   const nextAddress = String(body.address || '').trim();
 
   const requiredChecks = [
@@ -2358,7 +2396,7 @@ app.patch('/api/owner/listings/:id', requireRole('business_owner', 'admin'), asy
     ['description', body.description],
     ['province', nextProvince],
     ['district', nextDistrict],
-    ['ds_division', nextDsDivision],
+    ...(isSriLanka ? [['ds_division', nextDsDivision]] : []),
     ['town', nextTown],
     ['address', nextAddress],
     ['contact_phone', body.contact_phone],
@@ -2427,6 +2465,7 @@ app.patch('/api/owner/listings/:id', requireRole('business_owner', 'admin'), asy
   }
 
   const locationChanged =
+    nextCountry !== String(existing.country || DEFAULT_COUNTRY_CODE) ||
     nextProvince !== String(existing.province || '').trim() ||
     nextDistrict !== String(existing.district || '').trim() ||
     nextDsDivision !== String(existing.ds_division || '').trim() ||
@@ -2443,7 +2482,7 @@ app.patch('/api/owner/listings/:id', requireRole('business_owner', 'admin'), asy
     nextLon = explicitCoords.longitude;
   } else if (locationChanged || !existingCoords || isLegacyColomboFallbackListing(existing)) {
     const resolvedCoords = await resolveListingCoordinates({
-      country: existing.country || 'Sri Lanka',
+      country: nextCountry,
       province: nextProvince,
       district: nextDistrict,
       ds_division: nextDsDivision,
@@ -2460,7 +2499,7 @@ app.patch('/api/owner/listings/:id', requireRole('business_owner', 'admin'), asy
       UPDATE listings
       SET name = ?, category = ?, sub_category_id = ?, sub_category = ?, transport_type = ?,
           short_description = ?, description = ?,
-          province = ?, district = ?, ds_division = ?, town = ?, gn_division_id = ?, address = ?,
+          country = ?, province = ?, district = ?, ds_division = ?, town = ?, gn_division_id = ?, address = ?,
           latitude = ?, longitude = ?,
           facilities_json = ?, price_lkr = ?, price_unit = ?, bookable = ?,
           availability = ?, contact_phone = ?, contact_email = ?, whatsapp_number = ?,
@@ -2474,6 +2513,7 @@ app.patch('/api/owner/listings/:id', requireRole('business_owner', 'admin'), asy
       transportType,
       String(body.short_description).trim(),
       String(body.description).trim(),
+      nextCountry,
       nextProvince,
       nextDistrict,
       nextDsDivision,
@@ -3470,6 +3510,12 @@ app.patch('/api/admin/listings/:id', requireRole('admin'), async (req, res) => {
     return res.status(400).json({ error: 'Invalid main listing category.' });
   }
 
+  const nextCountry = normalizeCountry(body.country, existing.country || DEFAULT_COUNTRY_CODE);
+  if (!SUPPORTED_COUNTRY_CODES.has(nextCountry)) {
+    return res.status(400).json({ error: 'Unsupported destination country.' });
+  }
+  const isAdminSriLanka = nextCountry === DEFAULT_COUNTRY_CODE;
+
   let subCatResolved = { sub_category_id: existing.sub_category_id ?? null, sub_category: existing.sub_category ?? null };
   let gnInfo = { provided: false, row: null };
   let languageIds = null;
@@ -3478,17 +3524,21 @@ app.patch('/api/admin/listings/:id', requireRole('admin'), async (req, res) => {
     if (body.sub_category_id !== undefined || body.sub_category !== undefined || category !== existing.category) {
       subCatResolved = resolveSubCategoryInput(category, body, existing.sub_category_id);
     }
-    gnInfo = resolveGnDivisionInput(body);
+    if (isAdminSriLanka) {
+      gnInfo = resolveGnDivisionInput(body);
+    }
     languageIds = resolveLanguageIdsInput(body);
   } catch (err) {
     return res.status(400).json({ error: err.message });
   }
 
-  const nextGnId = gnInfo.provided ? (gnInfo.row ? gnInfo.row.id : null) : (existing.gn_division_id ?? null);
-  const nextProvince = String(body.province ?? gnInfo.row?.province ?? existing.province ?? '').trim();
-  const nextDistrict = String(body.district ?? gnInfo.row?.district ?? existing.district ?? '').trim();
-  const nextDsDivision = String(body.ds_division ?? gnInfo.row?.ds_division ?? existing.ds_division ?? '').trim();
-  const nextTown = String(body.town ?? (gnInfo.row ? gnInfo.row.name : existing.town) ?? '').trim();
+  const nextGnId = isAdminSriLanka
+    ? (gnInfo.provided ? (gnInfo.row ? gnInfo.row.id : null) : (existing.gn_division_id ?? null))
+    : null;
+  const nextProvince = String(body.province ?? (isAdminSriLanka ? gnInfo.row?.province : undefined) ?? existing.province ?? '').trim();
+  const nextDistrict = String(body.district ?? (isAdminSriLanka ? gnInfo.row?.district : undefined) ?? existing.district ?? '').trim();
+  const nextDsDivision = String(body.ds_division ?? (isAdminSriLanka ? gnInfo.row?.ds_division : undefined) ?? existing.ds_division ?? '').trim();
+  const nextTown = String(body.town ?? (isAdminSriLanka && gnInfo.row ? gnInfo.row.name : existing.town) ?? '').trim();
   const nextPriceLkr = body.price_lkr !== undefined ? Math.max(0, Number(body.price_lkr || 0)) : existing.price_lkr;
   const nextPriceUnit = body.price_unit !== undefined ? String(body.price_unit || '').trim() : existing.price_unit;
   const nextTransportType = category === 'transport'
@@ -3509,6 +3559,7 @@ app.patch('/api/admin/listings/:id', requireRole('admin'), async (req, res) => {
           sub_category_id = ?,
           sub_category = ?,
           transport_type = ?,
+          country = ?,
           province = ?,
           district = ?,
           ds_division = ?,
@@ -3523,6 +3574,7 @@ app.patch('/api/admin/listings/:id', requireRole('admin'), async (req, res) => {
       subCatResolved.sub_category_id,
       subCatResolved.sub_category,
       nextTransportType,
+      nextCountry,
       nextProvince,
       nextDistrict,
       nextDsDivision,

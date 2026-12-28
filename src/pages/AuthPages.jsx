@@ -343,6 +343,7 @@ export function RegisterPage() {
     address: '',
   });
   const [businessLoc, setBusinessLoc] = useState({
+    country: 'Sri Lanka',
     province: '',
     district: '',
     ds_division: '',

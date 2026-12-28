@@ -2,6 +2,23 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CANONICAL_LOCATIONS_TREE, CANONICAL_SRI_LANKA_LOCATIONS } from './locations-data.js';
+import {
+  DEFAULT_COUNTRY_CODE,
+  SUPPORTED_COUNTRIES,
+  SUPPORTED_COUNTRY_CODES,
+  getCountryConfig,
+  normalizeCountry,
+  isSriLankaCountry,
+} from '../shared/destinations.js';
+
+export {
+  DEFAULT_COUNTRY_CODE,
+  SUPPORTED_COUNTRIES,
+  SUPPORTED_COUNTRY_CODES,
+  getCountryConfig,
+  normalizeCountry,
+  isSriLankaCountry,
+};
 
 const __locationsFilename = fileURLToPath(import.meta.url);
 const __locationsDirname = path.dirname(__locationsFilename);
@@ -565,6 +582,40 @@ export function getCanonicalLocation(loc = {}) {
 }
 
 export function matchesLocation(item = {}, filter = {}) {
+  const itemCountry = normalizeCountry(item.country, DEFAULT_COUNTRY_CODE);
+  const filterCountry = filter.country ? normalizeCountry(filter.country) : '';
+
+  if (filterCountry && filterCountry.toLowerCase() !== 'all') {
+    if (itemCountry.toLowerCase() !== filterCountry.toLowerCase()) {
+      return false;
+    }
+  }
+
+  const isItemSriLanka = itemCountry === DEFAULT_COUNTRY_CODE;
+  if (!isItemSriLanka) {
+    if (filter.province) {
+      if (String(item.province || '').trim().toLowerCase() !== String(filter.province).trim().toLowerCase()) {
+        return false;
+      }
+    }
+    if (filter.district) {
+      if (String(item.district || '').trim().toLowerCase() !== String(filter.district).trim().toLowerCase()) {
+        return false;
+      }
+    }
+    if (filter.ds_division) {
+      if (String(item.ds_division || '').trim().toLowerCase() !== String(filter.ds_division).trim().toLowerCase()) {
+        return false;
+      }
+    }
+    if (filter.town) {
+      if (String(item.town || '').trim().toLowerCase() !== String(filter.town).trim().toLowerCase()) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   const itemCanon = getCanonicalLocation(item);
 
   if (filter.province) {

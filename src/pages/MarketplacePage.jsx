@@ -18,6 +18,7 @@ export function MarketplacePage() {
   const [availability, setAvailability] = useState(searchParams.get('availability') || 'all');
   const [sort, setSort] = useState(searchParams.get('sort') || 'featured');
   const [loc, setLoc] = useState({
+    country: searchParams.get('country') || 'Sri Lanka',
     province: searchParams.get('province') || '',
     district: searchParams.get('district') || '',
     ds_division: '',
@@ -52,6 +53,7 @@ export function MarketplacePage() {
     if (q.trim()) prodParams.set('q', q.trim());
     if (category && category !== 'all') prodParams.set('category', category);
     if (availability && availability !== 'all') prodParams.set('availability', availability);
+    if (loc.country && loc.country !== 'Sri Lanka') prodParams.set('country', loc.country);
     if (loc.province) prodParams.set('province', loc.province);
     if (loc.district) prodParams.set('district', loc.district);
     if (sort) prodParams.set('sort', sort);
@@ -60,11 +62,15 @@ export function MarketplacePage() {
 
     const shopParams = new URLSearchParams();
     if (q.trim()) shopParams.set('q', q.trim());
+    shopParams.set('country', loc.country || 'Sri Lanka');
     if (loc.province) shopParams.set('province', loc.province);
     if (loc.district) shopParams.set('district', loc.district);
 
+    const apiProdParams = new URLSearchParams(prodParams);
+    apiProdParams.set('country', loc.country || 'Sri Lanka');
+
     Promise.all([
-      apiRequest(`/api/marketplace/products?${prodParams.toString()}`),
+      apiRequest(`/api/marketplace/products?${apiProdParams.toString()}`),
       apiRequest(`/api/marketplace/shops?${shopParams.toString()}`),
     ])
       .then(([pData, sData]) => {
@@ -162,7 +168,7 @@ export function MarketplacePage() {
                   setCategory('all');
                   setAvailability('all');
                   setSort('featured');
-                  setLoc({ province: '', district: '', ds_division: '', town: '' });
+                  setLoc({ country: 'Sri Lanka', province: '', district: '', ds_division: '', town: '' });
                 }}
               >
                 {t('resetFilters')}

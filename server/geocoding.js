@@ -78,6 +78,10 @@ export function parseExplicitCoordinates(rawLat, rawLon) {
  */
 export function isLegacyColomboFallbackListing(listing) {
   if (!listing || typeof listing !== 'object') return false;
+  const rawCountry = cleanPart(listing.country);
+  if (rawCountry && !['sri lanka', 'srilanka', 'lk', 'sl'].includes(rawCountry.toLowerCase())) {
+    return false;
+  }
   const coords = parseExplicitCoordinates(listing.latitude, listing.longitude);
   if (!coords) return false;
   const isExactColomboFallback =
@@ -237,7 +241,8 @@ export async function geocodeSriLankaLocation(location, options = {}) {
     ''
   );
   const isLiveNominatim = !options.fetchImpl && baseUrl.includes('nominatim.openstreetmap.org');
-  const countryCodeParam = parts.country.toLowerCase() === 'sri lanka' ? '&countrycodes=lk' : '';
+  const isSriLanka = ['sri lanka', 'srilanka', 'lk', 'sl'].includes(parts.country.toLowerCase());
+  const countryCodeParam = isSriLanka ? '&countrycodes=lk' : '';
 
   const runSerializedFetch = async (url) => {
     const doFetch = () =>
@@ -273,7 +278,11 @@ export async function geocodeSriLankaLocation(location, options = {}) {
         if (!Array.isArray(rows) || rows.length === 0) continue;
         const lat = Number(rows[0]?.lat);
         const lon = Number(rows[0]?.lon);
-        if (!isWithinSriLankaBounds(lat, lon)) continue;
+        if (isSriLanka) {
+          if (!isWithinSriLankaBounds(lat, lon)) continue;
+        } else if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+          continue;
+        }
         const resolved = {
           latitude: Number(lat.toFixed(6)),
           longitude: Number(lon.toFixed(6)),

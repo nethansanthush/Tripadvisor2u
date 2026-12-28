@@ -7,6 +7,7 @@ import {
   translateLookupValue,
   translateDsDivision,
   translateGsDivision,
+  translateCountryName,
 } from '../i18n/translations';
 
 export const UI_LANGUAGE_STORAGE_KEY = 'atoz_ui_language';
@@ -45,6 +46,7 @@ const LanguageContext = createContext({
   tDistrict: (val) => val,
   tDsDivision: (val) => val,
   tGsDivision: (val) => (typeof val === 'string' ? val : val?.name || ''),
+  tCountryName: (val) => val || 'Sri Lanka',
   tSubCategory: (val) => val,
   tServiceLang: (val) => val,
   tStatus: (val) => val,
@@ -105,6 +107,7 @@ export function LanguageProvider({ children }) {
   const tDistrict = useCallback((val) => translateLookupValue('district', val, language), [language]);
   const tDsDivision = useCallback((val) => translateDsDivision(val, language), [language]);
   const tGsDivision = useCallback((val) => translateGsDivision(val, language), [language]);
+  const tCountryName = useCallback((val) => translateCountryName(val, language), [language]);
   const tSubCategory = useCallback((val) => translateLookupValue('subCategory', val, language), [language]);
   const tServiceLang = useCallback((val) => translateLookupValue('serviceLang', val, language), [language]);
   const tStatus = useCallback((val) => translateLookupValue('status', val, language), [language]);
@@ -144,6 +147,7 @@ export function LanguageProvider({ children }) {
         tDistrict,
         tDsDivision,
         tGsDivision,
+        tCountryName,
         tSubCategory,
         tServiceLang,
         tStatus,

@@ -6,11 +6,12 @@ import { useAuth } from '../context/AuthContext';
 import { BrandLogo } from '../components/BrandLogo';
 import { PhotoLightbox } from '../components/PhotoLightbox';
 import { useLanguage } from '../context/LanguageContext';
+import { getCountryConfig, isSriLankaCountry } from '../../shared/destinations';
 
 export function ListingDetailPage({ onEnquire, onBook }) {
   const { id } = useParams();
   const { user } = useAuth();
-  const { t, tCat, tSubCategory, tServiceLang, tBusinessType, tProvince, tDistrict, tDsDivision, tGsDivision, tStatus, tAdType, tOption, tPrice } = useLanguage();
+  const { t, tCat, tSubCategory, tServiceLang, tBusinessType, tProvince, tDistrict, tDsDivision, tGsDivision, tCountryName, tStatus, tAdType, tOption, tPrice } = useLanguage();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -119,7 +120,11 @@ export function ListingDetailPage({ onEnquire, onBook }) {
   const rawImages = listing.images?.length ? listing.images : ['/seed-images/hotel-colombo.svg'];
   const images = rawImages.map(assetUrl);
   const displayName = listing.name || tSubCategory(listing.transport_type) || tCat(listing.category)?.label || listing.category.replace(/-/g, ' ');
-  const shortLoc = [listing.town, listing.district ? tDistrict(listing.district) : ''].filter(Boolean).join(', ');
+  const isSriLankaListing = isSriLankaCountry(listing.country);
+  const intlConfig = !isSriLankaListing ? getCountryConfig(listing.country) : null;
+  const shortLoc = isSriLankaListing
+    ? [listing.town, listing.district ? tDistrict(listing.district) : ''].filter(Boolean).join(', ')
+    : [listing.town, listing.district, tCountryName(listing.country)].filter(Boolean).join(', ');
   const isOwnerOrAdmin = Boolean(user && (user.role === 'admin' || user.id === listing.owner_id));
   const hasLocationFields = Boolean(listing.province || listing.district || listing.ds_division || listing.town || listing.address);
   const hasContactFields = Boolean(listing.contact_phone || listing.contact_email || listing.whatsapp_number || listing.website_url || isOwnerOrAdmin);
@@ -362,24 +367,47 @@ export function ListingDetailPage({ onEnquire, onBook }) {
             <h3 style={{ marginTop: 0 }}>{t('locationContactTitle')}</h3>
             {hasLocationFields && (
               <div style={{ display: 'grid', gridTemplateColumns: '130px 1fr', rowGap: 8, fontSize: '0.9rem' }}>
-                <span style={{ color: 'var(--text-muted)' }}>{t('country')}:</span><strong>{t('sriLanka')}</strong>
-                {listing.province && <><span style={{ color: 'var(--text-muted)' }}>{t('province')}:</span><strong>{tProvince(listing.province)}</strong></>}
-                {listing.district && <><span style={{ color: 'var(--text-muted)' }}>{t('district')}:</span><strong>{tDistrict(listing.district)}</strong></>}
-                {listing.ds_division && <><span style={{ color: 'var(--text-muted)' }}>{t('dsDivision')}:</span><strong>{tDsDivision(listing.ds_division)}</strong></>}
-                {listing.gn_division?.name ? (
+                <span style={{ color: 'var(--text-muted)' }}>{t('country')}:</span>
+                <strong>{tCountryName(listing.country || 'Sri Lanka')}</strong>
+                {isSriLankaListing ? (
                   <>
-                    <span style={{ color: 'var(--text-muted)' }}>{t('gsDivision')}:</span>
-                    <strong>
-                      {tGsDivision(listing.gn_division)}
-                      {listing.gn_division.gn_number ? ` (${listing.gn_division.gn_number})` : ''}
-                    </strong>
+                    {listing.province && <><span style={{ color: 'var(--text-muted)' }}>{t('province')}:</span><strong>{tProvince(listing.province)}</strong></>}
+                    {listing.district && <><span style={{ color: 'var(--text-muted)' }}>{t('district')}:</span><strong>{tDistrict(listing.district)}</strong></>}
+                    {listing.ds_division && <><span style={{ color: 'var(--text-muted)' }}>{t('dsDivision')}:</span><strong>{tDsDivision(listing.ds_division)}</strong></>}
+                    {listing.gn_division?.name ? (
+                      <>
+                        <span style={{ color: 'var(--text-muted)' }}>{t('gsDivision')}:</span>
+                        <strong>
+                          {tGsDivision(listing.gn_division)}
+                          {listing.gn_division.gn_number ? ` (${listing.gn_division.gn_number})` : ''}
+                        </strong>
+                      </>
+                    ) : listing.town ? (
+                      <>
+                        <span style={{ color: 'var(--text-muted)' }}>{t('townAreaLabel')}:</span>
+                        <strong>{listing.town}</strong>
+                      </>
+                    ) : null}
                   </>
-                ) : listing.town ? (
+                ) : (
                   <>
-                    <span style={{ color: 'var(--text-muted)' }}>{t('townAreaLabel')}:</span>
-                    <strong>{listing.town}</strong>
+                    {(intlConfig?.levels || [
+                      { field: 'province', labelKey: 'province' },
+                      { field: 'district', labelKey: 'level_City' },
+                      { field: 'ds_division', labelKey: 'level_City' },
+                      { field: 'town', labelKey: 'level_Area' },
+                    ]).map((lvl) => {
+                      const val = listing[lvl.field];
+                      if (!val) return null;
+                      return (
+                        <React.Fragment key={lvl.field}>
+                          <span style={{ color: 'var(--text-muted)' }}>{t(lvl.labelKey)}:</span>
+                          <strong>{val}</strong>
+                        </React.Fragment>
+                      );
+                    })}
                   </>
-                ) : null}
+                )}
                 {listing.address && <><span style={{ color: 'var(--text-muted)' }}>{t('addressLabel')}:</span><span>{listing.address}</span></>}
               </div>
             )}

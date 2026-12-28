@@ -1943,6 +1943,7 @@ export function AdminDashboard() {
                               price_lkr: Number(l.price_lkr || 0),
                               price_unit: l.price_unit || '',
                               loc: {
+                                country: l.country || 'Sri Lanka',
                                 province: l.province || '',
                                 district: l.district || '',
                                 ds_division: l.ds_division || '',
@@ -1984,6 +1985,7 @@ export function AdminDashboard() {
                         category: editingListingMeta.category,
                         sub_category_id: editingListingMeta.sub_category_id ? Number(editingListingMeta.sub_category_id) : null,
                         languages: editingListingMeta.languages || [],
+                        country: editingListingMeta.loc.country || 'Sri Lanka',
                         province: editingListingMeta.loc.province,
                         district: editingListingMeta.loc.district,
                         ds_division: editingListingMeta.loc.ds_division,

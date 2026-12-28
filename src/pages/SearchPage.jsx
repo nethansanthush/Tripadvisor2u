@@ -27,6 +27,7 @@ function readStateFromSearchParams(sp) {
     sort: sp.get('sort') || 'featured',
     featuredOnly: sp.get('featured') === '1',
     loc: {
+      country: sp.get('country') || 'Sri Lanka',
       province: sp.get('province') || '',
       district: sp.get('district') || '',
       ds_division: sp.get('ds_division') || '',
@@ -89,6 +90,7 @@ export function SearchPage({ onEnquire, onBook }) {
     if (selectedLanguages.length > 0) {
       params.set('languages', selectedLanguages.join(','));
     }
+    if (loc.country && loc.country !== 'Sri Lanka') params.set('country', loc.country);
     if (loc.province) params.set('province', loc.province);
     if (loc.district) params.set('district', loc.district);
     if (loc.ds_division) params.set('ds_division', loc.ds_division);
@@ -107,7 +109,9 @@ export function SearchPage({ onEnquire, onBook }) {
     }
 
     const timer = setTimeout(() => {
-      apiRequest(`/api/listings?${nextQuery}`, { signal: controller.signal })
+      const apiParams = new URLSearchParams(nextQuery);
+      apiParams.set('country', loc.country || 'Sri Lanka');
+      apiRequest(`/api/listings?${apiParams.toString()}`, { signal: controller.signal })
         .then((d) => {
           if (!active) return;
           setListings(d.listings || []);
@@ -152,7 +156,7 @@ export function SearchPage({ onEnquire, onBook }) {
             setSelectedLanguages([]);
             setFeaturedOnly(false);
             setSort('featured');
-            setLoc({ province: '', district: '', ds_division: '', gs_division: '', town: '', listing_id: '' });
+            setLoc({ country: 'Sri Lanka', province: '', district: '', ds_division: '', gs_division: '', town: '', listing_id: '' });
             setPriceFilter({ min_price: '', max_price: '' });
           }}
         >

@@ -50,7 +50,7 @@ export function HomePage({ onEnquire, onBook }) {
   const [category, setCategory] = useState('all');
   const [subCategory, setSubCategory] = useState('all');
   const [budgetPreset, setBudgetPreset] = useState('');
-  const [loc, setLoc] = useState({ province: '', district: '', ds_division: '', gs_division: '', town: '', listing_id: '' });
+  const [loc, setLoc] = useState({ country: 'Sri Lanka', province: '', district: '', ds_division: '', gs_division: '', town: '', listing_id: '' });
   const [activeSlide, setActiveSlide] = useState(0);
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
   const [partnerLightbox, setPartnerLightbox] = useState({ open: false, images: [], index: 0, title: '' });
@@ -96,6 +96,7 @@ export function HomePage({ onEnquire, onBook }) {
     if (query.trim()) params.set('q', query.trim());
     if (category !== 'all') params.set('category', category);
     if (category !== 'all' && subCategory && subCategory !== 'all') params.set('sub_category', subCategory);
+    if (loc.country && loc.country !== 'Sri Lanka') params.set('country', loc.country);
     if (loc.province) params.set('province', loc.province);
     if (loc.district) params.set('district', loc.district);
     if (loc.ds_division) params.set('ds_division', loc.ds_division);
