@@ -138,8 +138,8 @@ export function Navbar() {
         </nav>
 
         <div className="header-right-controls">
+          <LanguageSwitcher variant="desktop" />
           <div className="header-actions desktop-only">
-            <LanguageSwitcher variant="desktop" />
             <PwaInstallButton />
             <Link to="/search" className="btn btn-secondary btn-sm" aria-label={t('navQuickSearch')}>
               <Search size={15} />

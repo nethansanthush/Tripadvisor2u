@@ -19,7 +19,6 @@ import {
   useTaxonomy,
   MainCategorySelect,
   SubCategorySelect,
-  LanguageFilterGroup,
 } from '../components/TaxonomyFilters';
 
 const POPULAR_DESTINATIONS = [
@@ -36,7 +35,7 @@ const POPULAR_DESTINATIONS = [
 export function HomePage({ onEnquire, onBook }) {
   const navigate = useNavigate();
   const { t } = useLanguage();
-  const { categories, languages: availableLanguages } = useTaxonomy();
+  const { categories } = useTaxonomy();
   const tierLabels = {
     budget: t('tierBudget'),
     moderate: t('tierModerate'),
@@ -50,7 +49,6 @@ export function HomePage({ onEnquire, onBook }) {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('all');
   const [subCategory, setSubCategory] = useState('all');
-  const [selectedLanguages, setSelectedLanguages] = useState([]);
   const [budgetPreset, setBudgetPreset] = useState('');
   const [loc, setLoc] = useState({ province: '', district: '', ds_division: '', gs_division: '', town: '', listing_id: '' });
   const [activeSlide, setActiveSlide] = useState(0);
@@ -98,7 +96,6 @@ export function HomePage({ onEnquire, onBook }) {
     if (query.trim()) params.set('q', query.trim());
     if (category !== 'all') params.set('category', category);
     if (category !== 'all' && subCategory && subCategory !== 'all') params.set('sub_category', subCategory);
-    if (selectedLanguages.length > 0) params.set('languages', selectedLanguages.join(','));
     if (loc.province) params.set('province', loc.province);
     if (loc.district) params.set('district', loc.district);
     if (loc.ds_division) params.set('ds_division', loc.ds_division);
@@ -172,7 +169,7 @@ export function HomePage({ onEnquire, onBook }) {
             </p>
 
             <form onSubmit={handleSearchSubmit} className="panel hero-search-form">
-              <div className="form-grid" style={{ marginBottom: 12 }}>
+              <div className="form-grid hero-filter-grid" style={{ marginBottom: 12 }}>
                 <div className="field field-wide">
                   <label>{t('heroSearchLabel')}</label>
                   <input
@@ -195,13 +192,6 @@ export function HomePage({ onEnquire, onBook }) {
                   mainCategory={category}
                   value={subCategory}
                   onChange={setSubCategory}
-                />
-                <LanguageFilterGroup
-                  languages={availableLanguages}
-                  selected={selectedLanguages}
-                  onChange={setSelectedLanguages}
-                  label={t('serviceLanguage')}
-                  mode="select"
                 />
                 <div className="field">
                   <label>{t('budgetRs')}</label>

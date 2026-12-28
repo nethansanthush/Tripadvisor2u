@@ -217,6 +217,12 @@ textarea {
   }
 }
 
+@media (max-width: 540px) {
+  .header-right-controls > .lang-switcher-wrap {
+    display: none;
+  }
+}
+
 /* Buttons */
 .btn {
   display: inline-flex;
@@ -1088,6 +1094,28 @@ textarea {
   background: rgba(255, 255, 255, 0.93);
   backdrop-filter: blur(8px);
   border-color: rgba(255, 255, 255, 0.85);
+}
+
+.hero-filter-grid .field {
+  min-width: 0;
+}
+
+@media (min-width: 640px) and (max-width: 1099px) {
+  .hero-filter-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .hero-filter-grid .field-wide {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (min-width: 1100px) {
+  .hero-filter-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .hero-filter-grid .field-wide {
+    grid-column: span 2;
+  }
 }
 
 .hero-slide-dots {
