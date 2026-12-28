@@ -6,10 +6,12 @@ import { useAuth } from '../context/AuthContext';
 import { BrandLogo } from '../components/BrandLogo';
 import { ProductCard } from '../components/ProductCard';
 import { ProductEnquiryModal } from '../components/ProductEnquiryModal';
+import { useLanguage } from '../context/LanguageContext';
 
 export function ProductDetailPage() {
   const { id } = useParams();
   const { user } = useAuth();
+  const { t, tProductCategory, tStatus, tProvince, tDistrict, tPrice } = useLanguage();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -59,16 +61,16 @@ export function ProductDetailPage() {
     } catch {}
   };
 
-  if (loading) return <div className="container section"><div className="panel">Loading product details...</div></div>;
+  if (loading) return <div className="container section"><div className="panel">{t('loadingProductDetails')}</div></div>;
   if (error || !data?.product) {
     return (
       <div className="container section">
         <div className="panel">
-          <h2 style={{ marginTop: 0 }}>Product Unavailable</h2>
+          <h2 style={{ marginTop: 0 }}>{t('productUnavailableTitle')}</h2>
           <p style={{ color: 'var(--text-muted)' }}>
-            {error || 'This product is not publicly available or is awaiting Admin approval.'}
+            {error || t('productUnavailableDesc')}
           </p>
-          <Link to="/marketplace" className="btn btn-primary btn-sm">Back to Marketplace</Link>
+          <Link to="/marketplace" className="btn btn-primary btn-sm">{t('backToMarketplace')}</Link>
         </div>
       </div>
     );
@@ -87,14 +89,14 @@ export function ProductDetailPage() {
     <div className="container section">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 16 }}>
         <Link to="/marketplace" className="btn btn-secondary btn-sm">
-          <ArrowLeft size={14} /> Back to Marketplace
+          <ArrowLeft size={14} /> {t('backToMarketplace')}
         </Link>
-        <BrandLogo subtitle="Marketplace Product" to={null} />
+        <BrandLogo subtitle={t('marketplaceProductSub')} to={null} />
       </div>
 
       {(product.status !== 'APPROVED' || shop?.status !== 'APPROVED') && (
         <div className="alert alert-error">
-          Notice: Product status is <strong>{product.status}</strong> and Shop status is <strong>{shop?.status}</strong>. This item is NOT visible to the public until both are APPROVED.
+          {t('listingNotPublicNotice')} <strong>{tStatus(product.status)}</strong> / <strong>{tStatus(shop?.status)}</strong>
         </div>
       )}
 
@@ -135,11 +137,11 @@ export function ProductDetailPage() {
 
         <div className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <span className="badge badge-green">{product.category}</span>
+            <span className="badge badge-green">{tProductCategory(product.category)}</span>
             <span className={`badge ${product.availability === 'Out of Stock' ? 'badge-rose' : product.availability === 'Limited Stock' ? 'badge-amber' : 'badge-green'}`}>
-              {product.availability}
+              {tStatus(product.availability)}
             </span>
-            {product.is_featured && <span className="badge badge-amber">Featured</span>}
+            {product.is_featured && <span className="badge badge-amber">{t('featuredBadge')}</span>}
           </div>
 
           <h1 style={{ margin: 0, fontSize: '1.8rem', lineHeight: 1.15 }}>{product.name}</h1>
@@ -149,26 +151,26 @@ export function ProductDetailPage() {
           </p>
 
           <div style={{ padding: 14, borderRadius: 12, background: 'var(--surface-subtle)', border: '1px solid var(--border-subtle)' }}>
-            <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Price & Stock</div>
+            <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>{t('priceAndStock')}</div>
             <div style={{ fontSize: '1.35rem', fontWeight: 800, color: 'var(--green-bright)', marginTop: 2 }}>
-              {formatLkr(product.price_lkr, product.price_unit)}
+              {tPrice(product.price_lkr, product.price_unit)}
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, marginTop: 6, fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                <Package size={14} color="#059669" /> Quantity Available: <strong>{product.quantity}</strong>
+                <Package size={14} color="#059669" /> {t('quantityAvailable')}: <strong>{product.quantity}</strong>
               </span>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                <Truck size={14} color="#059669" /> {product.pickup_or_delivery || 'Islandwide Delivery & Shop Pickup'}
+                <Truck size={14} color="#059669" /> {product.pickup_or_delivery || t('defaultDeliveryText')}
               </span>
             </div>
           </div>
 
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 'auto' }}>
             <a href={waHref} target="_blank" rel="noopener noreferrer" className="btn btn-whatsapp">
-              <MessageCircle size={16} /> Contact Seller on WhatsApp ({waPhone})
+              <MessageCircle size={16} /> {t('contactSellerWhatsapp')} ({waPhone})
             </a>
             <button type="button" className="btn btn-primary" onClick={() => setEnquiryProduct(product)}>
-              <Send size={16} /> Send Product Enquiry
+              <Send size={16} /> {t('sendProductEnquiryBtn')}
             </button>
             {user && (
               <button
@@ -177,7 +179,7 @@ export function ProductDetailPage() {
                 onClick={toggleFavorite}
               >
                 <Heart size={15} fill={isFavorite ? 'currentColor' : 'none'} />
-                {isFavorite ? 'Saved' : 'Save'}
+                {isFavorite ? t('savedPlace') : t('saveShort')}
               </button>
             )}
           </div>
@@ -197,7 +199,7 @@ export function ProductDetailPage() {
               )}
               <div>
                 <span className="badge badge-green" style={{ marginBottom: 4 }}>
-                  <Store size={12} /> Seller Shop Profile
+                  <Store size={12} /> {t('sellerShopProfile')}
                 </span>
                 <h2 style={{ margin: '2px 0' }}>{shop.name}</h2>
                 {shop.tagline && <p style={{ margin: 0, fontSize: '0.86rem', color: 'var(--green-bright)' }}>{shop.tagline}</p>}
@@ -205,7 +207,7 @@ export function ProductDetailPage() {
                   {(shop.town || shop.district || shop.province) && (
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                       <MapPin size={14} color="#34d399" />
-                      {[shop.town, shop.district, shop.province].filter(Boolean).join(', ')}
+                      {[shop.town, shop.district ? tDistrict(shop.district) : '', shop.province ? tProvince(shop.province) : ''].filter(Boolean).join(', ')}
                     </span>
                   )}
                   {shop.contact_phone && (
@@ -225,14 +227,14 @@ export function ProductDetailPage() {
                       rel="noopener noreferrer"
                       style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: 'var(--green-bright)', textDecoration: 'underline' }}
                     >
-                      <Globe size={14} /> Website
+                      <Globe size={14} /> {t('websiteLabel')}
                     </a>
                   )}
                 </div>
               </div>
             </div>
             <Link to={`/marketplace/shop/${shop.id}`} className="btn btn-secondary">
-              Visit Shop Storefront
+              {t('visitShopStorefront')}
             </Link>
           </div>
         </div>
@@ -240,7 +242,7 @@ export function ProductDetailPage() {
 
       {relatedProducts.length > 0 && (
         <section>
-          <h2 className="section-title" style={{ marginBottom: 14 }}>More from {shop?.name}</h2>
+          <h2 className="section-title" style={{ marginBottom: 14 }}>{t('moreFromPrefix')} {shop?.name}</h2>
           <div className="grid-cards">
             {relatedProducts.map((item) => (
               <ProductCard key={item.id} product={item} onEnquire={setEnquiryProduct} />

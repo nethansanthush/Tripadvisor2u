@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { X, ChevronLeft, ChevronRight } from 'lucide-react';
+import { useLanguage } from '../context/LanguageContext';
 
 /**
  * Accessible fullscreen photo lightbox supporting keyboard navigation, focus trapping, and touch swipe.
@@ -8,10 +9,12 @@ import { X, ChevronLeft, ChevronRight } from 'lucide-react';
 export function PhotoLightbox({
   images = [],
   initialIndex = 0,
-  title = 'Listing photo',
+  title,
   isOpen = false,
   onClose,
 }) {
+  const { t } = useLanguage();
+  const resolvedTitle = title || t('lightboxDefaultTitle');
   const safeImages = Array.isArray(images) ? images.filter(Boolean) : [];
   const total = safeImages.length;
   const clampIndex = useCallback(
@@ -146,7 +149,7 @@ export function PhotoLightbox({
       ref={dialogRef}
       role="dialog"
       aria-modal="true"
-      aria-label={`${title} fullscreen photo viewer`}
+      aria-label={`${resolvedTitle} ${t('lightboxViewerSuffix')}`}
       data-testid="photo-lightbox"
       className="lightbox-backdrop"
       onClick={handleBackdropClick}
@@ -162,7 +165,7 @@ export function PhotoLightbox({
           ref={closeButtonRef}
           type="button"
           className="lightbox-icon-btn lightbox-close-btn"
-          aria-label="Close photo viewer"
+          aria-label={t('lightboxClose')}
           data-testid="lightbox-close"
           onClick={onClose}
         >
@@ -175,7 +178,7 @@ export function PhotoLightbox({
           <button
             type="button"
             className="lightbox-icon-btn lightbox-nav-btn lightbox-nav-desktop prev"
-            aria-label="Previous photo"
+            aria-label={t('lightboxPrev')}
             data-testid="lightbox-prev"
             onClick={handlePrev}
           >
@@ -185,7 +188,7 @@ export function PhotoLightbox({
 
         <img
           src={currentSrc}
-          alt={`${title} photo ${currentIndex + 1} of ${total}`}
+          alt={`${resolvedTitle} ${currentIndex + 1} / ${total}`}
           className="lightbox-img"
           data-testid="lightbox-image"
           draggable={false}
@@ -195,7 +198,7 @@ export function PhotoLightbox({
           <button
             type="button"
             className="lightbox-icon-btn lightbox-nav-btn lightbox-nav-desktop next"
-            aria-label="Next photo"
+            aria-label={t('lightboxNext')}
             data-testid="lightbox-next"
             onClick={handleNext}
           >
@@ -209,17 +212,17 @@ export function PhotoLightbox({
           <button
             type="button"
             className="lightbox-icon-btn lightbox-nav-btn"
-            aria-label="Previous photo"
+            aria-label={t('lightboxPrev')}
             data-testid="lightbox-mobile-prev"
             onClick={handlePrev}
           >
             <ChevronLeft size={22} />
           </button>
-          <span className="lightbox-caption">{title}</span>
+          <span className="lightbox-caption">{resolvedTitle}</span>
           <button
             type="button"
             className="lightbox-icon-btn lightbox-nav-btn"
-            aria-label="Next photo"
+            aria-label={t('lightboxNext')}
             data-testid="lightbox-mobile-next"
             onClick={handleNext}
           >

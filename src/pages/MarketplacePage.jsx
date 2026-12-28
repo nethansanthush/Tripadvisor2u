@@ -10,7 +10,7 @@ import { ProductEnquiryModal } from '../components/ProductEnquiryModal';
 import { useLanguage } from '../context/LanguageContext';
 
 export function MarketplacePage() {
-  const { t } = useLanguage();
+  const { t, tProductCategory, tStatus, tProvince, tDistrict } = useLanguage();
   const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const [q, setQ] = useState(searchParams.get('q') || '');
@@ -117,27 +117,27 @@ export function MarketplacePage() {
                 />
               </div>
               <div className="field">
-                <label>{t('mainCategory')}</label>
+                <label>{t('marketCategoryLabel')}</label>
                 <select className="select" value={category} onChange={(e) => setCategory(e.target.value)}>
                   <option value="all">{t('allCategories')}</option>
                   {PRODUCT_CATEGORIES.map((c) => (
-                    <option key={c} value={c}>{c}</option>
+                    <option key={c} value={c}>{tProductCategory(c)}</option>
                   ))}
                 </select>
               </div>
               <div className="field">
                 <label>{t('availability')}</label>
                 <select className="select" value={availability} onChange={(e) => setAvailability(e.target.value)}>
-                  <option value="all">{t('allCategories')}</option>
+                  <option value="all">{t('marketAnyAvailability')}</option>
                   {PRODUCT_AVAILABILITY.map((a) => (
-                    <option key={a} value={a}>{a}</option>
+                    <option key={a} value={a}>{tStatus(a)}</option>
                   ))}
                 </select>
               </div>
               <div className="field">
                 <label>{t('sortBy')}</label>
                 <select className="select" value={sort} onChange={(e) => setSort(e.target.value)}>
-                  <option value="featured">{t('sortFeatured')}</option>
+                  <option value="featured">{t('sortFeaturedFirst')}</option>
                   <option value="newest">{t('sortNewest')}</option>
                   <option value="price_asc">{t('sortPriceAsc')}</option>
                   <option value="price_desc">{t('sortPriceDesc')}</option>
@@ -149,9 +149,9 @@ export function MarketplacePage() {
 
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginTop: 12 }}>
               <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-                Seller?{' '}
+                {t('marketSellerPrompt')}{' '}
                 <Link to="/dashboard/owner?tab=shop" style={{ color: 'var(--green-bright)', textDecoration: 'underline' }}>
-                  Create your Shop & submit products
+                  {t('marketSellerLinkText')}
                 </Link>
               </span>
               <button
@@ -174,7 +174,7 @@ export function MarketplacePage() {
 
       <div className="pill-tabs" style={{ marginBottom: 22 }}>
         <button type="button" className={`pill-tab ${category === 'all' ? 'active' : ''}`} onClick={() => setCategory('all')}>
-          All Products
+          {t('marketAllProductsTab')}
         </button>
         {PRODUCT_CATEGORIES.map((c) => (
           <button
@@ -183,7 +183,7 @@ export function MarketplacePage() {
             className={`pill-tab ${category === c ? 'active' : ''}`}
             onClick={() => setCategory(c)}
           >
-            {c}
+            {tProductCategory(c)}
           </button>
         ))}
       </div>
@@ -196,16 +196,16 @@ export function MarketplacePage() {
             <h2 className="section-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <Store size={20} color="#34d399" /> {t('marketApprovedShops')} ({shops.length})
             </h2>
-            <p className="section-sub">Approved local storefronts you can visit or message directly on WhatsApp</p>
+            <p className="section-sub">{t('marketShopsSub')}</p>
           </div>
         </div>
 
         {loading ? (
-          <div className="panel">Loading verified shops...</div>
+          <div className="panel">{t('loadingShops')}</div>
         ) : shops.length === 0 ? (
           <div className="panel">
             <p style={{ margin: 0, color: 'var(--text-muted)' }}>
-              No approved shops match those filters yet.
+              {t('noShopsMatch')}
             </p>
           </div>
         ) : (
@@ -224,8 +224,8 @@ export function MarketplacePage() {
                       loading="lazy"
                     />
                     <div className="card-badges">
-                      <span className="badge badge-green">{shop.category}</span>
-                      {shop.is_featured && <span className="badge badge-amber">Featured Shop</span>}
+                      <span className="badge badge-green">{tProductCategory(shop.category)}</span>
+                      {shop.is_featured && <span className="badge badge-amber">{t('featuredShopBadge')}</span>}
                     </div>
                   </div>
                   <div className="card-body">
@@ -233,18 +233,18 @@ export function MarketplacePage() {
                     {shop.tagline && <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--green-bright)' }}>{shop.tagline}</p>}
                     <p style={{ margin: 0, fontSize: '0.78rem', color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                       <MapPin size={12} color="#34d399" />
-                      {[shop.town, shop.district, shop.province].filter(Boolean).join(', ') || 'Sri Lanka'}
+                      {[shop.town, shop.district ? tDistrict(shop.district) : '', shop.province ? tProvince(shop.province) : ''].filter(Boolean).join(', ') || t('sriLanka')}
                     </p>
                     <p className="card-desc">{shop.description}</p>
                     <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
-                      {shop.approved_product_count || 0} approved product(s)
+                      {shop.approved_product_count || 0} {t('approvedProductsCountLabel')}
                     </div>
                     <div className="card-actions">
                       <Link to={`/marketplace/shop/${shop.id}`} className="btn btn-primary btn-sm">
-                        Visit Shop <ArrowRight size={13} />
+                        {t('visitShopBtn')} <ArrowRight size={13} />
                       </Link>
                       <a href={waHref} target="_blank" rel="noopener noreferrer" className="btn btn-whatsapp btn-sm">
-                        <MessageCircle size={13} /> WhatsApp
+                        <MessageCircle size={13} /> {t('whatsapp')}
                       </a>
                     </div>
                   </div>
@@ -261,10 +261,10 @@ export function MarketplacePage() {
             <h2 className="section-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <ShoppingBag size={20} color="#34d399" /> {t('marketProductsTitle')} ({products.length})
             </h2>
-            <p className="section-sub">Only approved products from approved Sri Lankan shops are displayed here</p>
+            <p className="section-sub">{t('marketProductsSub')}</p>
           </div>
           <span className="badge badge-green">
-            <Search size={13} /> {products.length} item(s)
+            <Search size={13} /> {products.length} {t('itemCountUnit')}
           </span>
         </div>
 
@@ -272,9 +272,9 @@ export function MarketplacePage() {
           <div className="panel">{t('loadingMarketplace')}</div>
         ) : products.length === 0 ? (
           <div className="panel">
-            <h3 style={{ marginTop: 0 }}>No approved products match your filters yet.</h3>
+            <h3 style={{ marginTop: 0 }}>{t('noProductsMatchTitle')}</h3>
             <p style={{ color: 'var(--text-muted)', marginBottom: 0 }}>
-              Try clearing a search filter or check back once new seller submissions are approved by an Admin.
+              {t('noProductsMatchSub')}
             </p>
           </div>
         ) : (

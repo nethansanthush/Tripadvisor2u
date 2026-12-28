@@ -122,8 +122,8 @@ export function PwaInstallButton({ className = 'btn btn-secondary btn-sm', onIns
         type="button"
         onClick={handleInstallClick}
         className={className}
-        aria-label="Install A to Z Tour Guide app"
-        title="Install A to Z Tour Guide app"
+        aria-label={t('pwaInstallAria')}
+        title={t('pwaInstallAria')}
       >
         <Download size={14} />
         <span>{t('navInstallApp')}</span>
@@ -139,7 +139,7 @@ export function PwaInstallButton({ className = 'btn btn-secondary btn-sm', onIns
           onClick={() => setShowIosTip((prev) => !prev)}
           className={className}
           aria-expanded={showIosTip}
-          aria-label="How to install on iPhone or iPad"
+          aria-label={t('pwaInstallIosAria')}
         >
           <Share size={14} />
           <span>{t('navInstallApp')}</span>
@@ -159,7 +159,7 @@ export function PwaInstallButton({ className = 'btn btn-secondary btn-sm', onIns
               fontSize: '0.78rem',
             }}
           >
-            Tap Share then &ldquo;Add to Home Screen&rdquo;
+            {t('pwaInstallIosTip')}
             <button
               type="button"
               onClick={() => {
@@ -171,7 +171,7 @@ export function PwaInstallButton({ className = 'btn btn-secondary btn-sm', onIns
                   // Ignore storage errors.
                 }
               }}
-              aria-label="Dismiss install hint"
+              aria-label={t('pwaDismissHint')}
               style={{
                 background: 'transparent',
                 border: 'none',

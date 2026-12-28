@@ -4,8 +4,10 @@ import { CalendarCheck, Send, MessageCircle, XCircle, Heart, User, KeyRound, Sho
 import { apiRequest, assetUrl, buildWhatsAppUrl, formatLkr } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { BrandLogo } from '../components/BrandLogo';
+import { useLanguage } from '../context/LanguageContext';
 
 export function CustomerDashboard() {
+  const { t, tStatus, tDistrict, tPrice } = useLanguage();
   const { user, loading: authLoading, refreshUser } = useAuth();
   const [tab, setTab] = useState('activity');
   const [activity, setActivity] = useState({ bookings: [], enquiries: [], productEnquiries: [] });
@@ -60,7 +62,7 @@ export function CustomerDashboard() {
         method: 'PATCH',
         body: { status: 'CANCELLED' },
       });
-      setFeedback(`Booking #${bookingId} cancelled.`);
+      setFeedback(`${t('bookingCancelledMsgPrefix')}${bookingId} ${t('bookingCancelledMsgSuffix')}`);
       loadCustomerData();
     } catch (err) {
       setError(err.message);
@@ -72,7 +74,7 @@ export function CustomerDashboard() {
     setFeedback('');
     try {
       await apiRequest(`/api/customer/favorites/listing/${listingId}`, { method: 'DELETE' });
-      setFeedback('Removed place from saved favorites.');
+      setFeedback(t('removedListingFavMsg'));
       loadCustomerData();
     } catch (err) {
       setError(err.message);
@@ -84,7 +86,7 @@ export function CustomerDashboard() {
     setFeedback('');
     try {
       await apiRequest(`/api/customer/favorites/product/${productId}`, { method: 'DELETE' });
-      setFeedback('Removed product from saved favorites.');
+      setFeedback(t('removedProductFavMsg'));
       loadCustomerData();
     } catch (err) {
       setError(err.message);
@@ -101,7 +103,7 @@ export function CustomerDashboard() {
         body: profileForm,
       });
       await refreshUser();
-      setFeedback('Member profile updated successfully.');
+      setFeedback(t('profileUpdatedMsg'));
     } catch (err) {
       setError(err.message);
     }
@@ -112,7 +114,7 @@ export function CustomerDashboard() {
     setError('');
     setFeedback('');
     if (passwordForm.newPassword !== passwordForm.confirmPassword) {
-      setError('New password and confirmation do not match.');
+      setError(t('authPasswordsMismatch'));
       return;
     }
     try {
@@ -124,7 +126,7 @@ export function CustomerDashboard() {
         },
       });
       setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
-      setFeedback(res.message || 'Password updated successfully.');
+      setFeedback(res.message || t('passwordUpdatedMsg'));
     } catch (err) {
       setError(err.message);
     }
@@ -136,14 +138,14 @@ export function CustomerDashboard() {
     return 'badge-amber';
   };
 
-  if (authLoading) return <div className="container section"><div className="panel">Checking session...</div></div>;
+  if (authLoading) return <div className="container section"><div className="panel">{t('checkingSession')}</div></div>;
   if (!user) {
     return (
       <div className="container section">
         <div className="panel">
-          <h2 style={{ marginTop: 0 }}>Login Required</h2>
-          <p style={{ color: 'var(--text-muted)' }}>Please sign in to access your Customer Dashboard.</p>
-          <Link to="/login?next=/dashboard/customer" className="btn btn-primary btn-sm">Login</Link>
+          <h2 style={{ marginTop: 0 }}>{t('loginRequiredTitle')}</h2>
+          <p style={{ color: 'var(--text-muted)' }}>{t('customerLoginRequiredDesc')}</p>
+          <Link to="/login?next=/dashboard/customer" className="btn btn-primary btn-sm">{t('navLogin')}</Link>
         </div>
       </div>
     );
@@ -153,15 +155,15 @@ export function CustomerDashboard() {
     <div className="container section">
       <div className="section-head">
         <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
-          <BrandLogo subtitle="Customer Dashboard" to={null} />
+          <BrandLogo subtitle={t('customerDashSubtitle')} to={null} />
           <div>
-            <h1 className="section-title" style={{ margin: 0 }}>Welcome, {user.name}</h1>
-            <p className="section-sub">{user.email || user.phone || 'Phone Account'} • Saved Bookings, Enquiries, Favorites & Profile</p>
+            <h1 className="section-title" style={{ margin: 0 }}>{t('welcomePrefix')} {user.name}</h1>
+            <p className="section-sub">{user.email || user.phone || t('phoneAccountLabel')} • {t('customerDashSubLine')}</p>
           </div>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <Link to="/search" className="btn btn-secondary btn-sm">Browse Sri Lanka</Link>
-          <Link to="/marketplace" className="btn btn-primary btn-sm">Explore Marketplace</Link>
+          <Link to="/search" className="btn btn-secondary btn-sm">{t('browseSriLankaBtn')}</Link>
+          <Link to="/marketplace" className="btn btn-primary btn-sm">{t('exploreMarketplaceBtn')}</Link>
         </div>
       </div>
 
@@ -170,40 +172,40 @@ export function CustomerDashboard() {
 
       <div className="pill-tabs" style={{ marginBottom: 20 }}>
         <button type="button" className={`pill-tab ${tab === 'activity' ? 'active' : ''}`} onClick={() => setTab('activity')}>
-          Bookings & Enquiries ({activity.bookings.length + activity.enquiries.length + activity.productEnquiries.length})
+          {t('tabBookingsEnquiries')} ({activity.bookings.length + activity.enquiries.length + activity.productEnquiries.length})
         </button>
         <button type="button" className={`pill-tab ${tab === 'favorites' ? 'active' : ''}`} onClick={() => setTab('favorites')}>
-          <Heart size={13} style={{ verticalAlign: 'middle', marginRight: 4 }} /> Favorites ({favorites.listings.length + favorites.products.length})
+          <Heart size={13} style={{ verticalAlign: 'middle', marginInlineEnd: 4 }} /> {t('tabFavorites')} ({favorites.listings.length + favorites.products.length})
         </button>
         <button type="button" className={`pill-tab ${tab === 'profile' ? 'active' : ''}`} onClick={() => setTab('profile')}>
-          <User size={13} style={{ verticalAlign: 'middle', marginRight: 4 }} /> Profile & Password
+          <User size={13} style={{ verticalAlign: 'middle', marginInlineEnd: 4 }} /> {t('tabProfilePassword')}
         </button>
       </div>
 
       {loading ? (
-        <div className="panel">Loading your activity...</div>
+        <div className="panel">{t('loadingYourActivity')}</div>
       ) : (
         <>
           {tab === 'activity' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
               <div className="panel">
                 <h2 style={{ marginTop: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <CalendarCheck size={19} color="#34d399" /> My Bookings ({activity.bookings.length})
+                  <CalendarCheck size={19} color="#34d399" /> {t('myBookingsHeading')} ({activity.bookings.length})
                 </h2>
                 {activity.bookings.length === 0 ? (
-                  <p style={{ color: 'var(--text-muted)' }}>No bookings yet. Explore Hotels, Transport, or Tours to book.</p>
+                  <p style={{ color: 'var(--text-muted)' }}>{t('noBookingsYet')}</p>
                 ) : (
                   <div className="table-wrap">
                     <table className="data-table">
                       <thead>
                         <tr>
-                          <th>Listing</th>
-                          <th>Location</th>
-                          <th>Dates</th>
-                          <th>Guests</th>
-                          <th>Total</th>
-                          <th>Status</th>
-                          <th>Action</th>
+                          <th>{t('thListing')}</th>
+                          <th>{t('thLocation')}</th>
+                          <th>{t('thDates')}</th>
+                          <th>{t('thGuests')}</th>
+                          <th>{t('thTotal')}</th>
+                          <th>{t('thStatus')}</th>
+                          <th>{t('thAction')}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -215,15 +217,15 @@ export function CustomerDashboard() {
                               </Link>
                               {(b.owner_notes || b.admin_notes) && (
                                 <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: 2 }}>
-                                  Note: {b.owner_notes || b.admin_notes}
+                                  {t('notePrefix')} {b.owner_notes || b.admin_notes}
                                 </div>
                               )}
                             </td>
-                            <td>{b.town}, {b.district}</td>
+                            <td>{[b.town, b.district ? tDistrict(b.district) : ''].filter(Boolean).join(', ')}</td>
                             <td>{b.check_in_date}{b.check_out_date ? ` → ${b.check_out_date}` : ''}</td>
                             <td>{b.guests}</td>
-                            <td>{formatLkr(b.total_price_lkr)}</td>
-                            <td><span className={`badge ${bookingBadge(b.status)}`}>{b.status}</span></td>
+                            <td>{tPrice(b.total_price_lkr)}</td>
+                            <td><span className={`badge ${bookingBadge(b.status)}`}>{tStatus(b.status)}</span></td>
                             <td>
                               {b.status !== 'CANCELLED' ? (
                                 <button
@@ -231,10 +233,10 @@ export function CustomerDashboard() {
                                   className="btn btn-danger btn-sm"
                                   onClick={() => handleCancelBooking(b.id)}
                                 >
-                                  <XCircle size={13} /> Cancel
+                                  <XCircle size={13} /> {t('cancelBtn')}
                                 </button>
                               ) : (
-                                <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Cancelled</span>
+                                <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>{t('cancelledText')}</span>
                               )}
                             </td>
                           </tr>
@@ -247,21 +249,21 @@ export function CustomerDashboard() {
 
               <div className="panel">
                 <h2 style={{ marginTop: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <Send size={19} color="#34d399" /> My Enquiries ({activity.enquiries.length})
+                  <Send size={19} color="#34d399" /> {t('myEnquiriesHeading')} ({activity.enquiries.length})
                 </h2>
                 {activity.enquiries.length === 0 ? (
-                  <p style={{ color: 'var(--text-muted)' }}>No enquiries submitted yet.</p>
+                  <p style={{ color: 'var(--text-muted)' }}>{t('noEnquiriesYet')}</p>
                 ) : (
                   <div className="table-wrap">
                     <table className="data-table">
                       <thead>
                         <tr>
-                          <th>Listing</th>
-                          <th>Message</th>
-                          <th>Preferred Date</th>
-                          <th>WhatsApp Consent</th>
-                          <th>Status</th>
-                          <th>Action</th>
+                          <th>{t('thListing')}</th>
+                          <th>{t('thMessage')}</th>
+                          <th>{t('thPreferredDate')}</th>
+                          <th>{t('thWhatsappConsent')}</th>
+                          <th>{t('thStatus')}</th>
+                          <th>{t('thAction')}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -271,12 +273,12 @@ export function CustomerDashboard() {
                               <Link to={`/listing/${e.listing_id}`} style={{ color: 'var(--green-bright)', fontWeight: 700 }}>
                                 {e.listing_name}
                               </Link>
-                              <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>{e.town}, {e.district}</div>
+                              <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>{[e.town, e.district ? tDistrict(e.district) : ''].filter(Boolean).join(', ')}</div>
                             </td>
                             <td style={{ maxWidth: 300 }}>{e.message}</td>
-                            <td>{e.preferred_date || 'Flexible'}</td>
-                            <td>{e.whatsapp_consent ? 'Yes' : 'No'}</td>
-                            <td><span className="badge badge-green">{e.status}</span></td>
+                            <td>{e.preferred_date || t('flexibleDate')}</td>
+                            <td>{e.whatsapp_consent ? t('yesLabel') : t('noLabel')}</td>
+                            <td><span className="badge badge-green">{tStatus(e.status)}</span></td>
                             <td>
                               <a
                                 href={buildWhatsAppUrl(e.whatsapp_number, `Hi ${e.listing_name}, following up on Enquiry #${e.id}.`)}
@@ -284,7 +286,7 @@ export function CustomerDashboard() {
                                 rel="noopener noreferrer"
                                 className="btn btn-whatsapp btn-sm"
                               >
-                                <MessageCircle size={13} /> WhatsApp
+                                <MessageCircle size={13} /> {t('whatsapp')}
                               </a>
                             </td>
                           </tr>
@@ -297,21 +299,21 @@ export function CustomerDashboard() {
 
               <div className="panel">
                 <h2 style={{ marginTop: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <ShoppingBag size={19} color="#34d399" /> My Marketplace Product Enquiries ({activity.productEnquiries.length})
+                  <ShoppingBag size={19} color="#34d399" /> {t('myProductEnquiriesHeading')} ({activity.productEnquiries.length})
                 </h2>
                 {activity.productEnquiries.length === 0 ? (
-                  <p style={{ color: 'var(--text-muted)' }}>No marketplace product enquiries yet.</p>
+                  <p style={{ color: 'var(--text-muted)' }}>{t('noProductEnquiriesYet')}</p>
                 ) : (
                   <div className="table-wrap">
                     <table className="data-table">
                       <thead>
                         <tr>
-                          <th>Product & Shop</th>
-                          <th>Qty</th>
-                          <th>Message</th>
-                          <th>WhatsApp Consent</th>
-                          <th>Status</th>
-                          <th>Action</th>
+                          <th>{t('thProductShop')}</th>
+                          <th>{t('thQty')}</th>
+                          <th>{t('thMessage')}</th>
+                          <th>{t('thWhatsappConsent')}</th>
+                          <th>{t('thStatus')}</th>
+                          <th>{t('thAction')}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -321,12 +323,12 @@ export function CustomerDashboard() {
                               <Link to={`/marketplace/product/${pe.product_id}`} style={{ color: 'var(--green-bright)', fontWeight: 700 }}>
                                 {pe.product_name}
                               </Link>
-                              <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>{pe.shop_name} • {formatLkr(pe.price_lkr)}</div>
+                              <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>{pe.shop_name} • {tPrice(pe.price_lkr)}</div>
                             </td>
                             <td>{pe.quantity_requested}</td>
                             <td style={{ maxWidth: 280 }}>{pe.message}</td>
-                            <td>{pe.whatsapp_consent ? 'Yes' : 'No'}</td>
-                            <td><span className="badge badge-green">{pe.status}</span></td>
+                            <td>{pe.whatsapp_consent ? t('yesLabel') : t('noLabel')}</td>
+                            <td><span className="badge badge-green">{tStatus(pe.status)}</span></td>
                             <td>
                               <a
                                 href={buildWhatsAppUrl(pe.product_whatsapp || pe.shop_whatsapp, `Hi ${pe.shop_name}, following up on Product Enquiry #${pe.id} for "${pe.product_name}".`)}
@@ -334,7 +336,7 @@ export function CustomerDashboard() {
                                 rel="noopener noreferrer"
                                 className="btn btn-whatsapp btn-sm"
                               >
-                                <MessageCircle size={13} /> WhatsApp Seller
+                                <MessageCircle size={13} /> {t('whatsappSellerBtn')}
                               </a>
                             </td>
                           </tr>
@@ -350,10 +352,10 @@ export function CustomerDashboard() {
           {tab === 'favorites' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
               <div className="panel">
-                <h2 style={{ marginTop: 0 }}>Saved Sri Lankan Places ({favorites.listings.length})</h2>
+                <h2 style={{ marginTop: 0 }}>{t('savedPlacesHeading')} ({favorites.listings.length})</h2>
                 {favorites.listings.length === 0 ? (
                   <p style={{ color: 'var(--text-muted)' }}>
-                    No saved places yet. Open any hotel, restaurant, attraction, or transport listing and click <strong>Save Place</strong>.
+                    {t('noSavedPlacesPrefix')} <strong>{t('savePlace')}</strong>
                   </p>
                 ) : (
                   <div className="grid-cards">
@@ -364,12 +366,12 @@ export function CustomerDashboard() {
                         </div>
                         <div className="card-body">
                           <h3 className="card-title">{l.name}</h3>
-                          <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--text-muted)' }}>{l.town}, {l.district}</p>
-                          <div className="card-price">{formatLkr(l.price_lkr, l.price_unit)}</div>
+                          <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--text-muted)' }}>{[l.town, l.district ? tDistrict(l.district) : ''].filter(Boolean).join(', ')}</p>
+                          <div className="card-price">{tPrice(l.price_lkr, l.price_unit)}</div>
                           <div className="card-actions">
-                            <Link to={`/listing/${l.id}`} className="btn btn-primary btn-sm">View Listing</Link>
+                            <Link to={`/listing/${l.id}`} className="btn btn-primary btn-sm">{t('viewListingBtn')}</Link>
                             <button type="button" className="btn btn-danger btn-sm" onClick={() => removeFavoriteListing(l.id)}>
-                              <Trash2 size={13} /> Remove
+                              <Trash2 size={13} /> {t('removeBtn')}
                             </button>
                           </div>
                         </div>
@@ -380,10 +382,11 @@ export function CustomerDashboard() {
               </div>
 
               <div className="panel">
-                <h2 style={{ marginTop: 0 }}>Saved Marketplace Products ({favorites.products.length})</h2>
+                <h2 style={{ marginTop: 0 }}>{t('savedProductsHeading')} ({favorites.products.length})</h2>
                 {favorites.products.length === 0 ? (
                   <p style={{ color: 'var(--text-muted)' }}>
-                    No saved products yet. Browse <Link to="/marketplace" style={{ color: 'var(--green-bright)', textDecoration: 'underline' }}>Marketplace</Link> and click the heart icon to save items.
+                    {t('noSavedProductsPrefix')}{' '}
+                    <Link to="/marketplace" style={{ color: 'var(--green-bright)', textDecoration: 'underline' }}>{t('navMarketplace')}</Link>
                   </p>
                 ) : (
                   <div className="grid-cards">
@@ -394,12 +397,12 @@ export function CustomerDashboard() {
                         </div>
                         <div className="card-body">
                           <h3 className="card-title">{p.name}</h3>
-                          <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--text-muted)' }}>{p.shop_name} • {p.availability}</p>
-                          <div className="card-price">{formatLkr(p.price_lkr, p.price_unit)}</div>
+                          <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--text-muted)' }}>{p.shop_name} • {tStatus(p.availability)}</p>
+                          <div className="card-price">{tPrice(p.price_lkr, p.price_unit)}</div>
                           <div className="card-actions">
-                            <Link to={`/marketplace/product/${p.id}`} className="btn btn-primary btn-sm">View Product</Link>
+                            <Link to={`/marketplace/product/${p.id}`} className="btn btn-primary btn-sm">{t('viewProductBtn')}</Link>
                             <button type="button" className="btn btn-danger btn-sm" onClick={() => removeFavoriteProduct(p.id)}>
-                              <Trash2 size={13} /> Remove
+                              <Trash2 size={13} /> {t('removeBtn')}
                             </button>
                           </div>
                         </div>
@@ -415,14 +418,14 @@ export function CustomerDashboard() {
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))', gap: 20 }}>
               <form onSubmit={handleProfileSave} className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <User size={18} color="#34d399" /> Edit Member Profile
+                  <User size={18} color="#34d399" /> {t('editProfileHeading')}
                 </h2>
                 <div className="field">
-                  <label>Email Address</label>
-                  <input className="input" value={user.email || 'Not provided (Phone-only account)'} readOnly />
+                  <label>{t('emailAddressLabel')}</label>
+                  <input className="input" value={user.email || t('notProvidedPhoneOnly')} readOnly />
                 </div>
                 <div className="field">
-                  <label>Full Name *</label>
+                  <label>{t('fullNameRequired')}</label>
                   <input
                     className="input"
                     value={profileForm.name}
@@ -431,7 +434,7 @@ export function CustomerDashboard() {
                   />
                 </div>
                 <div className="field">
-                  <label>Phone Number</label>
+                  <label>{t('phoneLabel')}</label>
                   <input
                     className="input"
                     value={profileForm.phone}
@@ -439,7 +442,7 @@ export function CustomerDashboard() {
                   />
                 </div>
                 <div className="field">
-                  <label>WhatsApp Number</label>
+                  <label>{t('whatsappLabel')}</label>
                   <input
                     className="input"
                     value={profileForm.whatsapp}
@@ -447,16 +450,16 @@ export function CustomerDashboard() {
                   />
                 </div>
                 <button type="submit" className="btn btn-primary" style={{ alignSelf: 'flex-start' }}>
-                  Save Profile Changes
+                  {t('saveProfileChangesBtn')}
                 </button>
               </form>
 
               <form onSubmit={handlePasswordChange} className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <KeyRound size={18} color="#34d399" /> Change Password
+                  <KeyRound size={18} color="#34d399" /> {t('changePasswordHeading')}
                 </h2>
                 <div className="field">
-                  <label>Current Password *</label>
+                  <label>{t('currentPasswordRequired')}</label>
                   <input
                     type="password"
                     className="input"
@@ -466,7 +469,7 @@ export function CustomerDashboard() {
                   />
                 </div>
                 <div className="field">
-                  <label>New Password (min 6 characters) *</label>
+                  <label>{t('authNewPasswordRequired')}</label>
                   <input
                     type="password"
                     minLength={6}
@@ -477,7 +480,7 @@ export function CustomerDashboard() {
                   />
                 </div>
                 <div className="field">
-                  <label>Confirm New Password *</label>
+                  <label>{t('authConfirmPasswordRequired')}</label>
                   <input
                     type="password"
                     minLength={6}
@@ -488,7 +491,7 @@ export function CustomerDashboard() {
                   />
                 </div>
                 <button type="submit" className="btn btn-primary" style={{ alignSelf: 'flex-start' }}>
-                  Update Password
+                  {t('updatePasswordBtn')}
                 </button>
               </form>
             </div>

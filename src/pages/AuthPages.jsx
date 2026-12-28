@@ -5,8 +5,10 @@ import { useAuth } from '../context/AuthContext';
 import { apiRequest, assetUrl } from '../lib/api';
 import { BrandLogo } from '../components/BrandLogo';
 import { LocationCascader } from '../components/LocationCascader';
+import { useLanguage } from '../context/LanguageContext';
 
 export function LoginPage() {
+  const { t } = useLanguage();
   const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -16,7 +18,7 @@ export function LoginPage() {
   const [infoMsg] = useState(
     location.state?.resetSuccessMessage ||
       (searchParams.get('reset') === 'success'
-        ? 'Password reset successful. Please log in with your new password.'
+        ? t('authPasswordResetSuccessMsg')
         : '')
   );
   const [error, setError] = useState('');
@@ -48,11 +50,11 @@ export function LoginPage() {
     <div className="container section" style={{ maxWidth: 520 }}>
       <div className="panel">
         <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 18 }}>
-          <BrandLogo size="lg" subtitle="Secure Account Login" to={null} />
+          <BrandLogo size="lg" subtitle={t('authLoginSubtitle')} to={null} />
         </div>
-        <h1 style={{ margin: '0 0 6px', textAlign: 'center', fontSize: '1.55rem' }}>Welcome Back</h1>
+        <h1 style={{ margin: '0 0 6px', textAlign: 'center', fontSize: '1.55rem' }}>{t('authWelcomeBack')}</h1>
         <p style={{ margin: '0 0 18px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.88rem' }}>
-          Sign in to your Customer, Business Owner, or Admin account.
+          {t('authLoginDesc')}
         </p>
 
         {infoMsg && <div className="alert alert-success">{infoMsg}</div>}
@@ -60,18 +62,18 @@ export function LoginPage() {
 
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div className="field">
-            <label>Email Address, Phone Number, or Admin Username</label>
+            <label>{t('authIdentifierLabel')}</label>
             <input
               type="text"
               className="input"
-              placeholder="you@example.lk, +94 77 123 4567, or admin"
+              placeholder={t('authIdentifierPlaceholder')}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
             />
           </div>
           <div className="field">
-            <label>Password</label>
+            <label>{t('authPasswordLabel')}</label>
             <input
               type="password"
               className="input"
@@ -81,22 +83,22 @@ export function LoginPage() {
             />
           </div>
           <button type="submit" className="btn btn-primary" disabled={submitting}>
-            <LogIn size={16} /> {submitting ? 'Signing In...' : 'Login'}
+            <LogIn size={16} /> {submitting ? t('authSigningIn') : t('navLogin')}
           </button>
           <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
             <Link to="/forgot-password" className="btn btn-secondary btn-sm">
-              <KeyRound size={13} /> Forgot Password?
+              <KeyRound size={13} /> {t('authForgotPassword')}
             </Link>
             <Link to="/reset-password" className="btn btn-secondary btn-sm">
-              Have a Reset Code?
+              {t('authHaveResetCode')}
             </Link>
           </div>
         </form>
 
         <p style={{ margin: '18px 0 0', textAlign: 'center', fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
-          New to A to Z Tour Guide?{' '}
+          {t('authNewUserPrompt')}{' '}
           <Link to="/register" style={{ color: 'var(--green-bright)', fontWeight: 700 }}>
-            Create an Account
+            {t('authCreateAccountLink')}
           </Link>
         </p>
       </div>
@@ -105,6 +107,7 @@ export function LoginPage() {
 }
 
 export function ForgotPasswordPage() {
+  const { t } = useLanguage();
   const [email, setEmail] = useState('');
   const [infoMsg, setInfoMsg] = useState('');
   const [error, setError] = useState('');
@@ -122,7 +125,7 @@ export function ForgotPasswordPage() {
       });
       setInfoMsg(
         res.message ||
-          'If an approved account matches that email, a verification code has been sent to your email address.'
+          t('authEmailRequestedFallback')
       );
     } catch (err) {
       setError(err.message);
@@ -135,22 +138,22 @@ export function ForgotPasswordPage() {
     <div className="container section" style={{ maxWidth: 520 }}>
       <div className="panel">
         <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 18 }}>
-          <BrandLogo size="lg" subtitle="Password Recovery" to={null} />
+          <BrandLogo size="lg" subtitle={t('authForgotSubtitle')} to={null} />
         </div>
-        <h1 style={{ margin: '0 0 6px', textAlign: 'center', fontSize: '1.55rem' }}>Forgot Password</h1>
+        <h1 style={{ margin: '0 0 6px', textAlign: 'center', fontSize: '1.55rem' }}>{t('authForgotTitle')}</h1>
         <p style={{ margin: '0 0 14px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.88rem' }}>
-          Enter your registered email address to receive a password reset verification code.
+          {t('authForgotDesc')}
         </p>
 
         <div className="alert alert-info" style={{ fontSize: '0.83rem', marginBottom: 14 }}>
-          <strong>Registered without an email (phone only)?</strong> Email password reset is unavailable without an email address. Please contact Platform Admin (<strong>Nilanpriya Dissanayaka</strong>) for an Admin-issued one-time reset token, then enter your phone number and token on{' '}
-          <Link to="/reset-password" style={{ color: 'var(--green-bright)', textDecoration: 'underline' }}>Reset Password</Link>.
+          <strong>{t('authPhoneOnlyResetNotePrefix')}</strong> {t('authPhoneOnlyResetNoteBody')}{' '}
+          <Link to="/reset-password" style={{ color: 'var(--green-bright)', textDecoration: 'underline' }}>{t('authResetPasswordLink')}</Link>.
         </div>
 
         {infoMsg && (
           <div className="alert alert-success">
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-              <MailCheck size={17} /> <strong>Verification Email Requested</strong>
+              <MailCheck size={17} /> <strong>{t('authEmailRequestedTitle')}</strong>
             </div>
             <div>{infoMsg}</div>
             <div style={{ marginTop: 12 }}>
@@ -158,7 +161,7 @@ export function ForgotPasswordPage() {
                 to={`/reset-password${email ? `?email=${encodeURIComponent(email)}` : ''}`}
                 className="btn btn-primary btn-sm"
               >
-                Continue to Reset Password
+                {t('authContinueToReset')}
               </Link>
             </div>
           </div>
@@ -167,7 +170,7 @@ export function ForgotPasswordPage() {
 
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div className="field">
-            <label>Registered Email Address *</label>
+            <label>{t('authRegisteredEmailRequired')}</label>
             <input
               type="email"
               className="input"
@@ -178,17 +181,17 @@ export function ForgotPasswordPage() {
             />
           </div>
           <button type="submit" className="btn btn-primary" disabled={submitting}>
-            <KeyRound size={15} /> {submitting ? 'Sending Verification Code...' : 'Send Verification Code'}
+            <KeyRound size={15} /> {submitting ? t('authSendingCode') : t('authSendCode')}
           </button>
           <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
             <Link to="/login" className="btn btn-secondary btn-sm">
-              Back to Login
+              {t('authBackToLogin')}
             </Link>
             <Link
               to={`/reset-password${email ? `?email=${encodeURIComponent(email)}` : ''}`}
               className="btn btn-secondary btn-sm"
             >
-              Already have a code?
+              {t('authAlreadyHaveCode')}
             </Link>
           </div>
         </form>
@@ -198,6 +201,7 @@ export function ForgotPasswordPage() {
 }
 
 export function ResetPasswordPage() {
+  const { t } = useLanguage();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const [email, setEmail] = useState(searchParams.get('email') || '');
@@ -211,7 +215,7 @@ export function ResetPasswordPage() {
     e.preventDefault();
     setError('');
     if (newPassword !== confirmPassword) {
-      setError('New password and confirmation password do not match.');
+      setError(t('authPasswordsMismatch'));
       return;
     }
     setSubmitting(true);
@@ -223,7 +227,7 @@ export function ResetPasswordPage() {
       navigate('/login?reset=success', {
         state: {
           email,
-          resetSuccessMessage: 'Password reset successful. Please log in with your new password.',
+          resetSuccessMessage: t('authPasswordResetSuccessMsg'),
         },
       });
     } catch (err) {
@@ -237,40 +241,40 @@ export function ResetPasswordPage() {
     <div className="container section" style={{ maxWidth: 520 }}>
       <div className="panel">
         <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 18 }}>
-          <BrandLogo size="lg" subtitle="Reset Password" to={null} />
+          <BrandLogo size="lg" subtitle={t('authResetSubtitle')} to={null} />
         </div>
-        <h1 style={{ margin: '0 0 6px', textAlign: 'center', fontSize: '1.55rem' }}>Reset Your Password</h1>
+        <h1 style={{ margin: '0 0 6px', textAlign: 'center', fontSize: '1.55rem' }}>{t('authResetTitle')}</h1>
         <p style={{ margin: '0 0 18px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.88rem' }}>
-          Enter your registered email or phone number, verification code/token, and your new password.
+          {t('authResetDesc')}
         </p>
 
         {error && <div className="alert alert-error">{error}</div>}
 
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div className="field">
-            <label>Registered Email Address or Phone Number *</label>
+            <label>{t('authEmailOrPhoneRequired')}</label>
             <input
               type="text"
               className="input"
-              placeholder="you@example.lk or +94 77 123 4567"
+              placeholder={t('authEmailOrPhonePlaceholder')}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
             />
           </div>
           <div className="field">
-            <label>Verification Code / Token *</label>
+            <label>{t('authTokenRequired')}</label>
             <input
               type="text"
               className="input"
-              placeholder="Enter 6-digit code or reset token"
+              placeholder={t('authTokenPlaceholder')}
               value={token}
               onChange={(e) => setToken(e.target.value)}
               required
             />
           </div>
           <div className="field">
-            <label>New Password (min 6 characters) *</label>
+            <label>{t('authNewPasswordRequired')}</label>
             <input
               type="password"
               minLength={6}
@@ -281,7 +285,7 @@ export function ResetPasswordPage() {
             />
           </div>
           <div className="field">
-            <label>Confirm New Password *</label>
+            <label>{t('authConfirmPasswordRequired')}</label>
             <input
               type="password"
               minLength={6}
@@ -292,14 +296,14 @@ export function ResetPasswordPage() {
             />
           </div>
           <button type="submit" className="btn btn-primary" disabled={submitting}>
-            <KeyRound size={15} /> {submitting ? 'Updating Password...' : 'Reset Password'}
+            <KeyRound size={15} /> {submitting ? t('authUpdatingPassword') : t('authResetPasswordLink')}
           </button>
           <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
             <Link to="/forgot-password" className="btn btn-secondary btn-sm">
-              Request New Code
+              {t('authSendCode')}
             </Link>
             <Link to="/login" className="btn btn-secondary btn-sm">
-              Back to Login
+              {t('authBackToLogin')}
             </Link>
           </div>
         </form>
@@ -319,6 +323,7 @@ const BUSINESS_TYPE_OPTIONS = [
 ];
 
 export function RegisterPage() {
+  const { t, tBusinessType, tStatus, tProvince, tDistrict } = useLanguage();
   const { register } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -369,12 +374,12 @@ export function RegisterPage() {
     if (!file) return;
     setError('');
     if (!['image/jpeg', 'image/jpg', 'image/png', 'image/webp'].includes(String(file.type || '').toLowerCase())) {
-      setError(`Photo ${slot}: Only JPG, JPEG, PNG, and WEBP images are allowed.`);
+      setError(`${t('photoLabelPrefix')} ${slot}: ${t('authPhotoInvalidType')}`);
       e.target.value = '';
       return;
     }
     if (file.size > 5 * 1024 * 1024) {
-      setError(`Photo ${slot}: Image size must be 5 MB or less.`);
+      setError(`${t('photoLabelPrefix')} ${slot}: ${t('authPhotoTooLarge')}`);
       e.target.value = '';
       return;
     }
@@ -450,16 +455,15 @@ export function RegisterPage() {
     <div className="container section" style={{ maxWidth: form.role === 'business_owner' ? 760 : 560 }}>
       <div className="panel">
         <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 18 }}>
-          <BrandLogo size="lg" subtitle="Join Sri Lanka's Tourism Network" to={null} />
+          <BrandLogo size="lg" subtitle={t('authRegisterSub')} to={null} />
         </div>
-        <h1 style={{ margin: '0 0 6px', textAlign: 'center', fontSize: '1.55rem' }}>Create Your Account</h1>
+        <h1 style={{ margin: '0 0 6px', textAlign: 'center', fontSize: '1.55rem' }}>{t('authCreateAccountHeading')}</h1>
         <p style={{ margin: '0 0 14px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.88rem' }}>
-          Register as a Sri Lankan Business Owner / Partner.
+          {t('authRegisterRoleNote')}
         </p>
 
         <div className="alert alert-info" style={{ fontSize: '0.84rem' }}>
-          <strong>Mandatory Admin Approval:</strong> All new registrations require approval by{' '}
-          <strong>Admin Nilanpriya Dissanayaka</strong> before you can log in.
+          <strong>{t('authMandatoryApprovalPrefix')}</strong> {t('authMandatoryApprovalBody')}
         </div>
 
         {error && <div className="alert alert-error">{error}</div>}
@@ -467,22 +471,22 @@ export function RegisterPage() {
         {pendingResult ? (
           <div>
             <div className="alert alert-success">
-              <strong>Registration Submitted — Status: {pendingResult.user?.status || 'PENDING'}</strong>
+              <strong>{t('authRegSubmittedPrefix')} {tStatus(pendingResult.user?.status || 'PENDING')}</strong>
               <p style={{ margin: '6px 0 0' }}>{pendingResult.message}</p>
             </div>
             <p style={{ fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
-              Account: <strong>{pendingResult.user?.email || pendingResult.user?.phone}</strong> ({pendingResult.user?.role?.replace('_', ' ')})
+              {t('authAccountLabel')}: <strong>{pendingResult.user?.email || pendingResult.user?.phone}</strong> ({t('businessOwnerLabel')})
             </p>
             {pendingResult.ownerProfile && (
               <div style={{ padding: 12, borderRadius: 10, background: 'var(--surface-subtle)', border: '1px solid var(--border-subtle)', fontSize: '0.84rem', marginBottom: 12 }}>
-                <div><strong>Business:</strong> {pendingResult.ownerProfile.business_name} ({pendingResult.ownerProfile.business_type})</div>
+                <div><strong>{t('authBusinessLabel')}:</strong> {pendingResult.ownerProfile.business_name} ({tBusinessType(pendingResult.ownerProfile.business_type)})</div>
                 <div style={{ color: 'var(--text-secondary)', marginTop: 4 }}>
-                  {pendingResult.ownerProfile.town}, {pendingResult.ownerProfile.ds_division}, {pendingResult.ownerProfile.district}, {pendingResult.ownerProfile.province}
+                  {[pendingResult.ownerProfile.town, pendingResult.ownerProfile.ds_division, pendingResult.ownerProfile.district ? tDistrict(pendingResult.ownerProfile.district) : '', pendingResult.ownerProfile.province ? tProvince(pendingResult.ownerProfile.province) : ''].filter(Boolean).join(', ')}
                 </div>
                 {[1, 2, 3].some((s) => pendingResult.ownerProfile[`profile_photo_${s}`]) && (
                   <div style={{ marginTop: 8 }}>
                     <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: 6 }}>
-                      Submitted Business Profile Photos (hidden until Admin review):
+                      {t('authSubmittedPhotosNote')}
                     </div>
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                       {[1, 2, 3].map((slot) => {
@@ -492,7 +496,7 @@ export function RegisterPage() {
                           <img
                             key={slot}
                             src={assetUrl(url)}
-                            alt={`Business Profile Photo ${slot}`}
+                            alt={`${t('photoLabelPrefix')} ${slot}`}
                             style={{ width: 72, height: 52, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--border-subtle)' }}
                           />
                         );
@@ -503,24 +507,24 @@ export function RegisterPage() {
               </div>
             )}
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 12 }}>
-              <Link to="/login" className="btn btn-primary btn-sm">Go to Login</Link>
-              <Link to="/" className="btn btn-secondary btn-sm">Back to Homepage</Link>
+              <Link to="/login" className="btn btn-primary btn-sm">{t('authGoToLogin')}</Link>
+              <Link to="/" className="btn btn-secondary btn-sm">{t('backToHomepage')}</Link>
             </div>
           </div>
         ) : (
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div className="field">
-            <label>Account Type</label>
+            <label>{t('authAccountTypeLabel')}</label>
             <div className="pill-tabs">
               <span className="pill-tab active" aria-current="true">
-                Business Owner / Partner
+                {t('businessOwnerLabel')}
               </span>
             </div>
           </div>
 
           <div className="form-grid">
             <div className="field">
-              <label>Full Name / Business Contact *</label>
+              <label>{t('authFullNameContactRequired')}</label>
               <input
                 className="input"
                 value={form.name}
@@ -529,31 +533,31 @@ export function RegisterPage() {
               />
             </div>
             <div className="field">
-              <label>Email Address (Optional)</label>
+              <label>{t('emailOptionalLabel')}</label>
               <input
                 type="email"
                 className="input"
-                placeholder="you@example.lk (optional)"
+                placeholder={t('emailOptionalPlaceholder')}
                 value={form.email}
                 onChange={(e) => setForm({ ...form, email: e.target.value })}
               />
             </div>
             <div className="field">
-              <label>Phone Number *</label>
+              <label>{t('phoneRequiredLabel')}</label>
               <input
                 type="tel"
                 className="input"
-                placeholder="+94 77 123 4567 or 077 123 4567"
+                placeholder={t('authPhoneExamplePlaceholder')}
                 value={form.phone}
                 onChange={(e) => setForm({ ...form, phone: e.target.value })}
                 required
               />
             </div>
             <div className="field">
-              <label>WhatsApp Number</label>
+              <label>{t('whatsappLabel')}</label>
               <input
                 className="input"
-                placeholder="+94 77 123 4567"
+                placeholder={t('phonePlaceholder')}
                 value={form.whatsapp}
                 onChange={(e) => setForm({ ...form, whatsapp: e.target.value })}
               />
@@ -561,7 +565,7 @@ export function RegisterPage() {
           </div>
 
           <div className="field">
-            <label>Password (min 6 characters) *</label>
+            <label>{t('authPasswordMin6Required')}</label>
             <input
               type="password"
               className="input"
@@ -586,22 +590,22 @@ export function RegisterPage() {
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--green-bright)', fontWeight: 700, fontSize: '0.96rem' }}>
-                <Building2 size={16} /> Business Profile Details
+                <Building2 size={16} /> {t('authBusinessProfileSection')}
               </div>
 
               <div className="form-grid">
                 <div className="field">
-                  <label>Business Name *</label>
+                  <label>{t('authBusinessNameRequired')}</label>
                   <input
                     className="input"
-                    placeholder="e.g., Serendib Tours & Fleet"
+                    placeholder={t('authBusinessNamePlaceholder')}
                     value={businessForm.business_name}
                     onChange={(e) => setBusinessForm({ ...businessForm, business_name: e.target.value })}
                     required
                   />
                 </div>
                 <div className="field">
-                  <label>Business Type *</label>
+                  <label>{t('authBusinessTypeRequired')}</label>
                   <select
                     className="select"
                     value={businessForm.business_type}
@@ -609,24 +613,24 @@ export function RegisterPage() {
                     required
                   >
                     {BUSINESS_TYPE_OPTIONS.map((opt) => (
-                      <option key={opt} value={opt}>{opt}</option>
+                      <option key={opt} value={opt}>{tBusinessType(opt)}</option>
                     ))}
                   </select>
                 </div>
                 <div className="field">
-                  <label>Business Registration Number (Optional)</label>
+                  <label>{t('authRegNumberOptional')}</label>
                   <input
                     className="input"
-                    placeholder="SLTDA / BR Registration No."
+                    placeholder={t('authRegNumberPlaceholder')}
                     value={businessForm.registration_number}
                     onChange={(e) => setBusinessForm({ ...businessForm, registration_number: e.target.value })}
                   />
                 </div>
                 <div className="field">
-                  <label>Business Address *</label>
+                  <label>{t('authBusinessAddressRequired')}</label>
                   <input
                     className="input"
-                    placeholder="Street address & landmark"
+                    placeholder={t('authBusinessAddressPlaceholder')}
                     value={businessForm.address}
                     onChange={(e) => setBusinessForm({ ...businessForm, address: e.target.value })}
                     required
@@ -635,7 +639,7 @@ export function RegisterPage() {
               </div>
 
               <div className="field">
-                <label style={{ marginBottom: 4 }}>Business Location (Sri Lanka) *</label>
+                <label style={{ marginBottom: 4 }}>{t('authBusinessLocRequired')}</label>
                 <LocationCascader
                   value={businessLoc}
                   onChange={setBusinessLoc}
@@ -647,11 +651,11 @@ export function RegisterPage() {
               </div>
 
               <div className="field">
-                <label>Business Description (Optional)</label>
+                <label>{t('authBusinessDescOptional')}</label>
                 <textarea
                   className="textarea"
                   rows={2}
-                  placeholder="Briefly describe your hospitality, vehicle rental, tour, or marketplace business..."
+                  placeholder={t('authBusinessDescPlaceholder')}
                   value={businessForm.business_description}
                   onChange={(e) => setBusinessForm({ ...businessForm, business_description: e.target.value })}
                 />
@@ -671,10 +675,10 @@ export function RegisterPage() {
               >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--green-bright)', fontWeight: 700, fontSize: '0.9rem' }}>
-                    <Camera size={15} /> Business Profile Photos (Optional — up to 3 photos)
+                    <Camera size={15} /> {t('authProfilePhotosOptional')}
                   </div>
                   <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                    JPG, JPEG, PNG, WEBP • Max 5 MB each • Reviewed by Admin before public display
+                    {t('authPhotoLimitsHint')}
                   </span>
                 </div>
 
@@ -694,7 +698,7 @@ export function RegisterPage() {
                           gap: 8,
                         }}
                       >
-                        <div style={{ fontSize: '0.82rem', fontWeight: 700 }}>Photo {slot}</div>
+                        <div style={{ fontSize: '0.82rem', fontWeight: 700 }}>{t('photoLabelPrefix')} {slot}</div>
                         <div
                           style={{
                             height: 100,
@@ -710,11 +714,11 @@ export function RegisterPage() {
                           {slotState?.preview ? (
                             <img
                               src={slotState.preview}
-                              alt={`Business Profile Photo ${slot} Preview`}
+                              alt={`${t('photoLabelPrefix')} ${slot}`}
                               style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                             />
                           ) : (
-                            <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>No photo selected</span>
+                            <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>{t('noPhotoSelected')}</span>
                           )}
                         </div>
                         <input
@@ -722,7 +726,7 @@ export function RegisterPage() {
                           accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
                           className="input"
                           style={{ fontSize: '0.76rem', padding: 6 }}
-                          aria-label={`Business Profile Photo ${slot}`}
+                          aria-label={`${t('photoLabelPrefix')} ${slot}`}
                           onChange={(e) => handleProfilePhotoChange(slot, e)}
                         />
                         {slotState?.preview && (
@@ -731,7 +735,7 @@ export function RegisterPage() {
                             className="btn btn-secondary btn-sm"
                             onClick={() => clearProfilePhoto(slot)}
                           >
-                            Remove Photo {slot}
+                            {t('removePhotoPrefix')} {slot}
                           </button>
                         )}
                       </div>
@@ -743,15 +747,15 @@ export function RegisterPage() {
           )}
 
           <button type="submit" className="btn btn-primary" disabled={submitting}>
-            <UserPlus size={16} /> {submitting ? 'Submitting Registration...' : 'Submit Registration for Admin Approval'}
+            <UserPlus size={16} /> {submitting ? t('authSubmittingRegistration') : t('authSubmitRegistrationBtn')}
           </button>
         </form>
         )}
 
         <p style={{ margin: '18px 0 0', textAlign: 'center', fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
-          Already registered?{' '}
+          {t('authAlreadyRegistered')}{' '}
           <Link to="/login" style={{ color: 'var(--green-bright)', fontWeight: 700 }}>
-            Login here
+            {t('authLoginHere')}
           </Link>
         </p>
       </div>

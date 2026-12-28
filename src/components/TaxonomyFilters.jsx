@@ -44,7 +44,7 @@ export function SubCategorySelect({
   required = false,
   valueKey = 'name', // 'name' | 'id'
 }) {
-  const { t } = useLanguage();
+  const { t, tSubCategory } = useLanguage();
   const resolvedLabel = label || t('subCategory');
   const resolvedAllLabel = allLabel || t('allSubCategories');
   const selectedCatObj = categories.find((c) => c.key === mainCategory);
@@ -72,7 +72,7 @@ export function SubCategorySelect({
         </option>
         {subCategories.map((sc) => (
           <option key={sc.id} value={valueKey === 'id' ? String(sc.id) : sc.name}>
-            {sc.name}
+            {tSubCategory(sc.name)}
           </option>
         ))}
       </select>
@@ -87,7 +87,7 @@ export function LanguageFilterGroup({
   label,
   mode = 'multi', // 'multi' (checkbox pills) | 'select' (single dropdown)
 }) {
-  const { t } = useLanguage();
+  const { t, tServiceLang } = useLanguage();
   const resolvedLabel = label || t('supportedLanguages');
   const activeSelected = Array.isArray(selected)
     ? selected.map((v) => String(v))
@@ -109,7 +109,7 @@ export function LanguageFilterGroup({
           <option value="">{t('allLanguages')}</option>
           {languages.map((lg) => (
             <option key={lg.id} value={lg.code}>
-              {lg.name}
+              {tServiceLang(lg.code || lg.name)}
             </option>
           ))}
         </select>
@@ -154,7 +154,7 @@ export function LanguageFilterGroup({
               aria-pressed={isChecked}
               data-testid={`lang-pill-${lg.code}`}
             >
-              {lg.name}
+              {tServiceLang(lg.code || lg.name)}
             </button>
           );
         })}

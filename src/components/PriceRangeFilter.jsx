@@ -18,7 +18,7 @@ export function formatRs(amount) {
 }
 
 export function PriceRangeFilter({ minPrice = '', maxPrice = '', onChange }) {
-  const { t } = useLanguage();
+  const { t, tRs } = useLanguage();
   const tierLabels = {
     budget: t('tierBudget'),
     moderate: t('tierModerate'),
@@ -40,8 +40,8 @@ export function PriceRangeFilter({ minPrice = '', maxPrice = '', onChange }) {
   const widthPct = Math.max(0, ((sliderMax - sliderMin) / span) * 100);
 
   const selectedDisplay = isActive
-    ? `${formatRs(numericMin)} – ${hasMax ? formatRs(numericMax) : formatRs(PRICE_SLIDER_MAX)}`
-    : `${t('allPrices')} (${formatRs(PRICE_SLIDER_MIN)} – ${formatRs(PRICE_SLIDER_MAX)})`;
+    ? `${tRs(numericMin)} – ${hasMax ? tRs(numericMax) : tRs(PRICE_SLIDER_MAX)}`
+    : `${t('allPrices')} (${tRs(PRICE_SLIDER_MIN)} – ${tRs(PRICE_SLIDER_MAX)})`;
 
   const applyRange = (nextMin, nextMax) => {
     onChange?.({
@@ -100,18 +100,21 @@ export function PriceRangeFilter({ minPrice = '', maxPrice = '', onChange }) {
         >
           {t('allBudgets')}
         </button>
-        {BUDGET_PRESETS.map((preset) => (
-          <button
-            key={preset.key}
-            type="button"
-            className={`pill-tab ${activePresetKey === preset.key ? 'active' : ''}`}
-            title={preset.hint}
-            data-testid={`budget-preset-${preset.key}`}
-            onClick={() => applyRange(preset.min, preset.max)}
-          >
-            {tierLabels[preset.key] || preset.label} ({preset.hint})
-          </button>
-        ))}
+        {BUDGET_PRESETS.map((preset) => {
+          const localizedHint = `${tRs(preset.min)} – ${tRs(preset.max)}`;
+          return (
+            <button
+              key={preset.key}
+              type="button"
+              className={`pill-tab ${activePresetKey === preset.key ? 'active' : ''}`}
+              title={localizedHint}
+              data-testid={`budget-preset-${preset.key}`}
+              onClick={() => applyRange(preset.min, preset.max)}
+            >
+              {tierLabels[preset.key] || preset.label} ({localizedHint})
+            </button>
+          );
+        })}
       </div>
 
       <div className="price-slider-row">
@@ -123,7 +126,7 @@ export function PriceRangeFilter({ minPrice = '', maxPrice = '', onChange }) {
           />
           <input
             type="range"
-            aria-label="Minimum price slider in Rs."
+            aria-label={t('minPriceSliderAria')}
             data-testid="price-slider-min"
             className="price-range-input"
             style={{ zIndex: sliderMin >= PRICE_SLIDER_MAX - PRICE_SLIDER_STEP ? 4 : 2 }}
@@ -135,7 +138,7 @@ export function PriceRangeFilter({ minPrice = '', maxPrice = '', onChange }) {
           />
           <input
             type="range"
-            aria-label="Maximum price slider in Rs."
+            aria-label={t('maxPriceSliderAria')}
             data-testid="price-slider-max"
             className="price-range-input"
             style={{ zIndex: 3 }}

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { assetUrl } from '../lib/api';
+import { useLanguage } from '../context/LanguageContext';
 
 export const HERO_SLIDE_INTERVAL_MS = 4500;
 export const HERO_SLIDE_TRANSITION_MS = 850;
@@ -84,11 +85,12 @@ export function HeroBackgroundSlideshow({ activeIndex, onSelectSlide }) {
 }
 
 export function HeroSlideIndicators({ activeIndex, onSelectSlide }) {
+  const { t } = useLanguage();
   return (
     <div
       className="hero-slide-dots"
       role="tablist"
-      aria-label="Hero background scenery slides"
+      aria-label={t('heroSlidesAria')}
       data-testid="hero-slide-dots"
     >
       {HERO_SLIDES.map((slide, idx) => {
@@ -99,7 +101,7 @@ export function HeroSlideIndicators({ activeIndex, onSelectSlide }) {
             type="button"
             role="tab"
             aria-selected={isActive}
-            aria-label={`Show Sri Lanka scenery ${idx + 1}: ${slide.label}`}
+            aria-label={`${t('heroSlideAction')} ${idx + 1}: ${slide.label}`}
             className={`hero-slide-dot ${isActive ? 'is-active' : ''}`}
             onClick={() => onSelectSlide(idx)}
           />

@@ -124,7 +124,7 @@ export function Navbar() {
       <div className="container header-inner">
         <BrandLogo />
 
-        <nav className="nav-links" aria-label="Main navigation">
+        <nav className="nav-links" aria-label={t('navMainAria')}>
           {NAV_ITEMS.map((item) => (
             <NavLink
               key={item.to}
@@ -183,7 +183,7 @@ export function Navbar() {
                   setNotifOpen(next);
                   if (next) loadNotifications();
                 }}
-                aria-label={`Notifications (${unreadCount} unread)`}
+                aria-label={`${t('navNotificationsAria')} (${unreadCount} ${t('navUnread')})`}
                 aria-expanded={notifOpen}
               >
                 <Bell size={16} />
@@ -191,17 +191,17 @@ export function Navbar() {
               </button>
 
               {notifOpen && (
-                <div className="notif-dropdown" role="region" aria-label="Notifications">
+                <div className="notif-dropdown" role="region" aria-label={t('navNotificationsAria')}>
                   <div className="notif-head">
-                    <strong>Notifications {unreadCount > 0 ? `(${unreadCount})` : ''}</strong>
+                    <strong>{t('navNotifications')} {unreadCount > 0 ? `(${unreadCount})` : ''}</strong>
                     {unreadCount > 0 && (
                       <button type="button" className="btn btn-secondary btn-sm" onClick={markAllRead}>
-                        <CheckCheck size={13} /> Mark all read
+                        <CheckCheck size={13} /> {t('navMarkAllRead')}
                       </button>
                     )}
                   </div>
                   {notifications.length === 0 ? (
-                    <div className="notif-empty">You are all caught up — no notifications yet.</div>
+                    <div className="notif-empty">{t('navNotificationsEmpty')}</div>
                   ) : (
                     <div className="notif-list">
                       {notifications.map((n) => (
@@ -222,8 +222,8 @@ export function Navbar() {
                             <button
                               type="button"
                               className="notif-mark-btn"
-                              title="Mark as read"
-                              aria-label="Mark notification as read"
+                              title={t('navMarkAsRead')}
+                              aria-label={t('navMarkAsRead')}
                               onClick={(e) => {
                                 e.stopPropagation();
                                 markRead(n.id);
@@ -245,7 +245,7 @@ export function Navbar() {
             type="button"
             className="mobile-menu-btn"
             onClick={() => setOpen((v) => !v)}
-            aria-label="Toggle mobile menu"
+            aria-label={t('navToggleMenu')}
           >
             {open ? <X size={20} /> : <Menu size={20} />}
             <span>{t('navMenu')}</span>
@@ -271,7 +271,7 @@ export function Navbar() {
           {user ? (
             <>
               <Link to={dashboardPath} onClick={() => setOpen(false)} className="btn btn-primary btn-sm">
-                {t('navDashboard')} ({user.role.replace('_', ' ')})
+                {user.role === 'admin' ? t('navAdmin') : user.role === 'business_owner' ? t('navOwnerHub') : t('navMyTrips')}
               </Link>
               <button type="button" onClick={handleLogout} className="btn btn-secondary btn-sm">
                 {t('navLogout')}

@@ -116,7 +116,7 @@ export function SearchPage({ onEnquire, onBook }) {
         .catch((err) => {
           if (!active || err?.name === 'AbortError') return;
           setListings([]);
-          setFetchError(err.message || 'Unable to load filtered listings.');
+          setFetchError(err.message || t('searchLoadError'));
         })
         .finally(() => {
           if (active) setLoading(false);

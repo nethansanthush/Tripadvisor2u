@@ -22,19 +22,19 @@ import {
 } from '../components/TaxonomyFilters';
 
 const POPULAR_DESTINATIONS = [
-  { name: 'Nugegoda & Kotte', province: 'Western', district: 'Colombo', ds_division: 'Sri Jayawardenepura Kotte', town: 'Nugegoda', tag: 'Wetland Retreats & Dining' },
-  { name: 'Colombo City', province: 'Western', district: 'Colombo', ds_division: 'Colombo', town: '', tag: 'Executive Stays & Heritage' },
-  { name: 'Galle Fort', province: 'Southern', district: 'Galle', ds_division: 'Galle', town: 'Fort', tag: 'Dutch Ramparts & Villas' },
-  { name: 'Ella Highlands', province: 'Uva', district: 'Badulla', ds_division: 'Ella', town: '', tag: 'Nine Arch & Misty Tea' },
-  { name: 'Sigiriya & Dambulla', province: 'Central', district: 'Matale', ds_division: 'Dambulla', town: '', tag: 'UNESCO Rock Fortress' },
-  { name: 'Kandy Royal City', province: 'Central', district: 'Kandy', ds_division: 'Kandy', town: 'Kandy', tag: 'Temple of the Tooth' },
-  { name: 'Yala & Mirissa', province: 'Southern', district: '', ds_division: '', town: '', tag: 'Leopard Safaris & Whales' },
-  { name: 'Nuwara Eliya', province: 'Central', district: 'Nuwara Eliya', ds_division: 'Nuwara Eliya', town: '', tag: 'Tea Estates & Cool Hills' },
+  { key: 'nugegoda', province: 'Western', district: 'Colombo', ds_division: 'Sri Jayawardenepura Kotte', town: 'Nugegoda' },
+  { key: 'colombo', province: 'Western', district: 'Colombo', ds_division: 'Colombo', town: '' },
+  { key: 'galle', province: 'Southern', district: 'Galle', ds_division: 'Galle', town: 'Fort' },
+  { key: 'ella', province: 'Uva', district: 'Badulla', ds_division: 'Ella', town: '' },
+  { key: 'sigiriya', province: 'Central', district: 'Matale', ds_division: 'Dambulla', town: '' },
+  { key: 'kandy', province: 'Central', district: 'Kandy', ds_division: 'Kandy', town: 'Kandy' },
+  { key: 'yala', province: 'Southern', district: '', ds_division: '', town: '' },
+  { key: 'nuwara', province: 'Central', district: 'Nuwara Eliya', ds_division: 'Nuwara Eliya', town: '' },
 ];
 
 export function HomePage({ onEnquire, onBook }) {
   const navigate = useNavigate();
-  const { t } = useLanguage();
+  const { t, tRs, tProvince, tDistrict, tSubCategory, tBusinessType } = useLanguage();
   const { categories } = useTaxonomy();
   const tierLabels = {
     budget: t('tierBudget'),
@@ -202,11 +202,14 @@ export function HomePage({ onEnquire, onBook }) {
                     onChange={(e) => setBudgetPreset(e.target.value)}
                   >
                     <option value="">{t('heroAnyBudget')}</option>
-                    {BUDGET_PRESETS.map((b) => (
-                      <option key={b.key} value={b.key}>
-                        {tierLabels[b.key] || b.label} ({b.hint})
-                      </option>
-                    ))}
+                    {BUDGET_PRESETS.map((b) => {
+                      const localizedHint = `${tRs(b.min)} – ${tRs(b.max)}`;
+                      return (
+                        <option key={b.key} value={b.key}>
+                          {tierLabels[b.key] || b.label} ({localizedHint})
+                        </option>
+                      );
+                    })}
                   </select>
                 </div>
               </div>
@@ -254,16 +257,16 @@ export function HomePage({ onEnquire, onBook }) {
 
             return (
               <Link
-                key={d.name}
+                key={d.key}
                 to={`/search?${p.toString()}`}
                 className="panel"
                 style={{ padding: 16, transition: 'border-color 0.2s, box-shadow 0.2s', display: 'flex', flexDirection: 'column', gap: 4 }}
               >
                 <span style={{ fontSize: '0.72rem', color: 'var(--green-bright)', fontWeight: 700, textTransform: 'uppercase' }}>
-                  {d.province}
+                  {tProvince(d.province)}
                 </span>
-                <strong style={{ fontSize: '1.02rem' }}>{d.name}</strong>
-                <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>{d.tag}</span>
+                <strong style={{ fontSize: '1.02rem' }}>{t(`dest_${d.key}_name`)}</strong>
+                <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>{t(`dest_${d.key}_tag`)}</span>
               </Link>
             );
           })}
@@ -286,8 +289,8 @@ export function HomePage({ onEnquire, onBook }) {
           <div className="grid-cards">
             {validFeaturedPartners.map((partner) => {
               const locParts = [
-                partner.province,
-                partner.district,
+                tProvince(partner.province),
+                tDistrict(partner.district),
                 partner.ds_division,
                 partner.town,
               ].filter(Boolean);
@@ -304,7 +307,7 @@ export function HomePage({ onEnquire, onBook }) {
                       </span>
                       {partner.business_type && (
                         <span className="badge" style={{ fontSize: '0.7rem' }}>
-                          {partner.business_type}
+                          {tBusinessType(partner.business_type)}
                         </span>
                       )}
                     </div>
@@ -357,7 +360,7 @@ export function HomePage({ onEnquire, onBook }) {
                             <button
                               type="button"
                               className="photo-trigger-btn"
-                              aria-label={`View ${partner.business_name} profile photo ${idx + 1}`}
+                              aria-label={`${t('viewPhotosFor')} ${partner.business_name} ${t('viewProfilePhoto')} ${idx + 1}`}
                               onClick={() =>
                                 setPartnerLightbox({
                                   open: true,
@@ -418,7 +421,7 @@ export function HomePage({ onEnquire, onBook }) {
         <div className="pill-tabs" style={{ marginBottom: 16 }}>
           {TRANSPORT_TYPES.map((tt) => (
             <Link key={tt} to={`/transport?type=${encodeURIComponent(tt)}`} className="pill-tab">
-              {tt}
+              {tSubCategory(tt)}
             </Link>
           ))}
         </div>
@@ -440,7 +443,7 @@ export function HomePage({ onEnquire, onBook }) {
 
       {renderSection(t('toursSectionTitle'), t('toursSectionSub'), '/tours', byCategory('tours'))}
       {renderSection(t('dealsSectionTitle'), t('dealsSectionSub'), '/deals', deals, <Sparkles size={20} color="#d97706" />)}
-      {renderSection(t('sortFeatured'), t('popularDestinationsSub'), '/search?sort=rating', highlyRated, <Star size={20} color="#d97706" />)}
+      {renderSection(t('highlyRatedTitle'), t('highlyRatedSub'), '/search?sort=rating', highlyRated, <Star size={20} color="#d97706" />)}
 
       <PhotoLightbox
         images={partnerLightbox.images}

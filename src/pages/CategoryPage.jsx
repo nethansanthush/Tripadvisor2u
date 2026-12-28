@@ -12,7 +12,7 @@ import {
 import { useLanguage } from '../context/LanguageContext';
 
 export function CategoryPage({ categoryKey, onEnquire, onBook }) {
-  const { t, tCat } = useLanguage();
+  const { t, tCat, tAdType } = useLanguage();
   const { categories, languages: availableLanguages } = useTaxonomy();
   const baseMeta = CATEGORY_META[categoryKey] || CATEGORY_META.hotels;
   const meta = tCat(categoryKey) || baseMeta;
@@ -113,7 +113,7 @@ export function CategoryPage({ categoryKey, onEnquire, onBook }) {
             <label>{t('keywordWithin')} {meta.label}</label>
             <input
               className="input"
-              placeholder={`Search ${meta.label.toLowerCase()} by name, GS division, or feature...`}
+              placeholder={t('categorySearchPlaceholderPrefix')}
               value={q}
               onChange={(e) => setQ(e.target.value)}
             />
@@ -148,20 +148,20 @@ export function CategoryPage({ categoryKey, onEnquire, onBook }) {
       {categoryKey === 'deals' && ads.length > 0 && (
         <div style={{ marginBottom: 24 }}>
           <h2 className="section-title" style={{ fontSize: '1.2rem', marginBottom: 12 }}>
-            Admin-Approved Promotional Campaigns & Banners
+            {t('dealsPromoHeading')}
           </h2>
           <div className="grid-cards">
             {ads.map((ad) => (
               <div key={ad.id} className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-                  <span className="badge badge-green">{ad.ad_type}</span>
+                  <span className="badge badge-green">{tAdType(ad.ad_type)}</span>
                   {ad.discount_text && <span className="badge badge-amber">{ad.discount_text}</span>}
                 </div>
                 <h3 style={{ margin: 0 }}>{ad.title}</h3>
                 <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '0.88rem' }}>{ad.description}</p>
                 {ad.listing_id && (
                   <Link to={`/listing/${ad.listing_id}`} className="btn btn-primary btn-sm" style={{ alignSelf: 'flex-start', marginTop: 6 }}>
-                    View Deal Listing
+                    {t('viewDealListing')}
                   </Link>
                 )}
               </div>

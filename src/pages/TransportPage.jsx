@@ -9,7 +9,7 @@ import { useTaxonomy, LanguageFilterGroup } from '../components/TaxonomyFilters'
 import { useLanguage } from '../context/LanguageContext';
 
 export function TransportPage({ onEnquire, onBook }) {
-  const { t } = useLanguage();
+  const { t, tSubCategory } = useLanguage();
   const { categories, languages: availableLanguages } = useTaxonomy();
   const [searchParams, setSearchParams] = useSearchParams();
   const initialType = searchParams.get('sub_category') || searchParams.get('type') || 'all';
@@ -81,7 +81,7 @@ export function TransportPage({ onEnquire, onBook }) {
       <div className="section-head">
         <div>
           <span className="badge badge-green" style={{ marginBottom: 8 }}>
-            <Car size={13} /> {t('cat_transport_label')}
+            <Car size={13} /> {t('transportHubBadge')}
           </span>
           <h1 className="section-title" style={{ fontSize: '1.85rem' }}>
             {t('transportHubTitle')}
@@ -120,7 +120,7 @@ export function TransportPage({ onEnquire, onBook }) {
             className={`pill-tab ${selectedType === type ? 'active' : ''}`}
             onClick={() => chooseType(type)}
           >
-            {type}
+            {tSubCategory(type)}
           </button>
         ))}
       </div>

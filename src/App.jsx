@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
-import { LanguageProvider } from './context/LanguageContext';
+import { LanguageProvider, useLanguage } from './context/LanguageContext';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
 import { MobileBottomNav } from './components/MobileBottomNav';
@@ -20,53 +20,57 @@ import { ProductDetailPage } from './pages/ProductDetailPage';
 import { ShopDetailPage } from './pages/ShopDetailPage';
 import { InstallPage } from './pages/InstallPage';
 
-const ROUTE_TITLES = [
-  { path: '/hotels', title: 'Sri Lankan Hotels & Boutique Retreats — A to Z Tour Guide' },
-  { path: '/restaurants', title: 'Sri Lankan Restaurants & Culinary Spots — A to Z Tour Guide' },
-  { path: '/things-to-do', title: 'Things to Do Across Sri Lanka — A to Z Tour Guide' },
-  { path: '/attractions', title: 'Attractions & Heritage Places — A to Z Tour Guide' },
-  { path: '/transport', title: 'Islandwide Transport & Rentals — A to Z Tour Guide' },
-  { path: '/tours', title: 'Curated Sri Lanka Tour Packages — A to Z Tour Guide' },
-  { path: '/deals', title: 'Special Deals & Seasonal Promotions — A to Z Tour Guide' },
-  { path: '/marketplace/product/', title: 'Marketplace Product — A to Z Tour Guide', prefix: true },
-  { path: '/marketplace/shop/', title: 'Marketplace Shop — A to Z Tour Guide', prefix: true },
-  { path: '/marketplace', title: 'Sri Lanka Marketplace & Shops — A to Z Tour Guide' },
-  { path: '/search', title: 'Search Sri Lanka Places & Services — A to Z Tour Guide' },
-  { path: '/listing/', title: 'Listing Details — A to Z Tour Guide', prefix: true },
-  { path: '/login', title: 'Login — A to Z Tour Guide' },
-  { path: '/register', title: 'Register Account — A to Z Tour Guide' },
-  { path: '/forgot-password', title: 'Forgot Password — A to Z Tour Guide' },
-  { path: '/reset-password', title: 'Reset Password — A to Z Tour Guide' },
-  { path: '/dashboard/customer', title: 'Customer Dashboard — A to Z Tour Guide' },
-  { path: '/dashboard/owner', title: 'Business Owner Dashboard — A to Z Tour Guide' },
-  { path: '/admin', title: 'Platform Admin Dashboard — A to Z Tour Guide' },
-  { path: '/dashboard/admin', title: 'Platform Admin Dashboard — A to Z Tour Guide' },
-  { path: '/install', title: 'Install A to Z Tour Guide — A to Z Tour Guide' },
-  { path: '/', title: 'A to Z Tour Guide — Sri Lanka Hotels, Tours, Transport & Island Wonders' },
+const ROUTE_TITLE_KEYS = [
+  { path: '/hotels', key: 'cat_hotels_title' },
+  { path: '/restaurants', key: 'cat_restaurants_title' },
+  { path: '/things-to-do', key: 'cat_thingsToDo_title' },
+  { path: '/attractions', key: 'cat_attractions_title' },
+  { path: '/transport', key: 'cat_transport_title' },
+  { path: '/tours', key: 'cat_tours_title' },
+  { path: '/deals', key: 'cat_deals_title' },
+  { path: '/marketplace/product/', key: 'marketplaceProductSub', prefix: true },
+  { path: '/marketplace/shop/', key: 'verifiedShopStorefront', prefix: true },
+  { path: '/marketplace', key: 'marketTitle' },
+  { path: '/search', key: 'searchPageTitle' },
+  { path: '/listing/', key: 'verifiedListingDetails', prefix: true },
+  { path: '/login', key: 'authLoginTitle' },
+  { path: '/register', key: 'authRegisterTitle' },
+  { path: '/forgot-password', key: 'authForgotTitle' },
+  { path: '/reset-password', key: 'authResetTitle' },
+  { path: '/dashboard/customer', key: 'customerDashSubtitle' },
+  { path: '/dashboard/owner', key: 'ownerHubSubtitle' },
+  { path: '/admin', key: 'navAdmin' },
+  { path: '/dashboard/admin', key: 'navAdmin' },
+  { path: '/install', key: 'installTitle' },
+  { path: '/', key: 'brandSubtitle' },
 ];
 
 function RouteMetaManager() {
   const { pathname } = useLocation();
+  const { t, language } = useLanguage();
 
   useEffect(() => {
     const matched =
-      ROUTE_TITLES.find((r) => (r.prefix ? pathname.startsWith(r.path) : pathname === r.path)) ||
-      ROUTE_TITLES[ROUTE_TITLES.length - 1];
-    document.title = matched.title;
+      ROUTE_TITLE_KEYS.find((r) => (r.prefix ? pathname.startsWith(r.path) : pathname === r.path)) ||
+      ROUTE_TITLE_KEYS[ROUTE_TITLE_KEYS.length - 1];
+    const resolvedTitle = matched.path === '/'
+      ? `${t('siteName')} — ${t('heroHeadline')}`
+      : `${t(matched.key)} — ${t('siteName')}`;
+    document.title = resolvedTitle;
 
     const canonicalHref = `https://atoztourguide.com${pathname === '/' ? '/' : pathname}`;
     const canonicalLink = document.querySelector('link[rel="canonical"]');
     if (canonicalLink) canonicalLink.setAttribute('href', canonicalHref);
 
     const ogTitle = document.querySelector('meta[property="og:title"]');
-    if (ogTitle) ogTitle.setAttribute('content', matched.title);
+    if (ogTitle) ogTitle.setAttribute('content', resolvedTitle);
 
     const ogUrl = document.querySelector('meta[property="og:url"]');
     if (ogUrl) ogUrl.setAttribute('content', canonicalHref);
 
     const twitterTitle = document.querySelector('meta[name="twitter:title"]');
-    if (twitterTitle) twitterTitle.setAttribute('content', matched.title);
-  }, [pathname]);
+    if (twitterTitle) twitterTitle.setAttribute('content', resolvedTitle);
+  }, [pathname, language, t]);
 
   return null;
 }

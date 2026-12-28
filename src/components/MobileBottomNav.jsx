@@ -16,7 +16,7 @@ export function MobileBottomNav() {
     : '/login';
 
   return (
-    <nav className="mobile-bottom-nav" aria-label="Mobile quick navigation">
+    <nav className="mobile-bottom-nav" aria-label={t('navMobileAria')}>
       <NavLink to="/" end className={({ isActive }) => `mobile-bottom-item ${isActive ? 'active' : ''}`}>
         <Home size={18} />
         <span>{t('navHome')}</span>

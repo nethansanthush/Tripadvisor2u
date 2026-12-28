@@ -4,9 +4,11 @@ import { X, MessageCircle, Send } from 'lucide-react';
 import { apiRequest, buildWhatsAppUrl, formatLkr } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { BrandLogo } from './BrandLogo';
+import { useLanguage } from '../context/LanguageContext';
 
 export function ProductEnquiryModal({ product, onClose }) {
   const { user } = useAuth();
+  const { t, tPrice } = useLanguage();
   const [form, setForm] = useState({
     customer_name: user?.name || '',
     customer_email: user?.email || '',
@@ -43,21 +45,21 @@ export function ProductEnquiryModal({ product, onClose }) {
     <div className="modal-backdrop" role="dialog" aria-modal="true">
       <div className="modal-box">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-          <BrandLogo subtitle="Marketplace Enquiry" to={null} />
-          <button type="button" className="btn btn-secondary btn-sm" onClick={onClose} aria-label="Close modal">
+          <BrandLogo subtitle={t('marketplaceEnquirySub')} to={null} />
+          <button type="button" className="btn btn-secondary btn-sm" onClick={onClose} aria-label={t('closeModal')}>
             <X size={16} />
           </button>
         </div>
 
         <h3 style={{ margin: '0 0 4px' }}>{product.name}</h3>
         <p style={{ margin: '0 0 14px', fontSize: '0.85rem', color: 'var(--green-bright)', fontWeight: 700 }}>
-          {formatLkr(product.price_lkr, product.price_unit)} • {product.shop_name || 'Verified Seller'}
+          {tPrice(product.price_lkr, product.price_unit)} • {product.shop_name || t('verifiedSellerFallback')}
         </p>
 
         {saved ? (
           <div>
             <div className="alert alert-success">
-              Product Enquiry #{saved.id} sent to the seller and saved! You can follow up on WhatsApp below.
+              {t('productEnquirySavedPrefix')}{saved.id} {t('productEnquirySavedSuffix')}
             </div>
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
               <a
@@ -69,15 +71,15 @@ export function ProductEnquiryModal({ product, onClose }) {
                 rel="noopener noreferrer"
                 className="btn btn-whatsapp"
               >
-                <MessageCircle size={16} /> Message Seller on WhatsApp
+                <MessageCircle size={16} /> {t('messageSellerWhatsapp')}
               </a>
               {user && (
                 <Link to="/dashboard/customer" className="btn btn-primary" onClick={onClose}>
-                  View in Customer Dashboard
+                  {t('viewInCustomerDash')}
                 </Link>
               )}
               <button type="button" className="btn btn-secondary" onClick={onClose}>
-                Done
+                {t('doneBtn')}
               </button>
             </div>
           </div>
@@ -86,7 +88,7 @@ export function ProductEnquiryModal({ product, onClose }) {
             {error && <div className="alert alert-error">{error}</div>}
             <div className="form-grid">
               <div className="field">
-                <label>Full Name *</label>
+                <label>{t('fullNameRequired')}</label>
                 <input
                   className="input"
                   value={form.customer_name}
@@ -95,7 +97,7 @@ export function ProductEnquiryModal({ product, onClose }) {
                 />
               </div>
               <div className="field">
-                <label>Email *</label>
+                <label>{t('emailRequiredLabel')}</label>
                 <input
                   type="email"
                   className="input"
@@ -105,26 +107,26 @@ export function ProductEnquiryModal({ product, onClose }) {
                 />
               </div>
               <div className="field">
-                <label>Phone Number *</label>
+                <label>{t('phoneRequiredLabel')}</label>
                 <input
                   className="input"
-                  placeholder="+94 77 123 4567"
+                  placeholder={t('phonePlaceholder')}
                   value={form.customer_phone}
                   onChange={(e) => setForm({ ...form, customer_phone: e.target.value })}
                   required
                 />
               </div>
               <div className="field">
-                <label>WhatsApp Number</label>
+                <label>{t('whatsappLabel')}</label>
                 <input
                   className="input"
-                  placeholder="+94 77 123 4567"
+                  placeholder={t('phonePlaceholder')}
                   value={form.customer_whatsapp}
                   onChange={(e) => setForm({ ...form, customer_whatsapp: e.target.value })}
                 />
               </div>
               <div className="field">
-                <label>Quantity Requested *</label>
+                <label>{t('quantityRequestedRequired')}</label>
                 <input
                   type="number"
                   min={1}
@@ -137,10 +139,10 @@ export function ProductEnquiryModal({ product, onClose }) {
             </div>
 
             <div className="field">
-              <label>Message to Seller *</label>
+              <label>{t('messageToSellerRequired')}</label>
               <textarea
                 className="textarea"
-                placeholder="Ask about delivery options, gift packaging, bulk pricing, or shop pickup..."
+                placeholder={t('productEnquiryMsgPlaceholder')}
                 value={form.message}
                 onChange={(e) => setForm({ ...form, message: e.target.value })}
                 required
@@ -153,15 +155,15 @@ export function ProductEnquiryModal({ product, onClose }) {
                 checked={form.whatsapp_consent}
                 onChange={(e) => setForm({ ...form, whatsapp_consent: e.target.checked })}
               />
-              I give permission for the seller/admin to contact me via WhatsApp regarding this product enquiry.
+              {t('whatsappConsentProductEnquiry')}
             </label>
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
               <button type="button" className="btn btn-secondary" onClick={onClose}>
-                Cancel
+                {t('cancelBtn')}
               </button>
               <button type="submit" className="btn btn-primary" disabled={submitting}>
-                <Send size={15} /> {submitting ? 'Sending...' : 'Send Enquiry'}
+                <Send size={15} /> {submitting ? t('sendingBtn') : t('submitEnquiryBtn')}
               </button>
             </div>
           </form>

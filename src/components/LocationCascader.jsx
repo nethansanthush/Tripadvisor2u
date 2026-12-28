@@ -28,7 +28,7 @@ export function LocationCascader({
   compact = false,
   required = false,
 }) {
-  const { t } = useLanguage();
+  const { t, tProvince, tDistrict } = useLanguage();
   const [tree, setTree] = useState(cachedLocationsTree);
   const [districtExtraDs, setDistrictExtraDs] = useState([]);
   const [gsDivisions, setGsDivisions] = useState([]);
@@ -235,11 +235,11 @@ export function LocationCascader({
         >
           <option value="">{t('allProvinces')}</option>
           {hasLegacyProvince && (
-            <option value={value.province}>{value.province} (Legacy)</option>
+            <option value={value.province}>{tProvince(value.province)} ({t('legacyTag')})</option>
           )}
           {provinces.map((p) => (
             <option key={p.name} value={p.name}>
-              {p.name}
+              {tProvince(p.name)}
             </option>
           ))}
         </select>
@@ -258,11 +258,11 @@ export function LocationCascader({
         >
           <option value="">{value.province ? t('allDistricts') : t('selectProvinceFirst')}</option>
           {hasLegacyDistrict && (
-            <option value={value.district}>{value.district} (Legacy)</option>
+            <option value={value.district}>{tDistrict(value.district)} ({t('legacyTag')})</option>
           )}
           {districts.map((d) => (
             <option key={d.name} value={d.name}>
-              {d.name}
+              {tDistrict(d.name)}
             </option>
           ))}
         </select>
@@ -283,7 +283,7 @@ export function LocationCascader({
             >
               <option value="">{value.district ? t('allDsDivisions') : t('selectDistrictFirst')}</option>
               {hasLegacyDs && (
-                <option value={value.ds_division}>{value.ds_division} (Legacy)</option>
+                <option value={value.ds_division}>{value.ds_division} ({t('legacyTag')})</option>
               )}
               {mergedDsNames.map((dsName) => (
                 <option key={dsName} value={dsName}>
@@ -295,22 +295,22 @@ export function LocationCascader({
 
           {selectionMode === 'town' ? (
             <div className="field" style={{ minWidth: 0 }}>
-              <label>Town / Area {required && '*'}</label>
+              <label>{t('townAreaSelectLabel')} {required && '*'}</label>
               <select
                 className="select"
                 value={finalValue}
                 onChange={(e) => updateField('town', e.target.value)}
                 disabled={!value.ds_division}
                 required={required}
-                aria-label="Town or Area"
+                aria-label={t('townAreaSelectLabel')}
               >
-                <option value="">{value.ds_division ? 'All Towns / Areas' : 'Select DS Division first'}</option>
+                <option value="">{value.ds_division ? t('allTownsAreas') : t('selectDsFirst')}</option>
                 {hasLegacyTown && (
-                  <option value={value.town}>{value.town} (Legacy)</option>
+                  <option value={value.town}>{value.town} ({t('legacyTag')})</option>
                 )}
-                {legacyTowns.map((t) => (
-                  <option key={t} value={t}>
-                    {t}
+                {legacyTowns.map((tName) => (
+                  <option key={tName} value={tName}>
+                    {tName}
                   </option>
                 ))}
               </select>
@@ -352,7 +352,7 @@ export function LocationCascader({
               </select>
               {selectionMode === 'record' && value.town && !value.gn_division_id && (
                 <small style={{ color: 'var(--text-muted)', fontSize: '0.72rem', marginTop: 3 }}>
-                  Legacy Town / Area preserved: <strong>{value.town}</strong>
+                  {t('legacyTownPreserved')} <strong>{value.town}</strong>
                 </small>
               )}
             </div>

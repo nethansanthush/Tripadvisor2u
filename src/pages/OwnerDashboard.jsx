@@ -20,8 +20,10 @@ import {
   SubCategorySelect,
   LanguageFilterGroup,
 } from '../components/TaxonomyFilters';
+import { useLanguage } from '../context/LanguageContext';
 
 export function OwnerDashboard() {
+  const { t, tCat, tSubCategory, tBusinessType, tProvince, tDistrict, tStatus, tProductCategory, tAdType, tOption, tPrice } = useLanguage();
   const { user, loading: authLoading } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const [listings, setListings] = useState([]);
@@ -206,18 +208,18 @@ export function OwnerDashboard() {
     }
   }, [user, loadOwnerData]);
 
-  if (authLoading) return <div className="container section"><div className="panel">Checking session...</div></div>;
+  if (authLoading) return <div className="container section"><div className="panel">{t('checkingSession')}</div></div>;
   if (!user || (user.role !== 'business_owner' && user.role !== 'admin')) {
     return (
       <div className="container section">
         <div className="panel">
-          <h2 style={{ marginTop: 0 }}>Business Owner Access Required</h2>
+          <h2 style={{ marginTop: 0 }}>{t('ownerAccessRequiredTitle')}</h2>
           <p style={{ color: 'var(--text-muted)' }}>
-            Please login or register with a Business Owner account to submit listings and promotions.
+            {t('ownerAccessRequiredDesc')}
           </p>
           <div style={{ display: 'flex', gap: 10 }}>
-            <Link to="/login?next=/dashboard/owner" className="btn btn-primary btn-sm">Login</Link>
-            <Link to="/register" className="btn btn-secondary btn-sm">Register Business Account</Link>
+            <Link to="/login?next=/dashboard/owner" className="btn btn-primary btn-sm">{t('navLogin')}</Link>
+            <Link to="/register" className="btn btn-secondary btn-sm">{t('registerBusinessAccountBtn')}</Link>
           </div>
         </div>
       </div>
@@ -245,12 +247,12 @@ export function OwnerDashboard() {
     setError('');
     setMessage('');
     if (!['image/jpeg', 'image/jpg', 'image/png', 'image/webp'].includes(String(file.type || '').toLowerCase())) {
-      setError(`Business Profile Photo ${slot}: Only JPG, JPEG, PNG, and WEBP images are allowed.`);
+      setError(`${t('photoLabelPrefix')} ${slot}: ${t('authPhotoInvalidType')}`);
       e.target.value = '';
       return;
     }
     if (file.size > 5 * 1024 * 1024) {
-      setError(`Business Profile Photo ${slot}: Image size must be 5 MB or less.`);
+      setError(`${t('photoLabelPrefix')} ${slot}: ${t('authPhotoTooLarge')}`);
       e.target.value = '';
       return;
     }
@@ -603,18 +605,18 @@ export function OwnerDashboard() {
     <div className="container section">
       <div className="section-head">
         <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
-          <BrandLogo subtitle="Business Owner Hub" to={null} />
+          <BrandLogo subtitle={t('ownerHubSubtitle')} to={null} />
           <div>
             <h1 className="section-title" style={{ margin: 0 }}>
-              <Building2 size={20} style={{ verticalAlign: 'middle', marginRight: 6 }} />
+              <Building2 size={20} style={{ verticalAlign: 'middle', marginInlineEnd: 6 }} />
               {user.name}
             </h1>
-            <p className="section-sub">Submit Sri Lankan listings & promotions — Admin approval required before going live</p>
+            <p className="section-sub">{t('ownerHubSubLine')}</p>
             {ownerProfile && (
               <p className="section-sub" style={{ marginTop: 4, color: 'var(--green-bright)' }}>
-                Registered Business: <strong>{ownerProfile.business_name}</strong> ({ownerProfile.business_type}) •{' '}
-                {ownerProfile.town}, {ownerProfile.district}, {ownerProfile.province}
-                {ownerProfile.registration_number ? ` • Reg No: ${ownerProfile.registration_number}` : ''}
+                {t('ownerRegisteredBusinessPrefix')} <strong>{ownerProfile.business_name}</strong> ({tBusinessType(ownerProfile.business_type)}) •{' '}
+                {[ownerProfile.town, ownerProfile.district ? tDistrict(ownerProfile.district) : '', ownerProfile.province ? tProvince(ownerProfile.province) : ''].filter(Boolean).join(', ')}
+                {ownerProfile.registration_number ? ` • ${t('ownerRegNoPrefix')} ${ownerProfile.registration_number}` : ''}
               </p>
             )}
           </div>
@@ -626,34 +628,34 @@ export function OwnerDashboard() {
 
       <div className="pill-tabs" style={{ marginBottom: 20 }}>
         <button type="button" className={`pill-tab ${tab === 'listings' ? 'active' : ''}`} onClick={() => switchTab('listings')}>
-          My Submitted Listings ({listings.length})
+          {t('ownerTabListings')} ({listings.length})
         </button>
         <button type="button" className={`pill-tab ${tab === 'add-listing' ? 'active' : ''}`} onClick={() => switchTab('add-listing')}>
-          <PlusCircle size={14} style={{ verticalAlign: 'middle', marginRight: 4 }} /> {editingListingId ? 'Edit Listing' : 'Add New Business'}
+          <PlusCircle size={14} style={{ verticalAlign: 'middle', marginInlineEnd: 4 }} /> {editingListingId ? t('ownerTabEditListing') : t('ownerTabAddListing')}
         </button>
         <button type="button" className={`pill-tab ${tab === 'bookings' ? 'active' : ''}`} onClick={() => switchTab('bookings')}>
-          <CalendarCheck size={14} style={{ verticalAlign: 'middle', marginRight: 4 }} /> Bookings ({bookings.length})
+          <CalendarCheck size={14} style={{ verticalAlign: 'middle', marginInlineEnd: 4 }} /> {t('ownerTabBookings')} ({bookings.length})
         </button>
         <button type="button" className={`pill-tab ${tab === 'enquiries' ? 'active' : ''}`} onClick={() => switchTab('enquiries')}>
-          <Send size={14} style={{ verticalAlign: 'middle', marginRight: 4 }} /> Enquiries ({enquiries.length})
+          <Send size={14} style={{ verticalAlign: 'middle', marginInlineEnd: 4 }} /> {t('ownerTabEnquiries')} ({enquiries.length})
         </button>
         <button type="button" className={`pill-tab ${tab === 'ads' ? 'active' : ''}`} onClick={() => switchTab('ads')}>
-          My Advertisements ({ads.length})
+          {t('ownerTabAds')} ({ads.length})
         </button>
         <button type="button" className={`pill-tab ${tab === 'request-ad' ? 'active' : ''}`} onClick={() => switchTab('request-ad')}>
-          <Megaphone size={14} style={{ verticalAlign: 'middle', marginRight: 4 }} /> Request Advertisement
+          <Megaphone size={14} style={{ verticalAlign: 'middle', marginInlineEnd: 4 }} /> {t('ownerTabRequestAd')}
         </button>
         <button type="button" className={`pill-tab ${tab === 'shop' ? 'active' : ''}`} onClick={() => switchTab('shop')}>
-          <Store size={14} style={{ verticalAlign: 'middle', marginRight: 4 }} /> My Shop {shop ? `(${shop.status})` : ''}
+          <Store size={14} style={{ verticalAlign: 'middle', marginInlineEnd: 4 }} /> {t('ownerTabShop')} {shop ? `(${tStatus(shop.status)})` : ''}
         </button>
         <button type="button" className={`pill-tab ${tab === 'products' ? 'active' : ''}`} onClick={() => switchTab('products')}>
-          <ShoppingBag size={14} style={{ verticalAlign: 'middle', marginRight: 4 }} /> My Products ({products.length})
+          <ShoppingBag size={14} style={{ verticalAlign: 'middle', marginInlineEnd: 4 }} /> {t('ownerTabProducts')} ({products.length})
         </button>
         <button type="button" className={`pill-tab ${tab === 'marketplace-enquiries' ? 'active' : ''}`} onClick={() => switchTab('marketplace-enquiries')}>
-          <MessageCircle size={14} style={{ verticalAlign: 'middle', marginRight: 4 }} /> Product Enquiries ({marketEnquiries.length})
+          <MessageCircle size={14} style={{ verticalAlign: 'middle', marginInlineEnd: 4 }} /> {t('ownerTabMarketEnquiries')} ({marketEnquiries.length})
         </button>
         <button type="button" className={`pill-tab ${tab === 'profile' ? 'active' : ''}`} onClick={() => switchTab('profile')}>
-          <Camera size={14} style={{ verticalAlign: 'middle', marginRight: 4 }} /> Business Profile
+          <Camera size={14} style={{ verticalAlign: 'middle', marginInlineEnd: 4 }} /> {t('ownerTabProfile')}
         </button>
       </div>
 
@@ -661,20 +663,20 @@ export function OwnerDashboard() {
         <div className="panel">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
             <div>
-              <h2 style={{ margin: 0 }}>Submitted Business & Vehicle Listings</h2>
+              <h2 style={{ margin: 0 }}>{t('ownerSubmittedHeading')}</h2>
               <p style={{ margin: '4px 0 0', fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-                Public visibility of listing fields and photos is controlled by Admin approval.
+                {t('ownerPublicVisibilityNote')}
               </p>
             </div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <button type="button" className="btn btn-primary btn-sm" onClick={() => openListingPreset('business')}>
-                <PlusCircle size={14} /> + Add Business
+                <PlusCircle size={14} /> {t('ownerAddBusinessBtn')}
               </button>
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => openListingPreset('vehicle')}>
-                <Car size={14} /> + Add Vehicle
+                <Car size={14} /> {t('ownerAddVehicleBtn')}
               </button>
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => openListingPreset('van')}>
-                <Car size={14} /> + Add Van Rental
+                <Car size={14} /> {t('ownerAddVanBtn')}
               </button>
             </div>
           </div>
@@ -682,14 +684,14 @@ export function OwnerDashboard() {
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>Business Name</th>
-                  <th>Category</th>
-                  <th>Location</th>
-                  <th>Website</th>
-                  <th>Price</th>
-                  <th>Approval Status</th>
-                  <th>Admin Notes</th>
-                  <th>Action</th>
+                  <th>{t('thBusinessName')}</th>
+                  <th>{t('thCategory')}</th>
+                  <th>{t('thLocation')}</th>
+                  <th>{t('thWebsite')}</th>
+                  <th>{t('thPrice')}</th>
+                  <th>{t('thApprovalStatus')}</th>
+                  <th>{t('thAdminNotes')}</th>
+                  <th>{t('thAction')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -700,8 +702,8 @@ export function OwnerDashboard() {
                         {l.name}
                       </Link>
                     </td>
-                    <td>{l.transport_type || l.category}</td>
-                    <td>{l.town}, {l.ds_division}, {l.district}</td>
+                    <td>{tSubCategory(l.transport_type) || tCat(l.category)?.label || l.category}</td>
+                    <td>{[l.town, l.ds_division, l.district ? tDistrict(l.district) : ''].filter(Boolean).join(', ')}</td>
                     <td>
                       {l.website_url ? (
                         <a href={l.website_url} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--green-bright)', textDecoration: 'underline' }}>
@@ -711,12 +713,12 @@ export function OwnerDashboard() {
                         '—'
                       )}
                     </td>
-                    <td>{formatLkr(l.price_lkr, l.price_unit)}</td>
-                    <td><span className={`badge ${statusBadge(l.status)}`}>{l.status}</span></td>
+                    <td>{tPrice(l.price_lkr, l.price_unit)}</td>
+                    <td><span className={`badge ${statusBadge(l.status)}`}>{tStatus(l.status)}</span></td>
                     <td>{l.admin_notes || '—'}</td>
                     <td>
                       <button type="button" className="btn btn-secondary btn-sm" onClick={() => startEditListing(l)}>
-                        <Pencil size={13} /> Edit / Resubmit
+                        <Pencil size={13} /> {t('ownerEditResubmitBtn')}
                       </button>
                     </td>
                   </tr>
@@ -732,12 +734,12 @@ export function OwnerDashboard() {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
             <h2 style={{ margin: 0 }}>
               {editingListingId
-                ? `Edit & Resubmit Listing #${editingListingId}`
+                ? `${t('ownerEditResubmitTitlePrefix')}${editingListingId}`
                 : listingForm.category === 'transport' && listingForm.transport_type === 'Van Rentals'
-                  ? 'Submit New Van Rental Listing'
+                  ? t('ownerSubmitNewVan')
                   : listingForm.category === 'transport'
-                    ? 'Submit New Vehicle / Transport Listing'
-                    : 'Submit New Sri Lankan Business / Service'}
+                    ? t('ownerSubmitNewVehicle')
+                    : t('ownerSubmitNewBusiness')}
             </h2>
             {editingListingId && (
               <button
@@ -748,52 +750,52 @@ export function OwnerDashboard() {
                   switchTab('listings');
                 }}
               >
-                Cancel Edit
+                {t('cancelEditBtn')}
               </button>
             )}
           </div>
 
           {!editingListingId && (
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-              <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)', fontWeight: 600 }}>Listing Type:</span>
+              <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)', fontWeight: 600 }}>{t('ownerListingTypeLabel')}</span>
               <button
                 type="button"
                 className={`pill-tab ${listingForm.category !== 'transport' ? 'active' : ''}`}
                 onClick={() => openListingPreset('business')}
               >
-                + Add Business
+                {t('ownerAddBusinessBtn')}
               </button>
               <button
                 type="button"
                 className={`pill-tab ${listingForm.category === 'transport' && listingForm.transport_type !== 'Van Rentals' ? 'active' : ''}`}
                 onClick={() => openListingPreset('vehicle')}
               >
-                + Add Vehicle
+                {t('ownerAddVehicleBtn')}
               </button>
               <button
                 type="button"
                 className={`pill-tab ${listingForm.category === 'transport' && listingForm.transport_type === 'Van Rentals' ? 'active' : ''}`}
                 onClick={() => openListingPreset('van')}
               >
-                + Add Van Rental
+                {t('ownerAddVanBtn')}
               </button>
             </div>
           )}
 
           <div className="alert alert-info" style={{ marginBottom: 0, fontSize: '0.85rem' }}>
             {editingListingId
-              ? 'Saving edits resets the listing status to PENDING until an Admin approves the updated submission.'
-              : <><strong>Simple Flow:</strong> Choose Listing Type → Enter Details & Location → Upload & Preview Photos → Submit (<strong>PENDING ADMIN APPROVAL</strong> before going live).</>}
+              ? t('ownerEditApprovalNote')
+              : t('ownerSimpleFlowNote')}
           </div>
 
           <div className="form-grid">
             <div className="field">
               <label>
                 {listingForm.category === 'transport' && listingForm.transport_type === 'Van Rentals'
-                  ? 'Van Name / Rental Title *'
+                  ? t('ownerVanTitleRequired')
                   : listingForm.category === 'transport'
-                    ? 'Vehicle / Transport Name *'
-                    : 'Business / Service Name *'}
+                    ? t('ownerVehicleNameRequired')
+                    : t('ownerBusinessServiceNameRequired')}
               </label>
               <input
                 className="input"
@@ -813,7 +815,7 @@ export function OwnerDashboard() {
               categories={categories}
               value={listingForm.category}
               includeAllOption={false}
-              label="Main Category"
+              label={t('mainCategory')}
               required
               onChange={(nextCat) => {
                 setListingForm({
@@ -831,7 +833,7 @@ export function OwnerDashboard() {
               value={listingForm.sub_category_id}
               valueKey="id"
               includeAllOption={false}
-              label="Sub Category"
+              label={t('subCategory')}
               onChange={(nextSubId) => {
                 const catSubs = categories.find((c) => c.key === listingForm.category)?.sub_categories || [];
                 const matchedSub = catSubs.find((sc) => String(sc.id) === String(nextSubId));
@@ -857,7 +859,7 @@ export function OwnerDashboard() {
             {listingForm.category === 'transport' &&
             !['Guide Only', 'Driver Only'].includes(listingForm.sub_category || listingForm.transport_type) && (
               <div className="field">
-                <label>Transport Sub-Type (Legacy/Specs) *</label>
+                <label>{t('ownerTransportSubTypeRequired')}</label>
                 <select
                   className="select"
                   value={listingForm.transport_type}
@@ -871,17 +873,17 @@ export function OwnerDashboard() {
                     }));
                   }}
                 >
-                  {TRANSPORT_TYPES.map((t) => (
-                    <option key={t} value={t}>{t}</option>
+                  {TRANSPORT_TYPES.map((tp) => (
+                    <option key={tp} value={tp}>{tSubCategory(tp)}</option>
                   ))}
                   {listingForm.sub_category && !TRANSPORT_TYPES.includes(listingForm.sub_category) && (
-                    <option value={listingForm.sub_category}>{listingForm.sub_category}</option>
+                    <option value={listingForm.sub_category}>{tSubCategory(listingForm.sub_category)}</option>
                   )}
                 </select>
               </div>
             )}
             <div className="field">
-              <label>{listingForm.category === 'transport' ? 'Rental Rate (LKR)' : 'Price (LKR)'}</label>
+              <label>{listingForm.category === 'transport' ? t('ownerRentalRateLabel') : t('ownerPriceLabel')}</label>
               <input
                 type="number"
                 min={0}
@@ -891,7 +893,7 @@ export function OwnerDashboard() {
               />
             </div>
             <div className="field">
-              <label>Price Unit</label>
+              <label>{t('ownerPriceUnitLabel')}</label>
               <input
                 className="input"
                 placeholder={listingForm.category === 'transport' ? 'per day / per transfer / per km' : 'per night / per day / per person'}
@@ -900,7 +902,7 @@ export function OwnerDashboard() {
               />
             </div>
             <div className="field">
-              <label>Availability</label>
+              <label>{t('availability')}</label>
               <input
                 className="input"
                 value={listingForm.availability}
@@ -925,12 +927,12 @@ export function OwnerDashboard() {
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--green-bright)', fontWeight: 700, fontSize: '0.96rem' }}>
                 <Car size={16} />{' '}
                 {listingForm.transport_type === 'Van Rentals'
-                  ? 'Van Rental Specifications'
-                  : `${listingForm.transport_type} — Vehicle Specifications`}
+                  ? t('vanSpecsTitle')
+                  : `${tSubCategory(listingForm.transport_type)} — ${t('vehicleSpecsTitle')}`}
               </div>
               <div className="form-grid">
                 <div className="field">
-                  <label>Vehicle Brand *</label>
+                  <label>{t('ownerVehicleBrandRequired')}</label>
                   <input
                     className="input"
                     placeholder={listingForm.transport_type === 'Van Rentals' ? 'e.g., Toyota, Nissan' : 'e.g., Toyota, Honda, Suzuki'}
@@ -940,7 +942,7 @@ export function OwnerDashboard() {
                   />
                 </div>
                 <div className="field">
-                  <label>{listingForm.transport_type === 'Van Rentals' ? 'Van Model *' : 'Vehicle Model *'}</label>
+                  <label>{listingForm.transport_type === 'Van Rentals' ? t('ownerVanModelRequired') : t('ownerVehicleModelRequired')}</label>
                   <input
                     className="input"
                     placeholder={listingForm.transport_type === 'Van Rentals' ? 'e.g., KDH High Roof / Caravan' : 'e.g., Prius / Axio / Dio'}
@@ -950,7 +952,7 @@ export function OwnerDashboard() {
                   />
                 </div>
                 <div className="field">
-                  <label>Year</label>
+                  <label>{t('specYear')}</label>
                   <input
                     className="input"
                     placeholder="e.g., 2022"
@@ -960,7 +962,7 @@ export function OwnerDashboard() {
                   />
                 </div>
                 <div className="field">
-                  <label>Seating Capacity *</label>
+                  <label>{t('ownerSeatingRequired')}</label>
                   <input
                     type="number"
                     min={1}
@@ -972,7 +974,7 @@ export function OwnerDashboard() {
                   />
                 </div>
                 <div className="field">
-                  <label>Fuel Type *</label>
+                  <label>{t('ownerFuelTypeRequired')}</label>
                   <select
                     className="select"
                     value={vehicleForm.fuel_type}
@@ -980,12 +982,12 @@ export function OwnerDashboard() {
                     required
                   >
                     {FUEL_TYPES.map((f) => (
-                      <option key={f} value={f}>{f}</option>
+                      <option key={f} value={f}>{tOption('fuel', f)}</option>
                     ))}
                   </select>
                 </div>
                 <div className="field">
-                  <label>Transmission *</label>
+                  <label>{t('ownerTransmissionRequired')}</label>
                   <select
                     className="select"
                     value={vehicleForm.transmission}
@@ -993,13 +995,13 @@ export function OwnerDashboard() {
                     required
                   >
                     {TRANSMISSION_TYPES.map((tr) => (
-                      <option key={tr} value={tr}>{tr}</option>
+                      <option key={tr} value={tr}>{tOption('transmission', tr)}</option>
                     ))}
                   </select>
                 </div>
                 {listingForm.transport_type !== 'Bike Rentals' && (
                   <div className="field">
-                    <label>Luggage Capacity</label>
+                    <label>{t('specLuggage')}</label>
                     <input
                       className="input"
                       placeholder={listingForm.transport_type === 'Van Rentals' ? 'e.g., 10 large suitcases' : 'e.g., 3 suitcases'}
@@ -1017,7 +1019,7 @@ export function OwnerDashboard() {
                       checked={Boolean(vehicleForm.air_conditioning)}
                       onChange={(e) => setVehicleForm({ ...vehicleForm, air_conditioning: e.target.checked })}
                     />
-                    Air Conditioning (A/C)
+                    {t('ownerAirConditioningLabel')}
                   </label>
                 )}
                 <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
@@ -1026,7 +1028,7 @@ export function OwnerDashboard() {
                     checked={Boolean(vehicleForm.driver_included)}
                     onChange={(e) => setVehicleForm({ ...vehicleForm, driver_included: e.target.checked })}
                   />
-                  Driver Included
+                  {t('specDriverIncluded')}
                 </label>
                 <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
                   <input
@@ -1034,7 +1036,7 @@ export function OwnerDashboard() {
                     checked={Boolean(vehicleForm.self_drive)}
                     onChange={(e) => setVehicleForm({ ...vehicleForm, self_drive: e.target.checked })}
                   />
-                  Self-Drive Available
+                  {t('ownerSelfDriveLabel')}
                 </label>
               </div>
             </div>
@@ -1045,26 +1047,26 @@ export function OwnerDashboard() {
               languages={availableLanguages}
               selected={listingForm.language_ids || []}
               onChange={(nextCodes) => setListingForm({ ...listingForm, language_ids: nextCodes })}
-              label="Supported Service Languages (Select all applicable)"
+              label={t('ownerSupportedLangsLabel')}
             />
           </div>
 
-          <h3 style={{ margin: '4px 0 0', fontSize: '1rem' }}>Cascading Sri Lanka Location *</h3>
+          <h3 style={{ margin: '4px 0 0', fontSize: '1rem' }}>{t('ownerLocationHeading')}</h3>
           <LocationCascader value={loc} onChange={setLoc} includeSpecificPlace={false} selectionMode="record" required />
 
           <div className="form-grid">
             <div className="field">
-              <label>Street Address *</label>
+              <label>{t('ownerStreetAddressRequired')}</label>
               <input
                 className="input"
-                placeholder="Street, building, or pickup yard address"
+                placeholder={t('ownerAddressPlaceholder')}
                 value={listingForm.address}
                 onChange={(e) => setListingForm({ ...listingForm, address: e.target.value })}
                 required
               />
             </div>
             <div className="field">
-              <label>Facilities (comma-separated)</label>
+              <label>{t('ownerFacilitiesLabel')}</label>
               <input
                 className="input"
                 value={listingForm.facilities}
@@ -1074,7 +1076,7 @@ export function OwnerDashboard() {
           </div>
 
           <div className="field">
-            <label>Short Description *</label>
+            <label>{t('ownerShortDescRequired')}</label>
             <input
               className="input"
               value={listingForm.short_description}
@@ -1084,7 +1086,7 @@ export function OwnerDashboard() {
           </div>
 
           <div className="field">
-            <label>Full Description *</label>
+            <label>{t('ownerFullDescRequired')}</label>
             <textarea
               className="textarea"
               value={listingForm.description}
@@ -1095,7 +1097,7 @@ export function OwnerDashboard() {
 
           <div className="form-grid">
             <div className="field">
-              <label>Contact Phone *</label>
+              <label>{t('ownerContactPhoneRequired')}</label>
               <input
                 className="input"
                 value={listingForm.contact_phone}
@@ -1104,7 +1106,7 @@ export function OwnerDashboard() {
               />
             </div>
             <div className="field">
-              <label>Contact Email</label>
+              <label>{t('ownerContactEmailLabel')}</label>
               <input
                 type="email"
                 className="input"
@@ -1113,7 +1115,7 @@ export function OwnerDashboard() {
               />
             </div>
             <div className="field">
-              <label>WhatsApp Number *</label>
+              <label>{t('ownerWhatsappRequired')}</label>
               <input
                 className="input"
                 value={listingForm.whatsapp_number}
@@ -1122,10 +1124,10 @@ export function OwnerDashboard() {
               />
             </div>
             <div className="field">
-              <label>Official Website Link (URL)</label>
+              <label>{t('ownerWebsiteUrlLabel')}</label>
               <input
                 className="input"
-                placeholder="https://www.yourbusiness.lk"
+                placeholder={t('websiteUrlPlaceholder')}
                 value={listingForm.website_url}
                 onChange={(e) => setListingForm({ ...listingForm, website_url: e.target.value })}
               />
@@ -1134,17 +1136,17 @@ export function OwnerDashboard() {
 
           <div className="field">
             <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <UploadCloud size={15} /> Upload Photos — JPG, JPEG, PNG, WEBP (max 6 files, 5 MB each)
+              <UploadCloud size={15} /> {t('ownerUploadPhotosLabel')}
             </label>
             <input type="file" multiple accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" className="input" onChange={handlePhotoUpload} />
             {listingForm.images.length > 0 && (
               <div style={{ marginTop: 10 }}>
                 <div style={{ fontSize: '0.8rem', color: 'var(--green-bright)', fontWeight: 600, marginBottom: 6 }}>
-                  Photo Previews Before Submission ({listingForm.images.length})
+                  {t('ownerPhotoPreviewsLabel')} ({listingForm.images.length})
                 </div>
                 <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
                   {listingForm.images.map((u, idx) => (
-                    <img key={u + idx} src={assetUrl(u)} alt={`Preview ${idx + 1}`} style={{ width: 96, height: 64, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--border-strong)' }} />
+                    <img key={u + idx} src={assetUrl(u)} alt={`${t('photoLabelPrefix')} ${idx + 1}`} style={{ width: 96, height: 64, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--border-strong)' }} />
                   ))}
                 </div>
               </div>
@@ -1157,20 +1159,20 @@ export function OwnerDashboard() {
               checked={listingForm.bookable}
               onChange={(e) => setListingForm({ ...listingForm, bookable: e.target.checked })}
             />
-            Allow direct online booking requests (in addition to enquiries & WhatsApp)
+            {t('ownerAllowBookableLabel')}
           </label>
 
           <button type="submit" className="btn btn-primary" style={{ alignSelf: 'flex-start' }}>
-            {editingListingId ? 'Save & Resubmit for Admin Review' : 'Submit Listing for Admin Review'}
+            {editingListingId ? t('ownerSaveResubmitBtn') : t('ownerSubmitListingBtn')}
           </button>
         </form>
       )}
 
       {tab === 'bookings' && (
         <div className="panel">
-          <h2 style={{ marginTop: 0 }}>Customer Bookings for Your Listings</h2>
+          <h2 style={{ marginTop: 0 }}>{t('ownerBookingsHeading')}</h2>
           {bookings.length === 0 ? (
-            <p style={{ color: 'var(--text-muted)' }}>No bookings received for your listings yet.</p>
+            <p style={{ color: 'var(--text-muted)' }}>{t('ownerNoBookings')}</p>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               {bookings.map((b) => {
@@ -1183,33 +1185,33 @@ export function OwnerDashboard() {
                     <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
                       <div>
                         <span className={`badge ${b.status === 'CONFIRMED' ? 'badge-green' : b.status === 'CANCELLED' ? 'badge-rose' : 'badge-amber'}`}>
-                          {b.status}
+                          {tStatus(b.status)}
                         </span>{' '}
                         <span className={`badge ${b.whatsapp_consent ? 'badge-green' : 'badge-rose'}`}>
-                          {b.whatsapp_consent ? 'WhatsApp Consent Granted' : 'No WhatsApp Consent'}
+                          {b.whatsapp_consent ? t('consentGrantedBadge') : t('noConsentBadge')}
                         </span>
                         <h3 style={{ margin: '8px 0 4px' }}>
                           #{b.id} • {b.listing_name}
                         </h3>
                         <p style={{ margin: 0, fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
-                          Customer: <strong>{b.customer_name}</strong> ({b.customer_email}) • Phone: {b.customer_phone || '—'}
+                          {t('customerLabel')} <strong>{b.customer_name}</strong> ({b.customer_email}) • {t('phoneLabel')}: {b.customer_phone || '—'}
                         </p>
                         <p style={{ margin: '4px 0 0', fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
-                          Dates: <strong>{b.check_in_date}{b.check_out_date ? ` → ${b.check_out_date}` : ''}</strong> • Guests: {b.guests} • Total: <strong style={{ color: 'var(--green-bright)' }}>{formatLkr(b.total_price_lkr)}</strong>
+                          {t('datesLabel')} <strong>{b.check_in_date}{b.check_out_date ? ` → ${b.check_out_date}` : ''}</strong> • {t('guestsLabel')}: {b.guests} • {t('thTotal')}: <strong style={{ color: 'var(--green-bright)' }}>{tPrice(b.total_price_lkr)}</strong>
                         </p>
                         {b.notes && (
                           <p style={{ margin: '4px 0 0', fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-                            Guest notes: {b.notes}
+                            {t('guestNotesLabel')} {b.notes}
                           </p>
                         )}
                       </div>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'flex-end' }}>
                         {b.whatsapp_consent ? (
                           <a href={waUrl} target="_blank" rel="noopener noreferrer" className="btn btn-whatsapp btn-sm">
-                            <MessageCircle size={13} /> WhatsApp Customer
+                            <MessageCircle size={13} /> {t('whatsappCustomerBtn')}
                           </a>
                         ) : (
-                          <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Use email/phone only</span>
+                          <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>{t('useEmailPhoneOnly')}</span>
                         )}
                       </div>
                     </div>
@@ -1217,18 +1219,18 @@ export function OwnerDashboard() {
                       <input
                         className="input"
                         style={{ maxWidth: 280 }}
-                        placeholder="Owner notes for customer..."
+                        placeholder={t('ownerNotesPlaceholder')}
                         value={bookingNotes[b.id] ?? b.owner_notes ?? ''}
                         onChange={(e) => setBookingNotes({ ...bookingNotes, [b.id]: e.target.value })}
                       />
                       <button type="button" className="btn btn-primary btn-sm" onClick={() => handleBookingStatus(b.id, 'CONFIRMED')}>
-                        Confirm
+                        {t('confirmBtn')}
                       </button>
                       <button type="button" className="btn btn-amber btn-sm" onClick={() => handleBookingStatus(b.id, 'PENDING')}>
-                        Mark Pending
+                        {t('markPendingBtn')}
                       </button>
                       <button type="button" className="btn btn-danger btn-sm" onClick={() => handleBookingStatus(b.id, 'CANCELLED')}>
-                        Cancel
+                        {t('cancelBtn')}
                       </button>
                     </div>
                   </div>
@@ -1241,21 +1243,21 @@ export function OwnerDashboard() {
 
       {tab === 'enquiries' && (
         <div className="panel">
-          <h2 style={{ marginTop: 0 }}>Customer Enquiries for Your Listings</h2>
+          <h2 style={{ marginTop: 0 }}>{t('ownerEnquiriesHeading')}</h2>
           {enquiries.length === 0 ? (
-            <p style={{ color: 'var(--text-muted)' }}>No enquiries received for your listings yet.</p>
+            <p style={{ color: 'var(--text-muted)' }}>{t('ownerNoEnquiries')}</p>
           ) : (
             <div className="table-wrap">
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th>Customer</th>
-                    <th>Listing</th>
-                    <th>Message</th>
-                    <th>Preferred Date</th>
-                    <th>WhatsApp Consent</th>
-                    <th>Status</th>
-                    <th>Actions</th>
+                    <th>{t('thCustomer')}</th>
+                    <th>{t('thListing')}</th>
+                    <th>{t('thMessage')}</th>
+                    <th>{t('thPreferredDate')}</th>
+                    <th>{t('thWhatsappConsent')}</th>
+                    <th>{t('thStatus')}</th>
+                    <th>{t('thActions')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1273,28 +1275,28 @@ export function OwnerDashboard() {
                         </td>
                         <td>{e.listing_name}</td>
                         <td style={{ maxWidth: 280 }}>{e.message}</td>
-                        <td>{e.preferred_date || 'Flexible'}</td>
+                        <td>{e.preferred_date || t('flexibleDate')}</td>
                         <td>
                           <span className={`badge ${e.whatsapp_consent ? 'badge-green' : 'badge-rose'}`}>
-                            {e.whatsapp_consent ? 'Consent Granted' : 'No Consent'}
+                            {e.whatsapp_consent ? t('consentGrantedBadge') : t('noConsentBadge')}
                           </span>
                         </td>
-                        <td><span className="badge badge-amber">{e.status}</span></td>
+                        <td><span className="badge badge-amber">{tStatus(e.status)}</span></td>
                         <td>
                           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                             {e.whatsapp_consent ? (
                               <a href={waUrl} target="_blank" rel="noopener noreferrer" className="btn btn-whatsapp btn-sm">
-                                <MessageCircle size={13} /> WhatsApp Customer
+                                <MessageCircle size={13} /> {t('whatsappCustomerBtn')}
                               </a>
                             ) : (
-                              <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Use email/phone only</span>
+                              <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>{t('useEmailPhoneOnly')}</span>
                             )}
                             <div style={{ display: 'flex', gap: 6 }}>
                               <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleEnquiryStatus(e.id, 'CONTACTED')}>
-                                Contacted
+                                {t('contactedBtn')}
                               </button>
                               <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleEnquiryStatus(e.id, 'RESOLVED')}>
-                                Resolve
+                                {t('resolveBtn')}
                               </button>
                             </div>
                           </div>
@@ -1311,27 +1313,27 @@ export function OwnerDashboard() {
 
       {tab === 'ads' && (
         <div className="panel">
-          <h2 style={{ marginTop: 0 }}>My Advertisement & Promotion Requests</h2>
+          <h2 style={{ marginTop: 0 }}>{t('ownerAdsHeading')}</h2>
           <div className="table-wrap">
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>Type</th>
-                  <th>Title</th>
-                  <th>Linked Listing</th>
-                  <th>Target</th>
-                  <th>Status</th>
-                  <th>Admin Notes</th>
+                  <th>{t('thType')}</th>
+                  <th>{t('thTitle')}</th>
+                  <th>{t('thLinkedListing')}</th>
+                  <th>{t('thTarget')}</th>
+                  <th>{t('thStatus')}</th>
+                  <th>{t('thAdminNotes')}</th>
                 </tr>
               </thead>
               <tbody>
                 {ads.map((a) => (
                   <tr key={a.id}>
-                    <td><span className="badge badge-green">{a.ad_type}</span></td>
+                    <td><span className="badge badge-green">{tAdType(a.ad_type)}</span></td>
                     <td><strong>{a.title}</strong></td>
-                    <td>{a.listing_name || 'General Campaign'}</td>
-                    <td>{a.target_province || 'All'} {a.target_category ? `• ${a.target_category}` : ''}</td>
-                    <td><span className={`badge ${statusBadge(a.status)}`}>{a.status}</span></td>
+                    <td>{a.listing_name || t('generalCampaign')}</td>
+                    <td>{a.target_province ? tProvince(a.target_province) : t('allProvinces')} {a.target_category ? `• ${tCat(a.target_category)?.label || a.target_category}` : ''}</td>
+                    <td><span className={`badge ${statusBadge(a.status)}`}>{tStatus(a.status)}</span></td>
                     <td>{a.admin_notes || '—'}</td>
                   </tr>
                 ))}
@@ -1343,64 +1345,64 @@ export function OwnerDashboard() {
 
       {tab === 'request-ad' && (
         <form onSubmit={handleCreateAd} className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <h2 style={{ margin: 0 }}>Request Advertisement / Promotion</h2>
+          <h2 style={{ margin: 0 }}>{t('ownerRequestAdHeading')}</h2>
           <div className="alert alert-info" style={{ marginBottom: 0 }}>
-            All advertisements and promotions remain <strong>PENDING</strong> until reviewed and approved by an Admin.
+            {t('ownerAdPendingNote')}
           </div>
 
           <div className="form-grid">
             <div className="field">
-              <label>Advertisement / Promotion Type *</label>
+              <label>{t('adTypeRequired')}</label>
               <select
                 className="select"
                 value={adForm.ad_type}
                 onChange={(e) => setAdForm({ ...adForm, ad_type: e.target.value })}
               >
-                {ADVERTISEMENT_TYPES.map((t) => (
-                  <option key={t} value={t}>{t}</option>
+                {ADVERTISEMENT_TYPES.map((at) => (
+                  <option key={at} value={at}>{tAdType(at)}</option>
                 ))}
               </select>
             </div>
             <div className="field">
-              <label>Linked Business Listing (optional)</label>
+              <label>{t('linkedListingOptional')}</label>
               <select
                 className="select"
                 value={adForm.listing_id}
                 onChange={(e) => setAdForm({ ...adForm, listing_id: e.target.value })}
               >
-                <option value="">General Brand Campaign</option>
+                <option value="">{t('generalBrandCampaign')}</option>
                 {listings.map((l) => (
-                  <option key={l.id} value={l.id}>{l.name} ({l.status})</option>
+                  <option key={l.id} value={l.id}>{l.name} ({tStatus(l.status)})</option>
                 ))}
               </select>
             </div>
             <div className="field">
-              <label>Target Category</label>
+              <label>{t('targetCategoryLabel')}</label>
               <select
                 className="select"
                 value={adForm.target_category}
                 onChange={(e) => setAdForm({ ...adForm, target_category: e.target.value })}
               >
-                <option value="hotels">Hotels</option>
-                <option value="restaurants">Restaurants</option>
-                <option value="things-to-do">Things to Do</option>
-                <option value="attractions">Attractions / Places</option>
-                <option value="transport">Transport</option>
-                <option value="tours">Tours</option>
+                <option value="hotels">{tCat('hotels')?.label}</option>
+                <option value="restaurants">{tCat('restaurants')?.label}</option>
+                <option value="things-to-do">{tCat('things-to-do')?.label}</option>
+                <option value="attractions">{tCat('attractions')?.label}</option>
+                <option value="transport">{tCat('transport')?.label}</option>
+                <option value="tours">{tCat('tours')?.label}</option>
               </select>
             </div>
           </div>
 
           <div>
             <label style={{ display: 'block', marginBottom: 6, fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
-              Target Location (Province & District)
+              {t('targetLocationLabel')}
             </label>
             <LocationCascader value={adLoc} onChange={setAdLoc} includeSpecificPlace={false} showDsAndTown={false} compact />
           </div>
 
           <div className="form-grid">
             <div className="field">
-              <label>Campaign Title *</label>
+              <label>{t('campaignTitleRequired')}</label>
               <input
                 className="input"
                 value={adForm.title}
@@ -1409,7 +1411,7 @@ export function OwnerDashboard() {
               />
             </div>
             <div className="field">
-              <label>Discount / Offer Badge Text</label>
+              <label>{t('discountTextLabel')}</label>
               <input
                 className="input"
                 placeholder="e.g., 20% OFF Early Bird"
@@ -1418,7 +1420,7 @@ export function OwnerDashboard() {
               />
             </div>
             <div className="field">
-              <label>Start Date</label>
+              <label>{t('startDateLabel')}</label>
               <input
                 type="date"
                 className="input"
@@ -1427,7 +1429,7 @@ export function OwnerDashboard() {
               />
             </div>
             <div className="field">
-              <label>End Date</label>
+              <label>{t('endDateLabel')}</label>
               <input
                 type="date"
                 className="input"
@@ -1438,7 +1440,7 @@ export function OwnerDashboard() {
           </div>
 
           <div className="field">
-            <label>Promotion Description *</label>
+            <label>{t('promotionDescRequired')}</label>
             <textarea
               className="textarea"
               value={adForm.description}
@@ -1448,7 +1450,7 @@ export function OwnerDashboard() {
           </div>
 
           <button type="submit" className="btn btn-primary" style={{ alignSelf: 'flex-start' }}>
-            Submit Advertisement for Approval
+            {t('submitAdBtn')}
           </button>
         </form>
       )}
@@ -1457,13 +1459,13 @@ export function OwnerDashboard() {
         <form onSubmit={handleSaveShop} className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
             <div>
-              <h2 style={{ margin: 0 }}>{shop ? `My Marketplace Shop Profile (#${shop.id})` : 'Create Marketplace Shop Profile'}</h2>
+              <h2 style={{ margin: 0 }}>{shop ? `${t('ownerMyShopPrefix')}${shop.id}` : t('ownerCreateShopTitle')}</h2>
               {shop && (
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 6, alignItems: 'center' }}>
-                  <span className={`badge ${statusBadge(shop.status)}`}>{shop.status}</span>
+                  <span className={`badge ${statusBadge(shop.status)}`}>{tStatus(shop.status)}</span>
                   {shop.status === 'APPROVED' && (
                     <Link to={`/marketplace/shop/${shop.id}`} style={{ color: 'var(--green-bright)', fontSize: '0.84rem', textDecoration: 'underline' }}>
-                      View Public Shop Storefront
+                      {t('ownerViewPublicStorefront')}
                     </Link>
                   )}
                 </div>
@@ -1472,78 +1474,78 @@ export function OwnerDashboard() {
           </div>
 
           <div className="alert alert-info" style={{ marginBottom: 0 }}>
-            Every new or updated shop stays <strong>PENDING</strong> until approved by an Admin. Your shop and products only appear publicly after Admin approval.
-            {shop?.admin_notes ? <div style={{ marginTop: 6 }}><strong>Admin Notes:</strong> {shop.admin_notes}</div> : null}
+            {t('ownerShopPendingNote')}
+            {shop?.admin_notes ? <div style={{ marginTop: 6 }}><strong>{t('thAdminNotes')}:</strong> {shop.admin_notes}</div> : null}
           </div>
 
           <div className="form-grid">
             <div className="field">
-              <label>Shop Name *</label>
+              <label>{t('ownerShopNameRequired')}</label>
               <input className="input" value={shopForm.name} onChange={(e) => setShopForm({ ...shopForm, name: e.target.value })} required />
             </div>
             <div className="field">
-              <label>Shop Category</label>
+              <label>{t('ownerShopCategoryLabel')}</label>
               <select className="select" value={shopForm.category} onChange={(e) => setShopForm({ ...shopForm, category: e.target.value })}>
-                {PRODUCT_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
-                <option value="General Marketplace">General Marketplace</option>
+                {PRODUCT_CATEGORIES.map((c) => <option key={c} value={c}>{tProductCategory(c)}</option>)}
+                <option value="General Marketplace">{tProductCategory('General Marketplace')}</option>
               </select>
             </div>
             <div className="field field-wide">
-              <label>Tagline</label>
+              <label>{t('ownerTaglineLabel')}</label>
               <input className="input" placeholder="e.g., Authentic Ceylon Teas & Artisanal Gifts" value={shopForm.tagline} onChange={(e) => setShopForm({ ...shopForm, tagline: e.target.value })} />
             </div>
           </div>
 
           <div className="field">
-            <label>Shop Description *</label>
+            <label>{t('ownerShopDescRequired')}</label>
             <textarea className="textarea" value={shopForm.description} onChange={(e) => setShopForm({ ...shopForm, description: e.target.value })} required />
           </div>
 
-          <h3 style={{ margin: '4px 0 0', fontSize: '1rem' }}>Shop Location (Sri Lanka)</h3>
+          <h3 style={{ margin: '4px 0 0', fontSize: '1rem' }}>{t('ownerShopLocationHeading')}</h3>
           <LocationCascader value={shopLoc} onChange={setShopLoc} includeSpecificPlace={false} selectionMode="town" />
 
           <div className="form-grid">
             <div className="field">
-              <label>Street Address</label>
+              <label>{t('ownerStreetAddressLabel')}</label>
               <input className="input" value={shopForm.address} onChange={(e) => setShopForm({ ...shopForm, address: e.target.value })} />
             </div>
             <div className="field">
-              <label>WhatsApp Number *</label>
+              <label>{t('ownerWhatsappRequired')}</label>
               <input className="input" placeholder="+94771234567" value={shopForm.whatsapp_number} onChange={(e) => setShopForm({ ...shopForm, whatsapp_number: e.target.value })} required />
             </div>
             <div className="field">
-              <label>Contact Phone</label>
+              <label>{t('phoneLabel')}</label>
               <input className="input" value={shopForm.contact_phone} onChange={(e) => setShopForm({ ...shopForm, contact_phone: e.target.value })} />
             </div>
             <div className="field">
-              <label>Contact Email</label>
+              <label>{t('ownerContactEmailLabel')}</label>
               <input type="email" className="input" value={shopForm.contact_email} onChange={(e) => setShopForm({ ...shopForm, contact_email: e.target.value })} />
             </div>
             <div className="field">
-              <label>Website URL</label>
+              <label>{t('websiteLabel')}</label>
               <input className="input" placeholder="https://www.yourshop.lk" value={shopForm.website_url} onChange={(e) => setShopForm({ ...shopForm, website_url: e.target.value })} />
             </div>
           </div>
 
           <div className="form-grid">
             <div className="field">
-              <label><UploadCloud size={14} style={{ verticalAlign: 'middle' }} /> Shop Logo</label>
+              <label><UploadCloud size={14} style={{ verticalAlign: 'middle' }} /> {t('ownerShopLogoLabel')}</label>
               <input type="file" accept="image/*" className="input" onChange={(e) => handleShopImageUpload('logo_image', e)} />
               {shopForm.logo_image && (
-                <img src={assetUrl(shopForm.logo_image)} alt="Shop logo" style={{ width: 84, height: 84, objectFit: 'cover', borderRadius: 10, marginTop: 6 }} />
+                <img src={assetUrl(shopForm.logo_image)} alt={t('ownerShopLogoLabel')} style={{ width: 84, height: 84, objectFit: 'cover', borderRadius: 10, marginTop: 6 }} />
               )}
             </div>
             <div className="field">
-              <label><UploadCloud size={14} style={{ verticalAlign: 'middle' }} /> Shop Banner</label>
+              <label><UploadCloud size={14} style={{ verticalAlign: 'middle' }} /> {t('ownerShopBannerLabel')}</label>
               <input type="file" accept="image/*" className="input" onChange={(e) => handleShopImageUpload('banner_image', e)} />
               {shopForm.banner_image && (
-                <img src={assetUrl(shopForm.banner_image)} alt="Shop banner" style={{ width: 160, height: 84, objectFit: 'cover', borderRadius: 10, marginTop: 6 }} />
+                <img src={assetUrl(shopForm.banner_image)} alt={t('ownerShopBannerLabel')} style={{ width: 160, height: 84, objectFit: 'cover', borderRadius: 10, marginTop: 6 }} />
               )}
             </div>
           </div>
 
           <button type="submit" className="btn btn-primary" style={{ alignSelf: 'flex-start' }}>
-            {shop ? 'Save & Resubmit Shop for Approval' : 'Create Shop & Submit for Approval'}
+            {shop ? t('ownerSaveResubmitShopBtn') : t('ownerCreateShopBtn')}
           </button>
         </form>
       )}
@@ -1552,113 +1554,113 @@ export function OwnerDashboard() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
           {!shop ? (
             <div className="panel">
-              <h2 style={{ marginTop: 0 }}>Create Your Shop Profile First</h2>
+              <h2 style={{ marginTop: 0 }}>{t('ownerCreateShopFirstTitle')}</h2>
               <p style={{ color: 'var(--text-muted)' }}>
-                You need a Shop profile before submitting products to the Marketplace.
+                {t('ownerCreateShopFirstDesc')}
               </p>
               <button type="button" className="btn btn-primary btn-sm" onClick={() => switchTab('shop')}>
-                <Store size={14} /> Go to My Shop
+                <Store size={14} /> {t('ownerGoToMyShopBtn')}
               </button>
             </div>
           ) : (
             <form onSubmit={handleCreateOrUpdateProduct} className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
                 <h2 style={{ margin: 0 }}>
-                  {editingProductId ? `Edit & Resubmit Product #${editingProductId}` : `Add Product to "${shop.name}"`}
+                  {editingProductId ? `${t('ownerEditResubmitProductPrefix')}${editingProductId}` : `${t('ownerAddProductPrefix')} "${shop.name}"`}
                 </h2>
                 {editingProductId && (
                   <button type="button" className="btn btn-secondary btn-sm" onClick={resetProductForm}>
-                    Cancel Edit
+                    {t('cancelEditBtn')}
                   </button>
                 )}
               </div>
 
               <div className="alert alert-info" style={{ marginBottom: 0 }}>
-                Products start as <strong>PENDING</strong> and only become visible on Marketplace once both the Product and your Shop are <strong>APPROVED</strong> by an Admin.
+                {t('ownerProductPendingNote')}
               </div>
 
               <div className="form-grid">
                 <div className="field">
-                  <label>Product Name *</label>
+                  <label>{t('ownerProductNameRequired')}</label>
                   <input className="input" value={productForm.name} onChange={(e) => setProductForm({ ...productForm, name: e.target.value })} required />
                 </div>
                 <div className="field">
-                  <label>Category *</label>
+                  <label>{t('marketCategoryLabel')} *</label>
                   <select className="select" value={productForm.category} onChange={(e) => setProductForm({ ...productForm, category: e.target.value })}>
-                    {PRODUCT_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                    {PRODUCT_CATEGORIES.map((c) => <option key={c} value={c}>{tProductCategory(c)}</option>)}
                   </select>
                 </div>
                 <div className="field">
-                  <label>Price (LKR) *</label>
+                  <label>{t('ownerPriceLabel')} *</label>
                   <input type="number" min={0} className="input" value={productForm.price_lkr} onChange={(e) => setProductForm({ ...productForm, price_lkr: Number(e.target.value) })} required />
                 </div>
                 <div className="field">
-                  <label>Price Unit</label>
+                  <label>{t('ownerPriceUnitLabel')}</label>
                   <input className="input" placeholder="per item / per pack / per kg" value={productForm.price_unit} onChange={(e) => setProductForm({ ...productForm, price_unit: e.target.value })} />
                 </div>
                 <div className="field">
-                  <label>Quantity Available *</label>
+                  <label>{t('quantityAvailable')} *</label>
                   <input type="number" min={0} className="input" value={productForm.quantity} onChange={(e) => setProductForm({ ...productForm, quantity: Number(e.target.value) })} required />
                 </div>
                 <div className="field">
-                  <label>Availability *</label>
+                  <label>{t('availability')} *</label>
                   <select className="select" value={productForm.availability} onChange={(e) => setProductForm({ ...productForm, availability: e.target.value })}>
-                    {PRODUCT_AVAILABILITY.map((a) => <option key={a} value={a}>{a}</option>)}
+                    {PRODUCT_AVAILABILITY.map((a) => <option key={a} value={a}>{tStatus(a)}</option>)}
                   </select>
                 </div>
                 <div className="field">
-                  <label>WhatsApp Contact *</label>
+                  <label>{t('ownerWhatsappRequired')}</label>
                   <input className="input" value={productForm.whatsapp_number} onChange={(e) => setProductForm({ ...productForm, whatsapp_number: e.target.value })} required />
                 </div>
                 <div className="field">
-                  <label>Delivery / Pickup Info</label>
+                  <label>{t('ownerDeliveryPickupLabel')}</label>
                   <input className="input" value={productForm.pickup_or_delivery} onChange={(e) => setProductForm({ ...productForm, pickup_or_delivery: e.target.value })} />
                 </div>
               </div>
 
               <div className="field">
-                <label>Short Description</label>
+                <label>{t('ownerShortDescOptionalLabel')}</label>
                 <input className="input" value={productForm.short_description} onChange={(e) => setProductForm({ ...productForm, short_description: e.target.value })} />
               </div>
               <div className="field">
-                <label>Full Product Description *</label>
+                <label>{t('ownerFullProductDescRequired')}</label>
                 <textarea className="textarea" value={productForm.description} onChange={(e) => setProductForm({ ...productForm, description: e.target.value })} required />
               </div>
 
               <div className="field">
-                <label><UploadCloud size={14} style={{ verticalAlign: 'middle' }} /> Upload Product Images (stored in /uploads)</label>
+                <label><UploadCloud size={14} style={{ verticalAlign: 'middle' }} /> {t('ownerUploadProductImagesLabel')}</label>
                 <input type="file" multiple accept="image/*" className="input" onChange={handleProductPhotoUpload} />
                 {productForm.images.length > 0 && (
                   <div style={{ display: 'flex', gap: 10, marginTop: 8, flexWrap: 'wrap' }}>
                     {productForm.images.map((u, idx) => (
-                      <img key={u + idx} src={assetUrl(u)} alt="Product" style={{ width: 96, height: 64, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--border-strong)' }} />
+                      <img key={u + idx} src={assetUrl(u)} alt={t('thProduct')} style={{ width: 96, height: 64, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--border-strong)' }} />
                     ))}
                   </div>
                 )}
               </div>
 
               <button type="submit" className="btn btn-primary" style={{ alignSelf: 'flex-start' }}>
-                {editingProductId ? 'Save & Resubmit Product for Approval' : 'Submit Product for Admin Approval'}
+                {editingProductId ? t('ownerSaveResubmitProductBtn') : t('ownerSubmitProductBtn')}
               </button>
             </form>
           )}
 
           <div className="panel">
-            <h2 style={{ marginTop: 0 }}>My Submitted Marketplace Products ({products.length})</h2>
+            <h2 style={{ marginTop: 0 }}>{t('ownerSubmittedProductsHeading')} ({products.length})</h2>
             {products.length === 0 ? (
-              <p style={{ color: 'var(--text-muted)' }}>No products submitted yet.</p>
+              <p style={{ color: 'var(--text-muted)' }}>{t('ownerNoProductsYet')}</p>
             ) : (
               <div className="table-wrap">
                 <table className="data-table">
                   <thead>
                     <tr>
-                      <th>Product</th>
-                      <th>Category</th>
-                      <th>Price</th>
-                      <th>Stock</th>
-                      <th>Status</th>
-                      <th>Admin Notes</th>
-                      <th>Actions</th>
+                      <th>{t('thProduct')}</th>
+                      <th>{t('thCategory')}</th>
+                      <th>{t('thPrice')}</th>
+                      <th>{t('thStock')}</th>
+                      <th>{t('thStatus')}</th>
+                      <th>{t('thAdminNotes')}</th>
+                      <th>{t('thActions')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1669,18 +1671,18 @@ export function OwnerDashboard() {
                             {p.name}
                           </Link>
                         </td>
-                        <td>{p.category}</td>
-                        <td>{formatLkr(p.price_lkr, p.price_unit)}</td>
-                        <td>{p.quantity} ({p.availability})</td>
-                        <td><span className={`badge ${statusBadge(p.status)}`}>{p.status}</span></td>
+                        <td>{tProductCategory(p.category)}</td>
+                        <td>{tPrice(p.price_lkr, p.price_unit)}</td>
+                        <td>{p.quantity} ({tStatus(p.availability)})</td>
+                        <td><span className={`badge ${statusBadge(p.status)}`}>{tStatus(p.status)}</span></td>
                         <td>{p.admin_notes || '—'}</td>
                         <td>
                           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                             <button type="button" className="btn btn-secondary btn-sm" onClick={() => startEditProduct(p)}>
-                              <Pencil size={13} /> Edit / Resubmit
+                              <Pencil size={13} /> {t('ownerEditResubmitBtn')}
                             </button>
                             <button type="button" className="btn btn-danger btn-sm" onClick={() => handleDeleteProduct(p.id)}>
-                              <Trash2 size={13} /> Delete
+                              <Trash2 size={13} /> {t('deleteBtn')}
                             </button>
                           </div>
                         </td>
@@ -1696,21 +1698,21 @@ export function OwnerDashboard() {
 
       {tab === 'marketplace-enquiries' && (
         <div className="panel">
-          <h2 style={{ marginTop: 0 }}>Marketplace Product Enquiries ({marketEnquiries.length})</h2>
+          <h2 style={{ marginTop: 0 }}>{t('ownerMarketEnquiriesHeading')} ({marketEnquiries.length})</h2>
           {marketEnquiries.length === 0 ? (
-            <p style={{ color: 'var(--text-muted)' }}>No product enquiries received yet.</p>
+            <p style={{ color: 'var(--text-muted)' }}>{t('ownerNoMarketEnquiries')}</p>
           ) : (
             <div className="table-wrap">
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th>Customer</th>
-                    <th>Product</th>
-                    <th>Qty</th>
-                    <th>Message</th>
-                    <th>WhatsApp Consent</th>
-                    <th>Status</th>
-                    <th>Actions</th>
+                    <th>{t('thCustomer')}</th>
+                    <th>{t('thProduct')}</th>
+                    <th>{t('thQty')}</th>
+                    <th>{t('thMessage')}</th>
+                    <th>{t('thWhatsappConsent')}</th>
+                    <th>{t('thStatus')}</th>
+                    <th>{t('thActions')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1728,43 +1730,43 @@ export function OwnerDashboard() {
                           <strong>{pe.customer_name}</strong>
                           <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>{pe.customer_email}</div>
                           <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
-                            {pe.customer_phone} {waAllowed ? `• WA: ${pe.customer_whatsapp}` : ''}
+                            {pe.customer_phone} {waAllowed ? `• ${t('whatsapp')}: ${pe.customer_whatsapp}` : ''}
                           </div>
                         </td>
                         <td>
                           <strong>{pe.product_name}</strong>
-                          <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>{formatLkr(pe.price_lkr)}</div>
+                          <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>{tPrice(pe.price_lkr)}</div>
                         </td>
                         <td>{pe.quantity_requested}</td>
                         <td style={{ maxWidth: 260 }}>{pe.message}</td>
                         <td>
                           <span className={`badge ${pe.whatsapp_consent ? 'badge-green' : 'badge-rose'}`}>
-                            {pe.whatsapp_consent ? 'Consent Granted' : 'No Consent'}
+                            {pe.whatsapp_consent ? t('consentGrantedBadge') : t('noConsentBadge')}
                           </span>
                         </td>
-                        <td><span className="badge badge-amber">{pe.status}</span></td>
+                        <td><span className="badge badge-amber">{tStatus(pe.status)}</span></td>
                         <td>
                           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                             {waAllowed ? (
                               <a href={waUrl} target="_blank" rel="noopener noreferrer" className="btn btn-whatsapp btn-sm">
-                                <MessageCircle size={13} /> WhatsApp Customer
+                                <MessageCircle size={13} /> {t('whatsappCustomerBtn')}
                               </a>
                             ) : (
-                              <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Use email/phone only</span>
+                              <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>{t('useEmailPhoneOnly')}</span>
                             )}
                             <input
                               className="input"
                               style={{ minWidth: 160, padding: '6px 8px', fontSize: '0.8rem' }}
-                              placeholder="Seller note..."
+                              placeholder={t('sellerNotePlaceholder')}
                               value={sellerEnqNotes[pe.id] ?? pe.seller_notes ?? ''}
                               onChange={(e) => setSellerEnqNotes({ ...sellerEnqNotes, [pe.id]: e.target.value })}
                             />
                             <div style={{ display: 'flex', gap: 6 }}>
                               <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleMarketEnquiryStatus(pe.id, 'CONTACTED')}>
-                                Contacted
+                                {t('contactedBtn')}
                               </button>
                               <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleMarketEnquiryStatus(pe.id, 'RESOLVED')}>
-                                Resolve
+                                {t('resolveBtn')}
                               </button>
                             </div>
                           </div>
@@ -1782,41 +1784,41 @@ export function OwnerDashboard() {
       {tab === 'profile' && (
         <div className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
           <div>
-            <h2 style={{ margin: 0 }}>Business Profile & Verification Photos</h2>
+            <h2 style={{ margin: 0 }}>{t('ownerProfilePhotosHeading')}</h2>
             <p style={{ margin: '4px 0 0', fontSize: '0.86rem', color: 'var(--text-muted)' }}>
-              These 3 Business Profile Photos represent your registered Sri Lankan business (separate from listing, vehicle, or shop photos). Public visibility is strictly controlled by Admin.
+              {t('ownerProfilePhotosDesc')}
             </p>
           </div>
 
           {!ownerProfile ? (
             <div style={{ padding: 14, borderRadius: 12, background: 'var(--surface-subtle)', border: '1px solid var(--border-subtle)', color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
               {user.role === 'admin'
-                ? 'Logged in as Platform Admin. Individual Business Owner profile photos are reviewed in Admin Dashboard → Users.'
-                : 'Your Business Profile record has not been created yet. Upload any Business Profile Photo below to initialize it.'}
+                ? t('ownerNoProfileAdminNote')
+                : t('ownerNoProfileOwnerNote')}
             </div>
           ) : (
             <div style={{ padding: 16, borderRadius: 12, background: 'var(--surface-subtle)', border: '1px solid var(--border-subtle)', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: 12, fontSize: '0.9rem' }}>
               <div>
-                <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>Business Name</div>
+                <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>{t('thBusinessName')}</div>
                 <strong>{ownerProfile.business_name || '—'}</strong>
               </div>
               <div>
-                <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>Business Type</div>
-                <strong>{ownerProfile.business_type || '—'}</strong>
+                <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>{t('authBusinessTypeRequired')}</div>
+                <strong>{ownerProfile.business_type ? tBusinessType(ownerProfile.business_type) : '—'}</strong>
               </div>
               <div>
-                <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>Location</div>
+                <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>{t('thLocation')}</div>
                 <strong>
-                  {[ownerProfile.province, ownerProfile.district, ownerProfile.ds_division, ownerProfile.town].filter(Boolean).join(' → ') || '—'}
+                  {[ownerProfile.province ? tProvince(ownerProfile.province) : '', ownerProfile.district ? tDistrict(ownerProfile.district) : '', ownerProfile.ds_division, ownerProfile.town].filter(Boolean).join(' → ') || '—'}
                 </strong>
               </div>
               <div>
-                <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>Address</div>
+                <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>{t('addressLabel')}</div>
                 <span>{ownerProfile.address || '—'}</span>
               </div>
               {ownerProfile.business_description && (
                 <div style={{ gridColumn: '1 / -1' }}>
-                  <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>Business Description</div>
+                  <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>{t('authBusinessDescOptional')}</div>
                   <p style={{ margin: '4px 0 0', color: 'var(--text-secondary)' }}>{ownerProfile.business_description}</p>
                 </div>
               )}
@@ -1826,7 +1828,7 @@ export function OwnerDashboard() {
           {user.role === 'business_owner' && (
             <div>
               <h3 style={{ margin: '0 0 10px', fontSize: '1.05rem', color: 'var(--green-bright)' }}>
-                Business Profile Photos (3 Slots)
+                {t('ownerProfileSlotsTitle')}
               </h3>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: 14 }}>
                 {[1, 2, 3].map((slot) => {
@@ -1847,9 +1849,9 @@ export function OwnerDashboard() {
                       }}
                     >
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                        <strong>Photo {slot}</strong>
+                        <strong>{t('photoLabelPrefix')} {slot}</strong>
                         <span className={`badge ${isVisible ? 'badge-green' : 'badge-amber'}`} style={{ fontSize: '0.74rem' }}>
-                          {isVisible ? 'Visible to public' : 'Hidden by Admin'}
+                          {isVisible ? t('ownerPhotoVisibleBadge') : t('ownerPhotoHiddenBadge')}
                         </span>
                       </div>
 
@@ -1868,16 +1870,16 @@ export function OwnerDashboard() {
                         {photoUrl ? (
                           <img
                             src={assetUrl(photoUrl)}
-                            alt={`Business Profile Photo ${slot}`}
+                            alt={`${t('photoLabelPrefix')} ${slot}`}
                             style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                           />
                         ) : (
-                          <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>No photo uploaded yet</span>
+                          <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>{t('ownerNoPhotoUploaded')}</span>
                         )}
                       </div>
 
                       <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
-                        <span>{photoUrl ? `Replace Photo ${slot}` : `Upload Photo ${slot}`}</span>
+                        <span>{photoUrl ? `${t('ownerReplacePhotoPrefix')} ${slot}` : `${t('ownerUploadPhotoPrefix')} ${slot}`}</span>
                         <input
                           type="file"
                           accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
@@ -1889,8 +1891,8 @@ export function OwnerDashboard() {
                       </label>
                       <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
                         {isUploading
-                          ? 'Uploading...'
-                          : 'Replacing a photo resets its public status to Hidden until Admin sets SHOW.'}
+                          ? t('ownerUploadingText')
+                          : t('ownerPhotoReplaceNote')}
                       </span>
                     </div>
                   );

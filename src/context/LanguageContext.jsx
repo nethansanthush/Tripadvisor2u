@@ -4,6 +4,7 @@ import {
   DEFAULT_UI_LANGUAGE,
   TRANSLATIONS,
   getTranslatedCategoryMeta,
+  translateLookupValue,
 } from '../i18n/translations';
 
 export const UI_LANGUAGE_STORAGE_KEY = 'atoz_ui_language';
@@ -36,7 +37,18 @@ const LanguageContext = createContext({
   isRtl: false,
   dir: 'ltr',
   t: (key) => TRANSLATIONS.en[key] || key,
-  tCat: (catKey) => getTranslatedCategoryMeta(DEFAULT_UI_LANGUAGE, catKey),
+  tCat: (catKey) => getTranslatedCategoryMeta(catKey, DEFAULT_UI_LANGUAGE),
+  tOption: (group, val) => val,
+  tProvince: (val) => val,
+  tDistrict: (val) => val,
+  tSubCategory: (val) => val,
+  tServiceLang: (val) => val,
+  tStatus: (val) => val,
+  tProductCategory: (val) => val,
+  tAdType: (val) => val,
+  tBusinessType: (val) => val,
+  tPrice: (amount, unit = '') => (Number(amount || 0) <= 0 ? unit || 'Free Entry' : `LKR ${Number(amount || 0).toLocaleString('en-US')}${unit ? ` / ${unit}` : ''}`),
+  tRs: (amount) => `Rs. ${Number(amount || 0).toLocaleString('en-US')}`,
 });
 
 export function LanguageProvider({ children }) {
@@ -76,8 +88,38 @@ export function LanguageProvider({ children }) {
   );
 
   const tCat = useCallback(
-    (catKey) => getTranslatedCategoryMeta(language, catKey),
+    (catKey) => getTranslatedCategoryMeta(catKey, language),
     [language]
+  );
+
+  const tOption = useCallback(
+    (group, rawValue) => translateLookupValue(group, rawValue, language),
+    [language]
+  );
+
+  const tProvince = useCallback((val) => translateLookupValue('province', val, language), [language]);
+  const tDistrict = useCallback((val) => translateLookupValue('district', val, language), [language]);
+  const tSubCategory = useCallback((val) => translateLookupValue('subCategory', val, language), [language]);
+  const tServiceLang = useCallback((val) => translateLookupValue('serviceLang', val, language), [language]);
+  const tStatus = useCallback((val) => translateLookupValue('status', val, language), [language]);
+  const tProductCategory = useCallback((val) => translateLookupValue('productCategory', val, language), [language]);
+  const tAdType = useCallback((val) => translateLookupValue('adType', val, language), [language]);
+  const tBusinessType = useCallback((val) => translateLookupValue('businessType', val, language), [language]);
+
+  const tRs = useCallback(
+    (amount) => `${t('currencyPrefix')} ${Number(amount || 0).toLocaleString('en-US')}`,
+    [t]
+  );
+
+  const tPrice = useCallback(
+    (amount, unit = '') => {
+      const num = Number(amount || 0);
+      const unitStr = unit ? translateLookupValue('unit', unit, language) : '';
+      if (num <= 0) return unitStr || t('freeEntry');
+      const formatted = `${t('currencyLkr')} ${num.toLocaleString('en-US')}`;
+      return unitStr ? `${formatted} / ${unitStr}` : formatted;
+    },
+    [language, t]
   );
 
   return (
@@ -91,6 +133,17 @@ export function LanguageProvider({ children }) {
         dir: currentLanguageMeta.dir,
         t,
         tCat,
+        tOption,
+        tProvince,
+        tDistrict,
+        tSubCategory,
+        tServiceLang,
+        tStatus,
+        tProductCategory,
+        tAdType,
+        tBusinessType,
+        tPrice,
+        tRs,
       }}
     >
       {children}

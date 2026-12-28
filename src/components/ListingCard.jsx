@@ -1,22 +1,22 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { MapPin, Star, MessageCircle, CalendarCheck, Send, Sparkles, Building2 } from 'lucide-react';
-import { assetUrl, buildWhatsAppUrl, formatLkr } from '../lib/api';
+import { assetUrl, buildWhatsAppUrl } from '../lib/api';
 import { PhotoLightbox } from './PhotoLightbox';
 import { useLanguage } from '../context/LanguageContext';
 
 export function ListingCard({ listing, onEnquire, onBook }) {
-  const { t, tCat } = useLanguage();
+  const { t, tCat, tSubCategory, tServiceLang, tBusinessType, tProvince, tDistrict, tPrice } = useLanguage();
   const rawGallery = Array.isArray(listing.images) && listing.images.length > 0
     ? listing.images
     : ['/seed-images/hotel-colombo.svg'];
   const galleryUrls = rawGallery.map(assetUrl);
   const thumb = galleryUrls[0];
   const [lightboxState, setLightboxState] = useState({ open: false, images: [], index: 0, title: '' });
-  const displayName = listing.name || listing.transport_type || listing.category?.replace(/-/g, ' ') || 'Verified Listing';
-  const subLocSummary = [listing.province, listing.ds_division].filter(Boolean).join(' • ');
+  const displayName = listing.name || tSubCategory(listing.transport_type) || tCat(listing.category)?.label || t('verifiedListingFallback');
+  const subLocSummary = [listing.province ? tProvince(listing.province) : '', listing.ds_division].filter(Boolean).join(' • ');
   const finalLocLabel = listing.gn_division?.name || listing.town;
-  const locSummary = [finalLocLabel, listing.district].filter(Boolean).join(', ');
+  const locSummary = [finalLocLabel, listing.district ? tDistrict(listing.district) : ''].filter(Boolean).join(', ');
   const supportedLangs = Array.isArray(listing.languages) ? listing.languages : [];
   const ownerProfile = listing.owner_profile;
   const visibleOwnerPhotos = Array.isArray(ownerProfile?.verified_photos)
@@ -35,7 +35,7 @@ export function ListingCard({ listing, onEnquire, onBook }) {
         <button
           type="button"
           className="photo-trigger-btn"
-          aria-label={`View photos for ${displayName}`}
+          aria-label={`${t('viewPhotosFor')} ${displayName}`}
           onClick={() =>
             setLightboxState({
               open: true,
@@ -49,11 +49,11 @@ export function ListingCard({ listing, onEnquire, onBook }) {
         </button>
         <div className="card-badges">
           <span className="badge badge-green">
-            {listing.sub_category || listing.transport_type || tCat(listing.category)?.label || listing.category.replace(/-/g, ' ')}
+            {tSubCategory(listing.sub_category || listing.transport_type) || tCat(listing.category)?.label || listing.category.replace(/-/g, ' ')}
           </span>
           {listing.is_deal ? (
             <span className="badge badge-amber">
-              <Sparkles size={12} /> {listing.deal_discount_percent ? `${listing.deal_discount_percent}% OFF` : t('specialDealBadge')}
+              <Sparkles size={12} /> {listing.deal_discount_percent ? `${listing.deal_discount_percent}% ${t('offSuffix')}` : t('specialDealBadge')}
             </span>
           ) : listing.is_featured ? (
             <span className="badge badge-green">{t('featuredBadge')}</span>
@@ -100,7 +100,7 @@ export function ListingCard({ listing, onEnquire, onBook }) {
                   color: '#334155',
                 }}
               >
-                {lg.name}
+                {tServiceLang(lg.code || lg.name)}
               </span>
             ))}
           </div>
@@ -132,17 +132,17 @@ export function ListingCard({ listing, onEnquire, onBook }) {
                 }}
               >
                 <Building2 size={12} color="#059669" style={{ flexShrink: 0 }} />
-                <span>{ownerProfile?.business_name || 'Verified Business Owner'}</span>
+                <span>{ownerProfile?.business_name || t('verifiedBusinessOwnerFallback')}</span>
               </span>
               {ownerProfile?.business_type && (
                 <span className="badge badge-green" style={{ fontSize: '0.66rem', padding: '2px 7px' }}>
-                  {ownerProfile.business_type}
+                  {tBusinessType(ownerProfile.business_type)}
                 </span>
               )}
             </div>
             {(ownerProfile?.town || ownerProfile?.district) && (
               <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
-                {[ownerProfile.town, ownerProfile.district].filter(Boolean).join(', ')}
+                {[ownerProfile.town, ownerProfile.district ? tDistrict(ownerProfile.district) : ''].filter(Boolean).join(', ')}
               </div>
             )}
             <div
@@ -166,7 +166,7 @@ export function ListingCard({ listing, onEnquire, onBook }) {
                   <button
                     type="button"
                     className="photo-trigger-btn"
-                    aria-label={`View ${ownerProfile?.business_name || displayName} profile photo ${idx + 1}`}
+                    aria-label={`${t('viewPhotosFor')} ${ownerProfile?.business_name || displayName} ${t('viewProfilePhoto')} ${idx + 1}`}
                     onClick={() =>
                       setLightboxState({
                         open: true,
@@ -190,7 +190,7 @@ export function ListingCard({ listing, onEnquire, onBook }) {
         )}
 
         <div className="card-price">
-          {formatLkr(listing.price_lkr, listing.price_unit)}
+          {tPrice(listing.price_lkr, listing.price_unit)}
         </div>
 
         <div className="card-actions">

@@ -8,7 +8,7 @@ import { useLanguage } from '../context/LanguageContext';
 
 export function EnquiryModal({ listing, onClose }) {
   const { user } = useAuth();
-  const { t } = useLanguage();
+  const { t, tProvince, tDistrict } = useLanguage();
   const [form, setForm] = useState({
     customer_name: user?.name || '',
     customer_email: user?.email || '',
@@ -46,23 +46,22 @@ export function EnquiryModal({ listing, onClose }) {
       <div className="modal-box">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
           <BrandLogo subtitle={t('directEnquiry')} to={null} />
-          <button type="button" className="btn btn-secondary btn-sm" onClick={onClose} aria-label="Close modal">
+          <button type="button" className="btn btn-secondary btn-sm" onClick={onClose} aria-label={t('closeModal')}>
             <X size={16} />
           </button>
         </div>
 
-        <h3 style={{ margin: '0 0 4px' }}>{listing.name || listing.transport_type || 'Listing Enquiry'}</h3>
+        <h3 style={{ margin: '0 0 4px' }}>{listing.name || listing.transport_type || t('listingEnquiryFallback')}</h3>
         {[listing.town, listing.district, listing.province].filter(Boolean).length > 0 && (
           <p style={{ margin: '0 0 14px', fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-            {[listing.town, listing.district, listing.province].filter(Boolean).join(', ')}
+            {[listing.town, listing.district ? tDistrict(listing.district) : '', listing.province ? tProvince(listing.province) : ''].filter(Boolean).join(', ')}
           </p>
         )}
 
         {saved ? (
           <div>
             <div className="alert alert-success">
-              Enquiry #{saved.id} saved to database! Our team and the partner can review your request,
-              and you can track it in your Customer Dashboard.
+              {t('enquirySavedMsgPrefix')}{saved.id} {t('enquirySavedMsgSuffix')}
             </div>
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
               {listing.whatsapp_number && (
@@ -75,16 +74,16 @@ export function EnquiryModal({ listing, onClose }) {
                   rel="noopener noreferrer"
                   className="btn btn-whatsapp"
                 >
-                  <MessageCircle size={16} /> Open WhatsApp Pre-filled Message
+                  <MessageCircle size={16} /> {t('openWhatsappPrefilled')}
                 </a>
               )}
               {user && (
                 <Link to="/dashboard/customer" className="btn btn-primary" onClick={onClose}>
-                  View in Customer Dashboard
+                  {t('viewInCustomerDash')}
                 </Link>
               )}
               <button type="button" className="btn btn-secondary" onClick={onClose}>
-                Done
+                {t('doneBtn')}
               </button>
             </div>
           </div>
@@ -93,7 +92,7 @@ export function EnquiryModal({ listing, onClose }) {
             {error && <div className="alert alert-error">{error}</div>}
             <div className="form-grid">
               <div className="field">
-                <label>Full Name *</label>
+                <label>{t('fullNameRequired')}</label>
                 <input
                   className="input"
                   value={form.customer_name}
@@ -102,36 +101,36 @@ export function EnquiryModal({ listing, onClose }) {
                 />
               </div>
               <div className="field">
-                <label>Email (Optional)</label>
+                <label>{t('emailOptionalLabel')}</label>
                 <input
                   type="email"
                   className="input"
-                  placeholder="you@example.lk (optional)"
+                  placeholder={t('emailOptionalPlaceholder')}
                   value={form.customer_email}
                   onChange={(e) => setForm({ ...form, customer_email: e.target.value })}
                 />
               </div>
               <div className="field">
-                <label>Phone Number *</label>
+                <label>{t('phoneRequiredLabel')}</label>
                 <input
                   className="input"
-                  placeholder="+94 77 123 4567"
+                  placeholder={t('phonePlaceholder')}
                   value={form.customer_phone}
                   onChange={(e) => setForm({ ...form, customer_phone: e.target.value })}
                   required
                 />
               </div>
               <div className="field">
-                <label>WhatsApp Number</label>
+                <label>{t('whatsappLabel')}</label>
                 <input
                   className="input"
-                  placeholder="+94 77 123 4567"
+                  placeholder={t('phonePlaceholder')}
                   value={form.customer_whatsapp}
                   onChange={(e) => setForm({ ...form, customer_whatsapp: e.target.value })}
                 />
               </div>
               <div className="field">
-                <label>Preferred Date</label>
+                <label>{t('preferredDateLabel')}</label>
                 <input
                   type="date"
                   className="input"
@@ -140,7 +139,7 @@ export function EnquiryModal({ listing, onClose }) {
                 />
               </div>
               <div className="field">
-                <label>Guests</label>
+                <label>{t('guestsLabel')}</label>
                 <input
                   type="number"
                   min={1}
@@ -152,10 +151,10 @@ export function EnquiryModal({ listing, onClose }) {
             </div>
 
             <div className="field">
-              <label>Message *</label>
+              <label>{t('messageRequiredLabel')}</label>
               <textarea
                 className="textarea"
-                placeholder="Ask about availability, airport pickup, custom itinerary, or pricing..."
+                placeholder={t('enquiryMsgPlaceholder')}
                 value={form.message}
                 onChange={(e) => setForm({ ...form, message: e.target.value })}
                 required
@@ -168,15 +167,15 @@ export function EnquiryModal({ listing, onClose }) {
                 checked={form.whatsapp_consent}
                 onChange={(e) => setForm({ ...form, whatsapp_consent: e.target.checked })}
               />
-              I give permission to contact me via WhatsApp regarding this enquiry.
+              {t('whatsappConsentEnquiry')}
             </label>
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
               <button type="button" className="btn btn-secondary" onClick={onClose}>
-                Cancel
+                {t('cancelBtn')}
               </button>
               <button type="submit" className="btn btn-primary" disabled={submitting}>
-                <Send size={15} /> {submitting ? 'Saving...' : 'Submit Enquiry'}
+                <Send size={15} /> {submitting ? t('savingBtn') : t('submitEnquiryBtn')}
               </button>
             </div>
           </form>
@@ -188,7 +187,7 @@ export function EnquiryModal({ listing, onClose }) {
 
 export function BookingModal({ listing, onClose }) {
   const { user } = useAuth();
-  const { t } = useLanguage();
+  const { t, tPrice } = useLanguage();
   const [form, setForm] = useState({
     customer_name: user?.name || '',
     customer_email: user?.email || '',
@@ -209,14 +208,14 @@ export function BookingModal({ listing, onClose }) {
       <div className="modal-backdrop" role="dialog" aria-modal="true">
         <div className="modal-box">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-            <BrandLogo subtitle="Booking Sign-In" to={null} />
-            <button type="button" className="btn btn-secondary btn-sm" onClick={onClose}>
+            <BrandLogo subtitle={t('bookingSignInSubtitle')} to={null} />
+            <button type="button" className="btn btn-secondary btn-sm" onClick={onClose} aria-label={t('closeModal')}>
               <X size={16} />
             </button>
           </div>
-          <h3 style={{ marginTop: 0 }}>Sign in to save your booking</h3>
+          <h3 style={{ marginTop: 0 }}>{t('bookingSignInTitle')}</h3>
           <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
-            Customer accounts persist your bookings in your Customer Dashboard so you never lose reservation details.
+            {t('bookingSignInDesc')}
           </p>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
             <Link to={`/login?next=/listing/${listing.id}`} className="btn btn-primary" onClick={onClose}>
@@ -247,15 +246,15 @@ export function BookingModal({ listing, onClose }) {
     e.preventDefault();
     setError('');
     if (!form.check_in_date) {
-      setError('Check-in / start date is required.');
+      setError(t('errCheckInRequired'));
       return;
     }
     if (form.check_in_date < todayIso) {
-      setError('Check-in / start date cannot be in the past.');
+      setError(t('errCheckInPast'));
       return;
     }
     if (form.check_out_date && form.check_out_date < form.check_in_date) {
-      setError('Check-out / end date cannot be earlier than check-in date.');
+      setError(t('errCheckOutBeforeIn'));
       return;
     }
     setSubmitting(true);
@@ -277,20 +276,20 @@ export function BookingModal({ listing, onClose }) {
       <div className="modal-box">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
           <BrandLogo subtitle={t('reservationRequest')} to={null} />
-          <button type="button" className="btn btn-secondary btn-sm" onClick={onClose}>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={onClose} aria-label={t('closeModal')}>
             <X size={16} />
           </button>
         </div>
 
-        <h3 style={{ margin: '0 0 4px' }}>{listing.name || listing.transport_type || 'Reservation Request'}</h3>
+        <h3 style={{ margin: '0 0 4px' }}>{listing.name || listing.transport_type || t('reservationRequest')}</h3>
         <p style={{ margin: '0 0 14px', fontSize: '0.85rem', color: 'var(--green-bright)', fontWeight: 700 }}>
-          {formatLkr(listing.price_lkr, listing.price_unit)}
+          {tPrice(listing.price_lkr, listing.price_unit)}
         </p>
 
         {saved ? (
           <div>
             <div className="alert alert-success">
-              Booking #{saved.id} confirmed & saved! Total: {formatLkr(saved.total_price_lkr)}.
+              {t('bookingConfirmedPrefix')}{saved.id} {t('bookingConfirmedSuffix')} {tPrice(saved.total_price_lkr)}.
             </div>
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
               {listing.whatsapp_number && (
@@ -303,14 +302,14 @@ export function BookingModal({ listing, onClose }) {
                   rel="noopener noreferrer"
                   className="btn btn-whatsapp"
                 >
-                  <MessageCircle size={16} /> Message Partner on WhatsApp
+                  <MessageCircle size={16} /> {t('messagePartnerWhatsapp')}
                 </a>
               )}
               <Link to="/dashboard/customer" className="btn btn-primary" onClick={onClose}>
-                View in Customer Dashboard
+                {t('viewInCustomerDash')}
               </Link>
               <button type="button" className="btn btn-secondary" onClick={onClose}>
-                Close
+                {t('closeBtn')}
               </button>
             </div>
           </div>
@@ -319,7 +318,7 @@ export function BookingModal({ listing, onClose }) {
             {error && <div className="alert alert-error">{error}</div>}
             <div className="form-grid">
               <div className="field">
-                <label>Start / Check-in Date *</label>
+                <label>{t('checkInRequiredLabel')}</label>
                 <input
                   type="date"
                   className="input"
@@ -330,7 +329,7 @@ export function BookingModal({ listing, onClose }) {
                 />
               </div>
               <div className="field">
-                <label>End / Check-out Date</label>
+                <label>{t('checkOutLabel')}</label>
                 <input
                   type="date"
                   className="input"
@@ -340,7 +339,7 @@ export function BookingModal({ listing, onClose }) {
                 />
               </div>
               <div className="field">
-                <label>Guests *</label>
+                <label>{t('guestsRequiredLabel')}</label>
                 <input
                   type="number"
                   min={1}
@@ -351,7 +350,7 @@ export function BookingModal({ listing, onClose }) {
                 />
               </div>
               <div className="field">
-                <label>Phone / WhatsApp *</label>
+                <label>{t('phoneWhatsappRequiredLabel')}</label>
                 <input
                   className="input"
                   value={form.customer_phone}
@@ -361,21 +360,21 @@ export function BookingModal({ listing, onClose }) {
               </div>
             </div>
             <div className="field">
-              <label>Special Requests</label>
+              <label>{t('specialRequestsLabel')}</label>
               <textarea
                 className="textarea"
-                placeholder="Flight arrival number, dietary preferences, pickup spot..."
+                placeholder={t('bookingNotesPlaceholder')}
                 value={form.notes}
                 onChange={(e) => setForm({ ...form, notes: e.target.value })}
               />
             </div>
             <div style={{ padding: 12, borderRadius: 10, background: 'var(--surface-subtle)', border: '1px solid var(--border-subtle)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
               <span style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
-                Estimated Total ({listing.category === 'hotels' || listing.category === 'transport' ? `${nights} night(s)/day(s)` : `${guestCount} guest(s)`}
-                {listing.is_deal && listing.deal_discount_percent > 0 ? ` • ${listing.deal_discount_percent}% Deal Applied` : ''})
+                {t('estimatedTotalLabel')} ({listing.category === 'hotels' || listing.category === 'transport' ? `${nights} ${t('nightsDaysUnit')}` : `${guestCount} ${t('guestsCountUnit')}`}
+                {listing.is_deal && listing.deal_discount_percent > 0 ? ` • ${listing.deal_discount_percent}${t('dealAppliedSuffix')}` : ''})
               </span>
               <strong style={{ color: 'var(--green-bright)', fontSize: '1.05rem' }}>
-                {formatLkr(estimatedTotal)}
+                {tPrice(estimatedTotal)}
               </strong>
             </div>
             <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.84rem', color: 'var(--text-secondary)', cursor: 'pointer' }}>
@@ -384,14 +383,14 @@ export function BookingModal({ listing, onClose }) {
                 checked={form.whatsapp_consent}
                 onChange={(e) => setForm({ ...form, whatsapp_consent: e.target.checked })}
               />
-              I give permission to contact me via WhatsApp regarding this booking.
+              {t('whatsappConsentBooking')}
             </label>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
               <button type="button" className="btn btn-secondary" onClick={onClose}>
-                Cancel
+                {t('cancelBtn')}
               </button>
               <button type="submit" className="btn btn-primary" disabled={submitting}>
-                <CalendarCheck size={15} /> {submitting ? 'Booking...' : 'Confirm Booking'}
+                <CalendarCheck size={15} /> {submitting ? t('bookingSubmittingBtn') : t('confirmBookingBtn')}
               </button>
             </div>
           </form>

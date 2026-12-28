@@ -6,10 +6,12 @@ import { useAuth } from '../context/AuthContext';
 import { BrandLogo } from '../components/BrandLogo';
 import { ProductCard } from '../components/ProductCard';
 import { ProductEnquiryModal } from '../components/ProductEnquiryModal';
+import { useLanguage } from '../context/LanguageContext';
 
 export function ShopDetailPage() {
   const { id } = useParams();
   const { user } = useAuth();
+  const { t, tProductCategory, tStatus, tProvince, tDistrict } = useLanguage();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -57,16 +59,16 @@ export function ShopDetailPage() {
     } catch {}
   };
 
-  if (loading) return <div className="container section"><div className="panel">Loading shop storefront...</div></div>;
+  if (loading) return <div className="container section"><div className="panel">{t('loadingShopStorefront')}</div></div>;
   if (error || !data?.shop) {
     return (
       <div className="container section">
         <div className="panel">
-          <h2 style={{ marginTop: 0 }}>Shop Unavailable</h2>
+          <h2 style={{ marginTop: 0 }}>{t('shopUnavailableTitle')}</h2>
           <p style={{ color: 'var(--text-muted)' }}>
-            {error || 'This shop could not be found or is awaiting Admin approval.'}
+            {error || t('shopUnavailableDesc')}
           </p>
-          <Link to="/marketplace" className="btn btn-primary btn-sm">Back to Marketplace</Link>
+          <Link to="/marketplace" className="btn btn-primary btn-sm">{t('backToMarketplace')}</Link>
         </div>
       </div>
     );
@@ -102,14 +104,14 @@ export function ShopDetailPage() {
     <div className="container section">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 16 }}>
         <Link to="/marketplace" className="btn btn-secondary btn-sm">
-          <ArrowLeft size={14} /> Back to Marketplace
+          <ArrowLeft size={14} /> {t('backToMarketplace')}
         </Link>
-        <BrandLogo subtitle="Verified Shop Storefront" to={null} />
+        <BrandLogo subtitle={t('verifiedShopStorefront')} to={null} />
       </div>
 
       {shop.status !== 'APPROVED' && (
         <div className="alert alert-error">
-          Notice: This shop is currently <strong>{shop.status}</strong> and is NOT visible to the public.
+          {t('listingNotPublicNotice')} <strong>{tStatus(shop.status)}</strong>
         </div>
       )}
 
@@ -130,8 +132,8 @@ export function ShopDetailPage() {
             )}
             <div>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
-                <span className="badge badge-green"><Store size={12} /> {shop.category}</span>
-                {shop.is_featured && <span className="badge badge-amber">Featured Shop</span>}
+                <span className="badge badge-green"><Store size={12} /> {tProductCategory(shop.category)}</span>
+                {shop.is_featured && <span className="badge badge-amber">{t('featuredShopBadge')}</span>}
               </div>
               <h1 style={{ margin: 0, fontSize: '1.8rem' }}>{shop.name}</h1>
               {shop.tagline && <p style={{ margin: '4px 0 0', color: 'var(--green-bright)', fontWeight: 600 }}>{shop.tagline}</p>}
@@ -139,7 +141,7 @@ export function ShopDetailPage() {
           </div>
 
           <a href={waHref} target="_blank" rel="noopener noreferrer" className="btn btn-whatsapp">
-            <MessageCircle size={16} /> WhatsApp Shop ({shop.whatsapp_number})
+            <MessageCircle size={16} /> {t('whatsappShopBtn')} ({shop.whatsapp_number})
           </a>
         </div>
 
@@ -149,7 +151,7 @@ export function ShopDetailPage() {
           {(shop.town || shop.district || shop.province) && (
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
               <MapPin size={14} color="#34d399" />
-              {[shop.address, shop.town, shop.district, shop.province].filter(Boolean).join(', ')}
+              {[shop.address, shop.town, shop.district ? tDistrict(shop.district) : '', shop.province ? tProvince(shop.province) : ''].filter(Boolean).join(', ')}
             </span>
           )}
           {shop.contact_phone && (
@@ -178,20 +180,20 @@ export function ShopDetailPage() {
       <div className="panel" style={{ marginBottom: 20 }}>
         <div className="form-grid">
           <div className="field field-wide">
-            <label>Search Products in {shop.name}</label>
+            <label>{t('searchProductsInPrefix')} {shop.name}</label>
             <input
               className="input"
-              placeholder="Search products in this shop..."
+              placeholder={t('searchProductsShopPlaceholder')}
               value={q}
               onChange={(e) => setQ(e.target.value)}
             />
           </div>
           <div className="field">
-            <label>Category</label>
+            <label>{t('marketCategoryLabel')}</label>
             <select className="select" value={category} onChange={(e) => setCategory(e.target.value)}>
-              <option value="all">All Categories</option>
+              <option value="all">{t('allCategories')}</option>
               {PRODUCT_CATEGORIES.map((c) => (
-                <option key={c} value={c}>{c}</option>
+                <option key={c} value={c}>{tProductCategory(c)}</option>
               ))}
             </select>
           </div>
@@ -200,7 +202,7 @@ export function ShopDetailPage() {
 
       {filteredProducts.length === 0 ? (
         <div className="panel">
-          <p style={{ margin: 0, color: 'var(--text-muted)' }}>No approved products match that filter in this shop.</p>
+          <p style={{ margin: 0, color: 'var(--text-muted)' }}>{t('noShopProductsMatch')}</p>
         </div>
       ) : (
         <div className="grid-cards">
