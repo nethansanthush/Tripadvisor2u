@@ -50,7 +50,7 @@ export function Footer() {
             <h4 style={{ margin: '0 0 10px', fontSize: '0.92rem' }}>{t('footerSupport')}</h4>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6, color: 'var(--text-secondary)', fontSize: '0.86rem' }}>
               <span><strong>Nilanpriya Dissanayaka</strong></span>
-              <a href="mailto:nilan1616@gmail.com" style={{ color: 'var(--green-bright)' }}>nilan1616@gmail.com</a>
+              <a href="mailto:atozgroup.lk@gmail.com" style={{ color: 'var(--green-bright)' }}>atozgroup.lk@gmail.com</a>
               <a href="tel:+94712336222">{t('footerCall')}: +94712336222</a>
               <a href="https://wa.me/94775554515" target="_blank" rel="noopener noreferrer" style={{ color: '#15803d', fontWeight: 600 }}>
                 {t('whatsapp')}: +94775554515
