@@ -8,22 +8,62 @@ function isStandaloneMode() {
   if (typeof window === 'undefined') return false;
   return (
     window.matchMedia?.('(display-mode: standalone)')?.matches ||
-    window.navigator.standalone === true
+    window.matchMedia?.('(display-mode: window-controls-overlay)')?.matches ||
+    window.navigator.standalone === true ||
+    document.referrer?.startsWith('android-app://')
   );
 }
 
-function isIosSafariBrowser() {
+function getUserAgent() {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') return '';
+  return navigator.userAgent || '';
+}
+
+function isIosDevice(ua = getUserAgent()) {
+  if (typeof navigator === 'undefined') return false;
+  return /iPad|iPhone|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+}
+
+function detectInAppBrowser(ua = getUserAgent()) {
+  if (!ua) return { isInAppBrowser: false, inAppAppName: '' };
+  if (/Instagram/i.test(ua)) return { isInAppBrowser: true, inAppAppName: 'Instagram' };
+  if (/Messenger|Orca-Android/i.test(ua)) return { isInAppBrowser: true, inAppAppName: 'Messenger' };
+  if (/FBAN|FBAV|FB_IAB|FBIOS|FB4A/i.test(ua)) return { isInAppBrowser: true, inAppAppName: 'Facebook' };
+  if (/WhatsApp/i.test(ua)) return { isInAppBrowser: true, inAppAppName: 'WhatsApp' };
+  if (/BytedanceWebview|musical_ly|TikTok/i.test(ua)) return { isInAppBrowser: true, inAppAppName: 'TikTok' };
+  if (/Line\//i.test(ua)) return { isInAppBrowser: true, inAppAppName: 'LINE' };
+  if (/MicroMessenger/i.test(ua)) return { isInAppBrowser: true, inAppAppName: 'WeChat' };
+  if (/Snapchat|LinkedInApp|Twitter/i.test(ua)) return { isInAppBrowser: true, inAppAppName: '' };
+  if (/; wv\)/i.test(ua)) return { isInAppBrowser: true, inAppAppName: '' };
+  return { isInAppBrowser: false, inAppAppName: '' };
+}
+
+function isIosSafariBrowser(ua = getUserAgent()) {
   if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
-  const ua = navigator.userAgent || '';
-  const isIos = /iPad|iPhone|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const isIos = isIosDevice(ua);
   const isWebkit = /WebKit/i.test(ua);
   const isOtherIosBrowser = /CriOS|FxiOS|EdgiOS|OPiOS/i.test(ua);
-  return isIos && isWebkit && !isOtherIosBrowser;
+  const { isInAppBrowser } = detectInAppBrowser(ua);
+  return isIos && isWebkit && !isOtherIosBrowser && !isInAppBrowser;
+}
+
+export function detectPwaEnvironment(ua = getUserAgent()) {
+  const isIos = isIosDevice(ua);
+  const isAndroid = /Android/i.test(ua);
+  const { isInAppBrowser, inAppAppName } = detectInAppBrowser(ua);
+  const isIosSafari = isIosSafariBrowser(ua);
+  return {
+    isIos,
+    isAndroid,
+    isInAppBrowser,
+    inAppAppName,
+    isIosSafari,
+  };
 }
 
 const pwaStore = {
-  deferredPrompt: null,
-  installed: isStandaloneMode(),
+  deferredPrompt: typeof window !== 'undefined' ? window.__atozDeferredInstallPrompt || null : null,
+  installed: isStandaloneMode() || (typeof window !== 'undefined' && Boolean(window.__atozPwaInstalled)),
   promptOutcome: null,
   listeners: new Set(),
   initialized: false,
@@ -37,25 +77,59 @@ function initPwaStoreListeners() {
   if (typeof window === 'undefined' || pwaStore.initialized) return;
   pwaStore.initialized = true;
 
-  window.addEventListener('beforeinstallprompt', (event) => {
+  if (window.__atozDeferredInstallPrompt && !pwaStore.deferredPrompt) {
+    pwaStore.deferredPrompt = window.__atozDeferredInstallPrompt;
+  }
+  if (window.__atozPwaInstalled) {
+    pwaStore.installed = true;
+  }
+
+  const handleBeforeInstallPrompt = (event) => {
     event.preventDefault();
+    window.__atozDeferredInstallPrompt = event;
     pwaStore.deferredPrompt = event;
     pwaStore.promptOutcome = null;
     notifyPwaListeners();
-  });
+  };
 
-  window.addEventListener('appinstalled', () => {
+  const handleEarlyCapturedPrompt = () => {
+    if (window.__atozDeferredInstallPrompt && !pwaStore.deferredPrompt) {
+      pwaStore.deferredPrompt = window.__atozDeferredInstallPrompt;
+      pwaStore.promptOutcome = null;
+      notifyPwaListeners();
+    }
+  };
+
+  const handleAppInstalled = () => {
+    window.__atozPwaInstalled = true;
+    window.__atozDeferredInstallPrompt = null;
     pwaStore.installed = true;
     pwaStore.deferredPrompt = null;
     pwaStore.promptOutcome = 'accepted';
     notifyPwaListeners();
-  });
+  };
+
+  window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+  window.addEventListener('atoz:beforeinstallprompt', handleEarlyCapturedPrompt);
+  window.addEventListener('appinstalled', handleAppInstalled);
+  window.addEventListener('atoz:appinstalled', handleAppInstalled);
+
+  const standaloneQuery = window.matchMedia?.('(display-mode: standalone)');
+  if (standaloneQuery?.addEventListener) {
+    standaloneQuery.addEventListener('change', (e) => {
+      if (e.matches) {
+        handleAppInstalled();
+      }
+    });
+  }
 }
 
 initPwaStoreListeners();
 
 export async function triggerPwaInstallPrompt() {
-  const promptEvent = pwaStore.deferredPrompt;
+  const promptEvent =
+    pwaStore.deferredPrompt ||
+    (typeof window !== 'undefined' ? window.__atozDeferredInstallPrompt : null);
   if (!promptEvent) {
     return { available: false, outcome: null };
   }
@@ -66,12 +140,18 @@ export async function triggerPwaInstallPrompt() {
     pwaStore.promptOutcome = outcome;
     if (outcome === 'accepted') {
       pwaStore.installed = true;
+      if (typeof window !== 'undefined') {
+        window.__atozPwaInstalled = true;
+      }
     }
     return { available: true, outcome };
   } catch {
     return { available: false, outcome: null };
   } finally {
     pwaStore.deferredPrompt = null;
+    if (typeof window !== 'undefined') {
+      window.__atozDeferredInstallPrompt = null;
+    }
     notifyPwaListeners();
   }
 }
@@ -83,15 +163,25 @@ export function usePwaInstall() {
     initPwaStoreListeners();
     const sync = () => setTick((t) => t + 1);
     pwaStore.listeners.add(sync);
+    sync();
     return () => {
       pwaStore.listeners.delete(sync);
     };
   }, []);
 
+  const env = detectPwaEnvironment();
+  const deferred =
+    pwaStore.deferredPrompt ||
+    (typeof window !== 'undefined' ? window.__atozDeferredInstallPrompt : null);
+
   return {
     installed: pwaStore.installed || isStandaloneMode(),
-    canPrompt: Boolean(pwaStore.deferredPrompt),
-    isIosSafari: isIosSafariBrowser(),
+    canPrompt: Boolean(deferred),
+    isIosSafari: env.isIosSafari,
+    isIos: env.isIos,
+    isAndroid: env.isAndroid,
+    isInAppBrowser: env.isInAppBrowser,
+    inAppAppName: env.inAppAppName,
     promptOutcome: pwaStore.promptOutcome,
     promptInstall: triggerPwaInstallPrompt,
   };

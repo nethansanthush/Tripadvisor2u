@@ -61,6 +61,20 @@
     <link rel="icon" type="image/jpeg" href="%BASE_URL%assets/atoz-tour-guide-logo.jpg" />
     <link rel="shortcut icon" type="image/jpeg" href="%BASE_URL%assets/atoz-tour-guide-logo.jpg" />
     <link rel="apple-touch-icon" sizes="180x180" href="%BASE_URL%icons/apple-touch-icon.png" />
+    <script>
+      window.__atozDeferredInstallPrompt = null;
+      window.__atozPwaInstalled = false;
+      window.addEventListener('beforeinstallprompt', function (event) {
+        event.preventDefault();
+        window.__atozDeferredInstallPrompt = event;
+        window.dispatchEvent(new CustomEvent('atoz:beforeinstallprompt'));
+      });
+      window.addEventListener('appinstalled', function () {
+        window.__atozDeferredInstallPrompt = null;
+        window.__atozPwaInstalled = true;
+        window.dispatchEvent(new CustomEvent('atoz:appinstalled'));
+      });
+    </script>
   </head>
   <body>
     <div id="root"></div>

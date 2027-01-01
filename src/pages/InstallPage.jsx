@@ -1,15 +1,29 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CheckCircle2, Download, ExternalLink, Info, Share, Smartphone } from 'lucide-react';
+import { Check, CheckCircle2, Copy, Download, ExternalLink, Info, Share, Smartphone } from 'lucide-react';
 import { assetUrl } from '../lib/api';
 import { usePwaInstall } from '../components/PwaInstallControl';
 import { useLanguage } from '../context/LanguageContext';
 
 export function InstallPage() {
   const { t } = useLanguage();
-  const { installed, canPrompt, isIosSafari, promptOutcome, promptInstall } = usePwaInstall();
+  const {
+    installed,
+    canPrompt,
+    isIosSafari,
+    isIos,
+    isAndroid,
+    isInAppBrowser,
+    inAppAppName,
+    promptOutcome,
+    promptInstall,
+  } = usePwaInstall();
   const [installing, setInstalling] = useState(false);
   const [manualFallbackShown, setManualFallbackShown] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
+
+  const installUrl =
+    typeof window !== 'undefined' ? window.location.href : 'https://atoztourguide.com/install';
 
   const handleInstallClick = async () => {
     setInstalling(true);
@@ -20,6 +34,25 @@ export function InstallPage() {
       }
     } finally {
       setInstalling(false);
+    }
+  };
+
+  const handleCopyLink = async () => {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(installUrl);
+      } else {
+        const input = document.createElement('input');
+        input.value = installUrl;
+        document.body.appendChild(input);
+        input.select();
+        document.execCommand('copy');
+        document.body.removeChild(input);
+      }
+      setCopiedLink(true);
+      window.setTimeout(() => setCopiedLink(false), 2500);
+    } catch {
+      // Clipboard API may be blocked in restricted WebViews.
     }
   };
 
@@ -170,6 +203,126 @@ export function InstallPage() {
               <li>{t('installIosStep3') || 'Tap Add.'}</li>
             </ol>
           </div>
+        ) : isInAppBrowser ? (
+          <div
+            role="region"
+            aria-label={t('installInAppHeading')}
+            style={{
+              background: '#fffbeb',
+              border: '1px solid #fde68a',
+              borderRadius: 14,
+              padding: '20px 18px',
+              marginBottom: 22,
+              textAlign: 'start',
+            }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                fontWeight: 700,
+                color: '#92400e',
+                fontSize: '1rem',
+                marginBottom: 8,
+              }}
+            >
+              <Info size={18} style={{ flexShrink: 0 }} />
+              <span>
+                {inAppAppName
+                  ? `${t('installInAppHeading')} (${inAppAppName})`
+                  : t('installInAppHeading')}
+              </span>
+            </div>
+            <p style={{ margin: '0 0 12px', color: '#78350f', fontSize: '0.9rem', lineHeight: 1.55 }}>
+              {t('installInAppNote')}
+            </p>
+            <ol
+              style={{
+                margin: '0 0 16px',
+                paddingInlineStart: 20,
+                color: '#1e293b',
+                fontSize: '0.92rem',
+                lineHeight: 1.7,
+              }}
+            >
+              <li>{t('installInAppStep1')}</li>
+              <li>{t('installInAppStep2')}</li>
+              <li>{t('installInAppStep3')}</li>
+            </ol>
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                onClick={handleCopyLink}
+                className="btn btn-primary"
+                style={{ flex: '1 1 170px', minHeight: 44, justifyContent: 'center' }}
+              >
+                {copiedLink ? <Check size={16} /> : <Copy size={16} />}
+                <span>{copiedLink ? t('installLinkCopied') : t('installCopyLink')}</span>
+              </button>
+              <a
+                href={installUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-secondary"
+                style={{ flex: '1 1 150px', minHeight: 44, justifyContent: 'center' }}
+              >
+                <ExternalLink size={16} />
+                <span>{t('installTryOpenBrowser')}</span>
+              </a>
+            </div>
+          </div>
+        ) : isIos ? (
+          <div
+            style={{
+              background: '#ecfdf5',
+              border: '1px solid #a7f3d0',
+              borderRadius: 14,
+              padding: '20px 18px',
+              marginBottom: 22,
+              textAlign: 'start',
+            }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                fontWeight: 700,
+                color: '#065f46',
+                fontSize: '1rem',
+                marginBottom: 12,
+              }}
+            >
+              <Share size={18} />
+              <span>{t('installIosHeading') || 'Add A to Z Tour Guide to your Home Screen'}</span>
+            </div>
+            <ol
+              style={{
+                margin: '0 0 12px',
+                paddingInlineStart: 20,
+                color: '#1e293b',
+                fontSize: '0.95rem',
+                lineHeight: 1.75,
+              }}
+            >
+              <li>{t('installIosStep1') || 'Tap the Share button.'}</li>
+              <li>{t('installIosStep2') || 'Select Add to Home Screen.'}</li>
+              <li>{t('installIosStep3') || 'Tap Add.'}</li>
+            </ol>
+            <p style={{ margin: '0 0 12px', color: '#475569', fontSize: '0.86rem', lineHeight: 1.5 }}>
+              {t('installIosOtherBrowserNote')}
+            </p>
+            <button
+              type="button"
+              onClick={handleCopyLink}
+              className="btn btn-secondary"
+              style={{ width: '100%', minHeight: 42, justifyContent: 'center' }}
+            >
+              {copiedLink ? <Check size={16} /> : <Copy size={16} />}
+              <span>{copiedLink ? t('installLinkCopied') : t('installCopyLink')}</span>
+            </button>
+          </div>
         ) : (
           <div style={{ marginBottom: 22 }}>
             <button
@@ -195,25 +348,59 @@ export function InstallPage() {
                 role="note"
                 style={{
                   marginTop: 14,
-                  background: '#f8fafc',
-                  border: '1px solid #e2e8f0',
+                  background: manualFallbackShown ? '#ecfdf5' : '#f8fafc',
+                  border: manualFallbackShown ? '1.5px solid #059669' : '1px solid #e2e8f0',
                   borderRadius: 12,
-                  padding: '12px 14px',
+                  padding: '14px 16px',
                   textAlign: 'start',
                   fontSize: '0.88rem',
-                  color: '#475569',
-                  lineHeight: 1.5,
-                  display: 'flex',
-                  alignItems: 'flex-start',
-                  gap: 10,
+                  color: '#334155',
+                  lineHeight: 1.55,
                 }}
               >
-                <Info size={18} style={{ color: '#059669', flexShrink: 0, marginTop: 2 }} />
-                <span>
-                  {promptOutcome === 'dismissed'
-                    ? t('installDismissedNote')
-                    : t('installFallbackNote')}
-                </span>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    gap: 8,
+                    fontWeight: 700,
+                    color: '#065f46',
+                    marginBottom: 8,
+                  }}
+                >
+                  <Info size={18} style={{ color: '#059669', flexShrink: 0, marginTop: 2 }} />
+                  <span>
+                    {promptOutcome === 'dismissed'
+                      ? t('installDismissedNote')
+                      : manualFallbackShown
+                        ? t('installPromptUnavailableHeading')
+                        : isAndroid
+                          ? t('installAndroidGuideTitle')
+                          : t('installDesktopGuideTitle')}
+                  </span>
+                </div>
+                <ol
+                  style={{
+                    margin: '0 0 12px',
+                    paddingInlineStart: 20,
+                    color: '#1e293b',
+                    fontSize: '0.88rem',
+                    lineHeight: 1.65,
+                  }}
+                >
+                  <li>{isAndroid ? t('installAndroidStep1') : t('installDesktopStep1')}</li>
+                  <li>{isAndroid ? t('installAndroidStep2') : t('installDesktopStep2')}</li>
+                  <li>{isAndroid ? t('installAndroidStep3') : t('installDesktopStep3')}</li>
+                </ol>
+                <button
+                  type="button"
+                  onClick={handleCopyLink}
+                  className="btn btn-secondary btn-sm"
+                  style={{ width: '100%', minHeight: 38, justifyContent: 'center' }}
+                >
+                  {copiedLink ? <Check size={15} /> : <Copy size={15} />}
+                  <span>{copiedLink ? t('installLinkCopied') : t('installCopyLink')}</span>
+                </button>
               </div>
             )}
           </div>

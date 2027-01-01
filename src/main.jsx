@@ -10,11 +10,12 @@ if (
     window.location.hostname === 'localhost' ||
     window.location.hostname === '127.0.0.1')
 ) {
-  window.addEventListener('load', () => {
+  const registerServiceWorker = () => {
     navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {
       // Service worker registration should never block app rendering.
     });
-  });
+  };
+  registerServiceWorker();
 }
 
 createRoot(document.getElementById('root')).render(
