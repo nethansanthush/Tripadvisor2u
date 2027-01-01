@@ -1,4 +1,4 @@
-const CACHE_NAME = 'atoz-tour-guide-shell-v3';
+const CACHE_NAME = 'atoz-tour-guide-shell-v4';
 
 const PRECACHE_SHELL_URLS = [
   '/',

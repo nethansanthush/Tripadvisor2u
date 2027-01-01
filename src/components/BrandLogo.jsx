@@ -10,7 +10,7 @@ export function BrandLogo({ size = 'md', subtitle, to = '/' }) {
     <div className="brand-lockup">
       <div className={`brand-logo-frame ${size === 'lg' ? 'lg' : ''}`}>
         <img
-          src={assetUrl('/assets/atoz-tour-guide-logo.jpg')}
+          src={assetUrl('/assets/atoz-tour-guide-logo.jpg?v=4')}
           alt={t('brandLogoAlt')}
           className="brand-logo-img"
         />

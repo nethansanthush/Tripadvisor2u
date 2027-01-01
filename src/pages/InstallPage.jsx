@@ -61,7 +61,7 @@ export function InstallPage() {
           }}
         >
           <img
-            src={assetUrl('/assets/atoz-tour-guide-logo.jpg')}
+            src={assetUrl('/assets/atoz-tour-guide-logo.jpg?v=4')}
             alt="A to Z Tour Guide Official Logo"
             style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
           />
