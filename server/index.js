@@ -47,7 +47,15 @@ import {
 import { createMarketplaceRouter } from './marketplace.js';
 import { createNotification, notifyAdmins, createNotificationsRouter } from './notifications.js';
 import { createAdminCleanupRouter } from './cleanup.js';
-import { getWhatsAppConfigStatus, maskWhatsAppByConsent, normalizeSriLankaPhone } from './whatsapp.js';
+import {
+  getWhatsAppConfigStatus,
+  maskWhatsAppByConsent,
+  normalizeSriLankaPhone,
+  buildWhatsAppDeepLink,
+  buildBusinessApprovalWhatsAppMessage,
+  dispatchBusinessApprovalWhatsApp,
+} from './whatsapp.js';
+import { parseMapCoordinates, parseGoogleMapsUrl } from '../shared/mapsLocation.js';
 import { getEmailIntegrationStatus, isSmtpConfigured, sendPasswordResetEmail } from './email.js';
 import {
   hashPassword,
@@ -608,6 +616,9 @@ app.post('/api/auth/register', uploadRegisterProfilePhotosMiddleware, (req, res)
   const countryInput = normalizeCountry(bpSource.country ?? body.country, DEFAULT_COUNTRY_CODE);
   const isRegSriLanka = isSriLankaCountry(countryInput);
   const rawGnDivisionId = bpSource.gn_division_id !== undefined ? bpSource.gn_division_id : body.gn_division_id;
+  const rawLatitude = bpSource.latitude !== undefined ? bpSource.latitude : body.latitude;
+  const rawLongitude = bpSource.longitude !== undefined ? bpSource.longitude : body.longitude;
+  const rawGoogleMapsUrl = bpSource.google_maps_url !== undefined ? bpSource.google_maps_url : body.google_maps_url;
   const businessProfileInput = {
     business_name: String(bpSource.business_name ?? body.business_name ?? '').trim(),
     business_type: String(bpSource.business_type ?? body.business_type ?? '').trim(),
@@ -671,6 +682,24 @@ app.post('/api/auth/register', uploadRegisterProfilePhotosMiddleware, (req, res)
     }
   }
 
+  const urlCheck = parseGoogleMapsUrl(rawGoogleMapsUrl);
+  if (!urlCheck.valid) {
+    cleanupRequestTempUploads(req);
+    return res.status(400).json({ error: urlCheck.error });
+  }
+  const coordCheck = parseMapCoordinates(rawLatitude, rawLongitude);
+  if (!coordCheck.valid) {
+    cleanupRequestTempUploads(req);
+    return res.status(400).json({ error: coordCheck.error });
+  }
+  const finalLatitude = !coordCheck.empty
+    ? coordCheck.latitude
+    : (urlCheck.coords ? urlCheck.coords.latitude : null);
+  const finalLongitude = !coordCheck.empty
+    ? coordCheck.longitude
+    : (urlCheck.coords ? urlCheck.coords.longitude : null);
+  const finalGoogleMapsUrl = urlCheck.url || '';
+
   const profilePhoto1 = req.files?.profile_photo_1?.[0]?.filename
     ? `/uploads/${req.files.profile_photo_1[0].filename}`
     : '';
@@ -704,9 +733,10 @@ app.post('/api/auth/register', uploadRegisterProfilePhotosMiddleware, (req, res)
       db.prepare(`
         INSERT INTO owner_profiles (
           user_id, business_name, business_type, registration_number,
-          business_description, province, district, ds_division, town, gn_division_id, address,
+          business_description, province, district, ds_division, town, gn_division_id,
+          latitude, longitude, google_maps_url, address,
           profile_photo_1, profile_photo_2, profile_photo_3, profile_photos_visibility_json
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
         createdUserId,
         businessProfileInput.business_name,
@@ -718,6 +748,9 @@ app.post('/api/auth/register', uploadRegisterProfilePhotosMiddleware, (req, res)
         businessProfileInput.ds_division,
         businessProfileInput.town,
         validatedGnDivisionId,
+        finalLatitude,
+        finalLongitude,
+        finalGoogleMapsUrl,
         businessProfileInput.address,
         profilePhoto1,
         profilePhoto2,
@@ -742,7 +775,8 @@ app.post('/api/auth/register', uploadRegisterProfilePhotosMiddleware, (req, res)
       ? db
           .prepare(
             `SELECT op.id, op.user_id, op.business_name, op.business_type, op.registration_number, op.business_description,
-                    op.province, op.district, op.ds_division, op.town, op.gn_division_id, op.address, op.verification_document,
+                    op.province, op.district, op.ds_division, op.town, op.gn_division_id,
+                    op.latitude, op.longitude, op.google_maps_url, op.address, op.verification_document,
                     op.profile_photo_1, op.profile_photo_2, op.profile_photo_3, op.profile_photos_visibility_json,
                     op.created_at, op.updated_at,
                     gn.name as _gn_name, gn.gn_code as _gn_code, gn.gn_number as _gn_number
@@ -1055,6 +1089,7 @@ const LISTING_WITH_OWNER_SELECT = `
          op.business_description as _op_business_description, op.province as _op_province,
          op.district as _op_district, op.ds_division as _op_ds_division, op.town as _op_town,
          op.gn_division_id as _op_gn_division_id,
+         op.latitude as _op_latitude, op.longitude as _op_longitude, op.google_maps_url as _op_google_maps_url,
          op_gn.name as _op_gn_name, op_gn.gn_code as _op_gn_code, op_gn.gn_number as _op_gn_number,
          op.profile_photo_1 as _op_profile_photo_1, op.profile_photo_2 as _op_profile_photo_2,
          op.profile_photo_3 as _op_profile_photo_3, op.profile_photos_visibility_json as _op_profile_photos_visibility_json,
@@ -1080,6 +1115,9 @@ function extractListingAndOwnerProfile(row) {
           ds_division: row._op_ds_division,
           town: row._op_town,
           gn_division_id: row._op_gn_division_id,
+          latitude: row._op_latitude,
+          longitude: row._op_longitude,
+          google_maps_url: row._op_google_maps_url,
           _gn_name: row._op_gn_name,
           _gn_code: row._op_gn_code,
           _gn_number: row._op_gn_number,
@@ -1121,6 +1159,9 @@ app.get('/api/owner-profiles/featured', (_req, res) => {
              op.ds_division,
              op.town,
              op.gn_division_id,
+             op.latitude,
+             op.longitude,
+             op.google_maps_url,
              gn.name as _gn_name,
              gn.gn_code as _gn_code,
              gn.gn_number as _gn_number,
@@ -1426,7 +1467,19 @@ app.get('/api/listings/:id', async (req, res) => {
   }
 
   const { cleanListingRow, publicOwnerProfile } = extractListingAndOwnerProfile(row);
-  const resolvedCoords = await resolveListingCoordinates(cleanListingRow);
+  const listingHasExplicitCoords =
+    Boolean(parseExplicitCoordinates(cleanListingRow.latitude, cleanListingRow.longitude)) &&
+    !isLegacyColomboFallbackListing(cleanListingRow);
+  const ownerFallbackCoords =
+    publicOwnerProfile?.latitude !== undefined &&
+    publicOwnerProfile?.latitude !== null &&
+    publicOwnerProfile?.longitude !== undefined &&
+    publicOwnerProfile?.longitude !== null
+      ? { latitude: publicOwnerProfile.latitude, longitude: publicOwnerProfile.longitude }
+      : null;
+  const resolvedCoords = listingHasExplicitCoords
+    ? await resolveListingCoordinates(cleanListingRow)
+    : ownerFallbackCoords || (await resolveListingCoordinates(cleanListingRow));
   cleanListingRow.latitude = resolvedCoords ? resolvedCoords.latitude : null;
   cleanListingRow.longitude = resolvedCoords ? resolvedCoords.longitude : null;
 
@@ -1871,7 +1924,8 @@ app.get('/api/owner/profile', requireRole('business_owner', 'admin'), (req, res)
   const profile = db
     .prepare(
       `SELECT op.id, op.user_id, op.business_name, op.business_type, op.registration_number, op.business_description,
-              op.province, op.district, op.ds_division, op.town, op.gn_division_id, op.address, op.verification_document,
+              op.province, op.district, op.ds_division, op.town, op.gn_division_id,
+              op.latitude, op.longitude, op.google_maps_url, op.address, op.verification_document,
               op.profile_photo_1, op.profile_photo_2, op.profile_photo_3, op.profile_photos_visibility_json,
               op.is_featured, op.featured_order, op.created_at, op.updated_at,
               gn.name as _gn_name, gn.gn_code as _gn_code, gn.gn_number as _gn_number
@@ -2004,7 +2058,8 @@ app.post('/api/owner/profile/photos', requireRole('business_owner', 'admin'), up
   const updated = db
     .prepare(
       `SELECT op.id, op.user_id, op.business_name, op.business_type, op.registration_number, op.business_description,
-              op.province, op.district, op.ds_division, op.town, op.gn_division_id, op.address, op.verification_document,
+              op.province, op.district, op.ds_division, op.town, op.gn_division_id,
+              op.latitude, op.longitude, op.google_maps_url, op.address, op.verification_document,
               op.profile_photo_1, op.profile_photo_2, op.profile_photo_3, op.profile_photos_visibility_json,
               op.created_at, op.updated_at,
               gn.name as _gn_name, gn.gn_code as _gn_code, gn.gn_number as _gn_number
@@ -2825,7 +2880,9 @@ app.get('/api/admin/overview', requireRole('admin'), (_req, res) => {
              op.id as op_id, op.business_name as op_business_name, op.business_type as op_business_type,
              op.registration_number as op_registration_number, op.business_description as op_business_description,
              op.province as op_province, op.district as op_district, op.ds_division as op_ds_division,
-             op.town as op_town, op.gn_division_id as op_gn_division_id, op.address as op_address, op.verification_document as op_verification_document,
+             op.town as op_town, op.gn_division_id as op_gn_division_id,
+             op.latitude as op_latitude, op.longitude as op_longitude, op.google_maps_url as op_google_maps_url,
+             op.address as op_address, op.verification_document as op_verification_document,
              op_gn.name as op_gn_name, op_gn.gn_code as op_gn_code, op_gn.gn_number as op_gn_number,
              op.profile_photo_1 as op_profile_photo_1, op.profile_photo_2 as op_profile_photo_2,
              op.profile_photo_3 as op_profile_photo_3, op.profile_photos_visibility_json as op_profile_photos_visibility_json,
@@ -2862,6 +2919,9 @@ app.get('/api/admin/overview', requireRole('admin'), (_req, res) => {
           ds_division: row.op_ds_division,
           town: row.op_town,
           gn_division_id: row.op_gn_division_id,
+          latitude: row.op_latitude,
+          longitude: row.op_longitude,
+          google_maps_url: row.op_google_maps_url,
           _gn_name: row.op_gn_name,
           _gn_code: row.op_gn_code,
           _gn_number: row.op_gn_number,
@@ -2921,7 +2981,154 @@ app.get('/api/admin/overview', requireRole('admin'), (_req, res) => {
     `)
     .all();
 
-  res.json({ listings, advertisements, enquiries, bookings, users, shops, products, productEnquiries, reviews });
+  const whatsappNotifications = db
+    .prepare(`
+      SELECT wn.id, wn.user_id, wn.event_key, wn.recipient_phone, wn.normalized_phone,
+             wn.message_preview, wn.status, wn.provider, wn.error_reason,
+             wn.created_at, wn.updated_at,
+             u.name as owner_name, u.status as user_status, u.whatsapp as user_whatsapp, u.phone as user_phone,
+             op.business_name
+      FROM whatsapp_notifications wn
+      JOIN users u ON u.id = wn.user_id
+      LEFT JOIN owner_profiles op ON op.user_id = wn.user_id
+      ORDER BY wn.id DESC
+    `)
+    .all()
+    .map((row) => {
+      const eventKey = row.event_key === 'business_owner_approval' ? 'business_approved' : row.event_key;
+      const recipientPhone = row.recipient_phone || row.user_whatsapp || row.user_phone || '';
+      const normalized = row.normalized_phone || normalizeSriLankaPhone(recipientPhone);
+      const messageText = row.message_preview || buildBusinessApprovalWhatsAppMessage(row.business_name || '');
+      return {
+        id: row.id,
+        user_id: row.user_id,
+        event_key: eventKey,
+        recipient_phone: recipientPhone,
+        normalized_phone: normalized,
+        message_preview: messageText,
+        status: row.status,
+        provider: row.provider || 'whatsapp_cloud_api',
+        error_reason: row.error_reason || '',
+        owner_name: row.owner_name || '',
+        business_name: row.business_name || '',
+        user_status: row.user_status || '',
+        wa_deep_link: normalized ? buildWhatsAppDeepLink(normalized, messageText) : '',
+        created_at: row.created_at,
+        updated_at: row.updated_at,
+      };
+    });
+
+  const whatsappConfig = getWhatsAppConfigStatus();
+
+  res.json({
+    listings,
+    advertisements,
+    enquiries,
+    bookings,
+    users,
+    shops,
+    products,
+    productEnquiries,
+    reviews,
+    whatsappNotifications,
+    whatsappConfig: {
+      cloudApiStatus: whatsappConfig.cloudApiStatus,
+      requiredEnvVars: whatsappConfig.requiredEnvVars,
+    },
+  });
+});
+
+app.post('/api/admin/whatsapp-notifications/:id/send', requireRole('admin'), async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    return res.status(400).json({ error: 'Invalid WhatsApp notification ID.' });
+  }
+
+  const row = db
+    .prepare('SELECT * FROM whatsapp_notifications WHERE id = ?')
+    .get(id);
+  if (!row) {
+    return res.status(404).json({ error: 'WhatsApp notification record not found.' });
+  }
+
+  const targetUser = db
+    .prepare('SELECT id, name, email, role, phone, whatsapp, status FROM users WHERE id = ?')
+    .get(row.user_id);
+  if (!targetUser || targetUser.role !== 'business_owner' || targetUser.status !== 'APPROVED') {
+    return res.status(400).json({ error: 'WhatsApp approval notification can only be sent for an APPROVED Business Owner.' });
+  }
+
+  if (row.status === 'sent') {
+    const ownerProfile = db
+      .prepare('SELECT id, business_name FROM owner_profiles WHERE user_id = ?')
+      .get(targetUser.id);
+    const fullMsg = row.message_preview || buildBusinessApprovalWhatsAppMessage(ownerProfile?.business_name || '');
+    return res.json({
+      skipped: true,
+      delivery: {
+        attempted: false,
+        skipped: true,
+        sent: true,
+        status: 'sent',
+        reason: 'duplicate_approval_prevented',
+      },
+      notification: {
+        id: row.id,
+        user_id: row.user_id,
+        event_key: row.event_key === 'business_owner_approval' ? 'business_approved' : row.event_key,
+        recipient_phone: row.recipient_phone || targetUser.whatsapp || targetUser.phone || '',
+        normalized_phone: row.normalized_phone || '',
+        message_preview: fullMsg,
+        status: 'sent',
+        provider: row.provider || 'whatsapp_cloud_api',
+        error_reason: row.error_reason || '',
+        owner_name: targetUser.name || '',
+        business_name: ownerProfile?.business_name || '',
+        created_at: row.created_at,
+        updated_at: row.updated_at,
+      },
+    });
+  }
+
+  const ownerProfile = db
+    .prepare('SELECT id, business_name FROM owner_profiles WHERE user_id = ?')
+    .get(targetUser.id);
+
+  const delivery = await dispatchBusinessApprovalWhatsApp({
+    db,
+    user: targetUser,
+    ownerProfile,
+    wasAlreadyApproved: false,
+    allowManualRetry: true,
+  });
+
+  const updatedRow = db
+    .prepare('SELECT * FROM whatsapp_notifications WHERE id = ?')
+    .get(id);
+  const recipientPhone = updatedRow.recipient_phone || targetUser.whatsapp || targetUser.phone || '';
+  const normalized = updatedRow.normalized_phone || normalizeSriLankaPhone(recipientPhone);
+  const fullMsg = updatedRow.message_preview || buildBusinessApprovalWhatsAppMessage(ownerProfile?.business_name || '');
+
+  res.json({
+    skipped: false,
+    delivery,
+    notification: {
+      id: updatedRow.id,
+      user_id: updatedRow.user_id,
+      event_key: updatedRow.event_key === 'business_owner_approval' ? 'business_approved' : updatedRow.event_key,
+      recipient_phone: recipientPhone,
+      normalized_phone: normalized,
+      message_preview: fullMsg,
+      status: updatedRow.status,
+      provider: updatedRow.provider || 'whatsapp_cloud_api',
+      error_reason: updatedRow.error_reason || '',
+      owner_name: targetUser.name || '',
+      business_name: ownerProfile?.business_name || '',
+      wa_deep_link: normalized ? buildWhatsAppDeepLink(normalized, fullMsg) : '',
+      created_at: updatedRow.created_at,
+      updated_at: updatedRow.updated_at,
+    },
+  });
 });
 
 app.post('/api/admin/users/:id/reset-token', requireRole('admin'), (req, res) => {
@@ -2944,7 +3151,7 @@ app.post('/api/admin/users/:id/reset-token', requireRole('admin'), (req, res) =>
   });
 });
 
-app.patch('/api/admin/users/:id/status', requireRole('admin'), (req, res) => {
+app.patch('/api/admin/users/:id/status', requireRole('admin'), async (req, res) => {
   const id = Number(req.params.id);
   const { status, approval_notes } = req.body || {};
   const allowed = ['APPROVED', 'REJECTED', 'PENDING'];
@@ -2974,7 +3181,34 @@ app.patch('/api/admin/users/:id/status', requireRole('admin'), (req, res) => {
     message: `Your account registration has been ${status.toLowerCase()} by ${req.user.name}.${updated.approval_notes ? ` Note: ${updated.approval_notes}` : ''}`,
     link: updated.role === 'business_owner' ? '/dashboard/owner' : '/dashboard/customer',
   });
-  res.json({ user: updated });
+
+  let whatsappNotification = null;
+  if (status === 'APPROVED' && updated.role === 'business_owner') {
+    try {
+      const ownerProfile = db
+        .prepare('SELECT id, business_name FROM owner_profiles WHERE user_id = ?')
+        .get(id);
+      whatsappNotification = await dispatchBusinessApprovalWhatsApp({
+        db,
+        user: updated,
+        ownerProfile,
+        wasAlreadyApproved: existing.status === 'APPROVED',
+      });
+    } catch {
+      whatsappNotification = {
+        attempted: false,
+        skipped: false,
+        sent: false,
+        status: 'failed',
+        reason: 'whatsapp_dispatch_exception',
+      };
+    }
+  }
+
+  res.json({
+    user: updated,
+    ...(whatsappNotification ? { whatsapp_notification: whatsappNotification } : {}),
+  });
 });
 
 app.patch('/api/admin/users/:id/profile-photos/visibility', requireRole('admin'), (req, res) => {
@@ -3039,7 +3273,8 @@ app.patch('/api/admin/users/:id/profile-photos/visibility', requireRole('admin')
   const updatedProfile = db
     .prepare(
       `SELECT op.id, op.user_id, op.business_name, op.business_type, op.registration_number, op.business_description,
-              op.province, op.district, op.ds_division, op.town, op.gn_division_id, op.address, op.verification_document,
+              op.province, op.district, op.ds_division, op.town, op.gn_division_id,
+              op.latitude, op.longitude, op.google_maps_url, op.address, op.verification_document,
               op.profile_photo_1, op.profile_photo_2, op.profile_photo_3, op.profile_photos_visibility_json,
               op.created_at, op.updated_at,
               gn.name as _gn_name, gn.gn_code as _gn_code, gn.gn_number as _gn_number
@@ -3163,7 +3398,8 @@ app.patch('/api/admin/users/:id/owner-profile/featured', requireRole('admin'), (
   const updatedProfile = db
     .prepare(
       `SELECT op.id, op.user_id, op.business_name, op.business_type, op.registration_number, op.business_description,
-              op.province, op.district, op.ds_division, op.town, op.gn_division_id, op.address, op.verification_document,
+              op.province, op.district, op.ds_division, op.town, op.gn_division_id,
+              op.latitude, op.longitude, op.google_maps_url, op.address, op.verification_document,
               op.profile_photo_1, op.profile_photo_2, op.profile_photo_3, op.profile_photos_visibility_json,
               op.is_featured, op.featured_order, op.created_at, op.updated_at,
               gn.name as _gn_name, gn.gn_code as _gn_code, gn.gn_number as _gn_number

@@ -21,6 +21,7 @@ import {
   LanguageFilterGroup,
 } from '../components/TaxonomyFilters';
 import { useLanguage } from '../context/LanguageContext';
+import { buildGoogleMapsPlaceUrl } from '../../shared/mapsLocation';
 
 export function OwnerDashboard() {
   const { t, tCat, tSubCategory, tBusinessType, tProvince, tDistrict, tDsDivision, tGsDivision, tStatus, tProductCategory, tAdType, tOption, tPrice } = useLanguage();
@@ -1818,6 +1819,29 @@ export function OwnerDashboard() {
                 <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>{t('addressLabel')}</div>
                 <span>{ownerProfile.address || '—'}</span>
               </div>
+              {(ownerProfile.latitude !== null || ownerProfile.google_maps_url) && (() => {
+                const mapHref = buildGoogleMapsPlaceUrl(
+                  ownerProfile.latitude,
+                  ownerProfile.longitude,
+                  ownerProfile.google_maps_url
+                );
+                if (!mapHref && ownerProfile.latitude === null) return null;
+                return (
+                  <div>
+                    <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>{t('businessMapsLocLabel')}</div>
+                    {mapHref && (
+                      <a href={mapHref} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--green-bright)', fontWeight: 600 }}>
+                        {t('viewOnGoogleMaps')}
+                      </a>
+                    )}
+                    {ownerProfile.latitude !== null && ownerProfile.longitude !== null && (
+                      <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                        {ownerProfile.latitude}, {ownerProfile.longitude}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
               {ownerProfile.business_description && (
                 <div style={{ gridColumn: '1 / -1' }}>
                   <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>{t('authBusinessDescOptional')}</div>

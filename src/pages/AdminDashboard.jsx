@@ -26,6 +26,7 @@ import {
   PRODUCT_CATEGORIES,
   PRODUCT_AVAILABILITY,
 } from '../lib/api';
+import { buildGoogleMapsPlaceUrl } from '../../shared/mapsLocation';
 import { useAuth } from '../context/AuthContext';
 import { BrandLogo } from '../components/BrandLogo';
 import { LocationCascader } from '../components/LocationCascader';
@@ -259,6 +260,7 @@ export function AdminDashboard() {
   const [newLang, setNewLang] = useState({ name: '', code: '', sort_order: 5 });
   const [editingLang, setEditingLang] = useState(null);
   const [editingListingMeta, setEditingListingMeta] = useState(null);
+  const [sendingWaId, setSendingWaId] = useState(null);
 
   const switchTab = (nextTab) => {
     setTab(nextTab);
@@ -410,10 +412,57 @@ export function AdminDashboard() {
         method: 'PATCH',
         body: { status, approval_notes: notesById[`u_${id}`] || '' },
       });
-      setFeedback(`Account "${res.user.email || res.user.phone || res.user.name}" updated to ${status} by ${user.name}.`);
+      const wa = res.whatsapp_notification;
+      let waSummary = '';
+      if (wa) {
+        if (wa.skipped) {
+          waSummary = ' WhatsApp duplicate send prevented.';
+        } else if (wa.sent) {
+          waSummary = ' WhatsApp approval notification sent.';
+        } else if (wa.status === 'pending') {
+          waSummary = ' WhatsApp notification logged as pending (Cloud API not configured).';
+        } else {
+          waSummary = ` WhatsApp delivery failed (${wa.reason || 'error'}), but account approval succeeded.`;
+        }
+      }
+      setFeedback(
+        `Account "${res.user.email || res.user.phone || res.user.name}" updated to ${status} by ${user.name}.${waSummary}`
+      );
       await loadAdmin();
     } catch (err) {
       setError(err.message);
+    }
+  };
+
+  const handleSendWhatsAppNotification = async (wn) => {
+    setFeedback('');
+    setError('');
+    setSendingWaId(wn.id);
+    try {
+      const res = await apiRequest(`/api/admin/whatsapp-notifications/${wn.id}/send`, {
+        method: 'POST',
+      });
+      const delivery = res.delivery || {};
+      if (res.skipped || delivery.reason === 'duplicate_approval_prevented') {
+        setFeedback(`WhatsApp approval message for "${wn.business_name || wn.owner_name}" was already sent.`);
+      } else if (delivery.sent || res.notification?.status === 'sent') {
+        setFeedback(
+          `WhatsApp approval notification sent to ${res.notification?.normalized_phone || wn.recipient_phone}.`
+        );
+      } else if (res.notification?.status === 'pending') {
+        setFeedback(
+          'WhatsApp Cloud API is not configured on this server (status stays pending). Configure WHATSAPP_CLOUD_API_TOKEN & WHATSAPP_PHONE_NUMBER_ID or use Open WhatsApp.'
+        );
+      } else {
+        setError(
+          `WhatsApp delivery failed (${delivery.reason || res.notification?.error_reason || 'delivery error'}).`
+        );
+      }
+      await loadAdmin();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSendingWaId(null);
     }
   };
 
@@ -785,6 +834,143 @@ export function AdminDashboard() {
     return 'badge-amber';
   };
 
+  const waStatusBadge = (status) => {
+    if (status === 'sent') return 'badge-green';
+    if (status === 'failed') return 'badge-rose';
+    return 'badge-amber';
+  };
+
+  const whatsappNotifications = data?.whatsappNotifications || [];
+  const pendingWhatsappCount = whatsappNotifications.filter((n) => n.status !== 'sent').length;
+  const waCloudConfigured = data?.whatsappConfig?.cloudApiStatus === 'configured';
+
+  const renderWhatsAppNotificationsSection = () => (
+    <div className="panel" data-testid="admin-whatsapp-notifications" style={{ marginTop: 20 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 8 }}>
+        <div>
+          <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+            <MessageCircle size={19} color="#059669" /> WhatsApp &amp; System Notifications
+          </h2>
+          <p style={{ margin: '4px 0 0', color: 'var(--text-muted)', fontSize: '0.86rem' }}>
+            Business approval WhatsApp log (`business_approved`). Account approval always succeeds even if Cloud API delivery is pending or fails.
+          </p>
+        </div>
+        <span className={`badge ${waCloudConfigured ? 'badge-green' : 'badge-amber'}`}>
+          {waCloudConfigured ? 'WhatsApp Cloud API: Configured' : 'WhatsApp Cloud API: Pending Setup'}
+        </span>
+      </div>
+
+      {whatsappNotifications.length === 0 ? (
+        <p style={{ color: 'var(--text-muted)', margin: '10px 0 0' }}>
+          No Business Owner approval WhatsApp notifications recorded yet. Approve a Business Owner account to generate one.
+        </p>
+      ) : (
+        <div className="table-wrap" style={{ marginTop: 12 }}>
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Event</th>
+                <th>Date / Time</th>
+                <th>Recipient</th>
+                <th>Message</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {whatsappNotifications.map((wn) => {
+                const isSending = sendingWaId === wn.id;
+                const isSent = wn.status === 'sent';
+                return (
+                  <tr key={wn.id} data-testid={`whatsapp-notif-row-${wn.id}`}>
+                    <td>
+                      <code>{wn.event_key}</code>
+                      <div style={{ fontSize: '0.82rem', fontWeight: 600, marginTop: 4 }}>
+                        {wn.business_name || wn.owner_name || `Owner #${wn.user_id}`}
+                      </div>
+                      {wn.owner_name && wn.business_name && (
+                        <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                          Owner: {wn.owner_name}
+                        </div>
+                      )}
+                    </td>
+                    <td style={{ fontSize: '0.8rem', whiteSpace: 'nowrap', color: 'var(--text-secondary)' }}>
+                      {wn.updated_at || wn.created_at}
+                    </td>
+                    <td>
+                      <div style={{ fontWeight: 600, fontSize: '0.84rem' }}>
+                        {wn.recipient_phone || '—'}
+                      </div>
+                      {wn.normalized_phone ? (
+                        <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
+                          +{wn.normalized_phone}
+                        </div>
+                      ) : (
+                        <span className="badge badge-rose" style={{ marginTop: 4 }}>Invalid number</span>
+                      )}
+                    </td>
+                    <td>
+                      <div
+                        style={{
+                          whiteSpace: 'pre-wrap',
+                          fontSize: '0.8rem',
+                          lineHeight: 1.45,
+                          minWidth: 230,
+                          maxWidth: 380,
+                          color: 'var(--text-primary)',
+                          background: 'var(--surface-subtle)',
+                          border: '1px solid var(--border-subtle)',
+                          borderRadius: 8,
+                          padding: '8px 10px',
+                        }}
+                      >
+                        {wn.message_preview}
+                      </div>
+                    </td>
+                    <td>
+                      <span className={`badge ${waStatusBadge(wn.status)}`} data-testid={`whatsapp-notif-status-${wn.id}`}>
+                        {wn.status}
+                      </span>
+                      {wn.error_reason && wn.error_reason !== 'delivered' && (
+                        <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: 4, maxWidth: 160 }}>
+                          {wn.error_reason}
+                        </div>
+                      )}
+                    </td>
+                    <td>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'flex-start' }}>
+                        <button
+                          type="button"
+                          className="btn btn-whatsapp btn-sm"
+                          disabled={isSent || isSending}
+                          onClick={() => handleSendWhatsAppNotification(wn)}
+                          data-testid={`send-whatsapp-btn-${wn.id}`}
+                        >
+                          <MessageCircle size={13} />{' '}
+                          {isSent ? 'Sent ✓' : isSending ? 'Sending...' : 'Send WhatsApp'}
+                        </button>
+                        {!isSent && wn.wa_deep_link && (
+                          <a
+                            href={wn.wa_deep_link}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="btn btn-secondary btn-sm"
+                          >
+                            Open WhatsApp
+                          </a>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <div className="container section">
       <div className="section-head">
@@ -842,6 +1028,9 @@ export function AdminDashboard() {
       <div className="pill-tabs" style={{ marginBottom: 20 }}>
         <button type="button" className={`pill-tab ${tab === 'users' ? 'active' : ''}`} onClick={() => switchTab('users')}>
           Users ({pendingUsers.length} pending)
+        </button>
+        <button type="button" className={`pill-tab ${tab === 'whatsapp-notifications' ? 'active' : ''}`} onClick={() => switchTab('whatsapp-notifications')}>
+          <MessageCircle size={13} style={{ verticalAlign: 'middle', marginRight: 4 }} /> WhatsApp Notifications ({pendingWhatsappCount})
         </button>
         <button type="button" className={`pill-tab ${tab === 'pending-listings' ? 'active' : ''}`} onClick={() => switchTab('pending-listings')}>
           Listing Approvals ({pendingListings.length})
@@ -958,6 +1147,27 @@ export function AdminDashboard() {
                         <div style={{ color: 'var(--text-secondary)', marginTop: 2 }}>
                           <strong>Business Address:</strong> {u.owner_profile.address}
                         </div>
+                        {(u.owner_profile.latitude !== null || u.owner_profile.google_maps_url) && (() => {
+                          const mapHref = buildGoogleMapsPlaceUrl(
+                            u.owner_profile.latitude,
+                            u.owner_profile.longitude,
+                            u.owner_profile.google_maps_url
+                          );
+                          if (!mapHref && u.owner_profile.latitude === null) return null;
+                          return (
+                            <div style={{ color: 'var(--text-secondary)', marginTop: 2 }}>
+                              <strong>Map Location:</strong>{' '}
+                              {u.owner_profile.latitude !== null && u.owner_profile.longitude !== null
+                                ? `${u.owner_profile.latitude}, ${u.owner_profile.longitude} `
+                                : ''}
+                              {mapHref && (
+                                <a href={mapHref} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--green-bright)', fontWeight: 600 }}>
+                                  View on Google Maps
+                                </a>
+                              )}
+                            </div>
+                          );
+                        })()}
                         {u.owner_profile.business_description && (
                           <div style={{ color: 'var(--text-muted)', marginTop: 4 }}>
                             <strong>Description:</strong> {u.owner_profile.business_description}
@@ -1209,8 +1419,11 @@ export function AdminDashboard() {
               </div>
             ))}
           </div>
+          {renderWhatsAppNotificationsSection()}
         </div>
       )}
+
+      {tab === 'whatsapp-notifications' && renderWhatsAppNotificationsSection()}
 
       {tab === 'pending-listings' && (
         <div className="panel">

@@ -1,12 +1,13 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { MapPin, Star, Phone, Mail, Globe, MessageCircle, CalendarCheck, Send, CheckCircle2, ArrowLeft, Heart, Building2, Maximize2 } from 'lucide-react';
+import { MapPin, Star, Phone, Mail, Globe, MessageCircle, CalendarCheck, Send, CheckCircle2, ArrowLeft, Heart, Building2, Maximize2, ExternalLink, Navigation } from 'lucide-react';
 import { apiRequest, assetUrl, buildWhatsAppUrl, formatLkr } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { BrandLogo } from '../components/BrandLogo';
 import { PhotoLightbox } from '../components/PhotoLightbox';
 import { useLanguage } from '../context/LanguageContext';
 import { getCountryConfig, isSriLankaCountry } from '../../shared/destinations';
+import { buildGoogleMapsDirectionsUrl, buildGoogleMapsPlaceUrl, parseMapCoordinates } from '../../shared/mapsLocation';
 
 export function ListingDetailPage({ onEnquire, onBook }) {
   const { id } = useParams();
@@ -129,24 +130,19 @@ export function ListingDetailPage({ onEnquire, onBook }) {
   const hasLocationFields = Boolean(listing.province || listing.district || listing.ds_division || listing.town || listing.address);
   const hasContactFields = Boolean(listing.contact_phone || listing.contact_email || listing.whatsapp_number || listing.website_url || isOwnerOrAdmin);
   const hasFacilities = Array.isArray(listing.facilities) && listing.facilities.length > 0;
-  const parsedLat =
-    listing.latitude !== null && listing.latitude !== undefined && listing.latitude !== ''
-      ? Number(listing.latitude)
-      : NaN;
-  const parsedLon =
-    listing.longitude !== null && listing.longitude !== undefined && listing.longitude !== ''
-      ? Number(listing.longitude)
-      : NaN;
+  const listingCoords = parseMapCoordinates(listing.latitude, listing.longitude);
+  const ownerCoords = parseMapCoordinates(ownerProfile?.latitude, ownerProfile?.longitude);
   const hasValidCoordinates =
-    Number.isFinite(parsedLat) &&
-    Number.isFinite(parsedLon) &&
-    parsedLat >= -90 &&
-    parsedLat <= 90 &&
-    parsedLon >= -180 &&
-    parsedLon <= 180 &&
-    !(parsedLat === 0 && parsedLon === 0);
-  const lat = hasValidCoordinates ? parsedLat : null;
-  const lon = hasValidCoordinates ? parsedLon : null;
+    (listingCoords.valid && !listingCoords.empty) ||
+    (ownerCoords.valid && !ownerCoords.empty);
+  const lat = listingCoords.valid && !listingCoords.empty
+    ? listingCoords.latitude
+    : (ownerCoords.valid && !ownerCoords.empty ? ownerCoords.latitude : null);
+  const lon = listingCoords.valid && !listingCoords.empty
+    ? listingCoords.longitude
+    : (ownerCoords.valid && !ownerCoords.empty ? ownerCoords.longitude : null);
+  const googleMapsHref = buildGoogleMapsPlaceUrl(lat, lon, ownerProfile?.google_maps_url || '');
+  const directionsHref = buildGoogleMapsDirectionsUrl(lat, lon);
   const osmBbox = hasValidCoordinates
     ? `${lon - 0.015}%2C${lat - 0.012}%2C${lon + 0.015}%2C${lat + 0.012}`
     : '';
@@ -516,6 +512,32 @@ export function ListingDetailPage({ onEnquire, onBook }) {
                 <p style={{ margin: '10px 0 0', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
                   {t('coordinatesLabel')}: {lat.toFixed(4)}, {lon.toFixed(4)} • {t('osmAttribution')}
                 </p>
+                {(googleMapsHref || directionsHref) && (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
+                    {googleMapsHref && (
+                      <a
+                        href={googleMapsHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="btn btn-secondary btn-sm"
+                        data-testid="view-on-google-maps"
+                      >
+                        <ExternalLink size={14} /> {t('viewOnGoogleMaps')}
+                      </a>
+                    )}
+                    {directionsHref && (
+                      <a
+                        href={directionsHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="btn btn-primary btn-sm"
+                        data-testid="get-directions-link"
+                      >
+                        <Navigation size={14} /> {t('getDirections')}
+                      </a>
+                    )}
+                  </div>
+                )}
               </>
             ) : (
               <div
@@ -537,6 +559,19 @@ export function ListingDetailPage({ onEnquire, onBook }) {
                   {t('locationCoordsNote')}
                   {hasLocationFields ? ` (${[tGsDivision(listing.gn_division) || listing.town, listing.ds_division ? tDsDivision(listing.ds_division) : '', listing.district ? tDistrict(listing.district) : '', listing.province ? tProvince(listing.province) : ''].filter(Boolean).join(', ')})` : ''}
                 </p>
+                {googleMapsHref && (
+                  <div style={{ marginTop: 6 }}>
+                    <a
+                      href={googleMapsHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn btn-secondary btn-sm"
+                      data-testid="view-on-google-maps"
+                    >
+                      <ExternalLink size={14} /> {t('viewOnGoogleMaps')}
+                    </a>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -562,11 +597,44 @@ export function ListingDetailPage({ onEnquire, onBook }) {
                 {[ownerProfile.town, ownerProfile.ds_division ? tDsDivision(ownerProfile.ds_division) : '', ownerProfile.district ? tDistrict(ownerProfile.district) : '', ownerProfile.province ? tProvince(ownerProfile.province) : ''].filter(Boolean).join(', ')}
               </div>
             )}
-          {ownerProfile.business_description && (
+            {ownerProfile.business_description && (
             <p style={{ margin: '0 0 12px', fontSize: '0.9rem', color: 'var(--text-secondary)', lineHeight: 1.55 }}>
               {ownerProfile.business_description}
             </p>
           )}
+          {(() => {
+            const opMapHref = buildGoogleMapsPlaceUrl(
+              ownerProfile.latitude,
+              ownerProfile.longitude,
+              ownerProfile.google_maps_url || ''
+            );
+            const opDirHref = buildGoogleMapsDirectionsUrl(ownerProfile.latitude, ownerProfile.longitude);
+            if (!opMapHref && !opDirHref) return null;
+            return (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
+                {opMapHref && (
+                  <a
+                    href={opMapHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn btn-secondary btn-sm"
+                  >
+                    <ExternalLink size={14} /> {t('viewOnGoogleMaps')}
+                  </a>
+                )}
+                {opDirHref && (
+                  <a
+                    href={opDirHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn btn-secondary btn-sm"
+                  >
+                    <Navigation size={14} /> {t('getDirections')}
+                  </a>
+                )}
+              </div>
+            );
+          })()}
           {ownerProfile.verified_photos?.length > 0 && (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: 12, marginTop: 10 }}>
               {ownerProfile.verified_photos.map((imgUrl, idx) => (

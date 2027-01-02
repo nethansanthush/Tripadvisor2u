@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { normalizeSriLankaPhone } from './whatsapp.js';
 import { getListingCoordinatesSync } from './geocoding.js';
 import { getGnDivisionI18n } from './locations.js';
+import { parseMapCoordinates, sanitizeGoogleMapsUrl } from '../shared/mapsLocation.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -280,6 +281,9 @@ export function initSchema() {
       ds_division TEXT DEFAULT '',
       town TEXT DEFAULT '',
       gn_division_id INTEGER DEFAULT NULL REFERENCES gn_divisions(id) ON DELETE SET NULL,
+      latitude REAL DEFAULT NULL,
+      longitude REAL DEFAULT NULL,
+      google_maps_url TEXT DEFAULT '',
       address TEXT DEFAULT '',
       verification_document TEXT DEFAULT '',
       profile_photo_1 TEXT DEFAULT '',
@@ -377,7 +381,28 @@ export function initSchema() {
       ON sub_categories(main_category, is_active, sort_order, id);
     CREATE INDEX IF NOT EXISTS idx_listing_languages_lang
       ON listing_languages(language_id, listing_id);
+
+    CREATE TABLE IF NOT EXISTS whatsapp_notifications (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      event_key TEXT NOT NULL,
+      recipient_phone TEXT DEFAULT '',
+      normalized_phone TEXT DEFAULT '',
+      message_preview TEXT DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'sent', 'failed')),
+      provider TEXT DEFAULT 'whatsapp_cloud_api',
+      provider_message_id TEXT DEFAULT '',
+      error_reason TEXT DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE(user_id, event_key)
+    );
+    CREATE INDEX IF NOT EXISTS idx_whatsapp_notifications_status
+      ON whatsapp_notifications(status, created_at);
   `);
+  db.exec(
+    "UPDATE OR IGNORE whatsapp_notifications SET event_key = 'business_approved' WHERE event_key = 'business_owner_approval';"
+  );
 
   const userCols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
   if (!userCols.includes('status')) {
@@ -563,6 +588,15 @@ export function initSchema() {
   }
   if (!ownerProfileCols.includes('gn_division_id')) {
     db.exec('ALTER TABLE owner_profiles ADD COLUMN gn_division_id INTEGER DEFAULT NULL REFERENCES gn_divisions(id) ON DELETE SET NULL;');
+  }
+  if (!ownerProfileCols.includes('latitude')) {
+    db.exec('ALTER TABLE owner_profiles ADD COLUMN latitude REAL DEFAULT NULL;');
+  }
+  if (!ownerProfileCols.includes('longitude')) {
+    db.exec('ALTER TABLE owner_profiles ADD COLUMN longitude REAL DEFAULT NULL;');
+  }
+  if (!ownerProfileCols.includes('google_maps_url')) {
+    db.exec("ALTER TABLE owner_profiles ADD COLUMN google_maps_url TEXT DEFAULT '';");
   }
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_owner_profiles_featured
@@ -814,6 +848,15 @@ export function hydrateOwnerProfile(row) {
     town: row.town || '',
     gn_division_id: row.gn_division_id ? Number(row.gn_division_id) : null,
     gn_division: gnDivision,
+    latitude: (() => {
+      const coords = parseMapCoordinates(row.latitude, row.longitude);
+      return coords.valid && !coords.empty ? coords.latitude : null;
+    })(),
+    longitude: (() => {
+      const coords = parseMapCoordinates(row.latitude, row.longitude);
+      return coords.valid && !coords.empty ? coords.longitude : null;
+    })(),
+    google_maps_url: sanitizeGoogleMapsUrl(row.google_maps_url),
     address: row.address || '',
     verification_document: row.verification_document || '',
     profile_photo_1: row.profile_photo_1 || '',
@@ -862,6 +905,10 @@ export function sanitizeOwnerProfileForPublic(profile, options = {}) {
   const dsDivision = String(profile.ds_division || '').trim();
   const town = String(profile.town || '').trim();
   const gnDivisionId = profile.gn_division_id ? Number(profile.gn_division_id) : null;
+  const coordsCheck = parseMapCoordinates(profile.latitude, profile.longitude);
+  const latitude = coordsCheck.valid && !coordsCheck.empty ? coordsCheck.latitude : null;
+  const longitude = coordsCheck.valid && !coordsCheck.empty ? coordsCheck.longitude : null;
+  const googleMapsUrl = sanitizeGoogleMapsUrl(profile.google_maps_url);
   const gnCode = profile._gn_code || profile.gn_division_code || '';
   const gnI18n = gnCode ? getGnDivisionI18n(gnCode) : { name_si: '', name_ta: '' };
   const gnDivision = profile.gn_division && typeof profile.gn_division === 'object'
@@ -891,6 +938,8 @@ export function sanitizeOwnerProfileForPublic(profile, options = {}) {
     ...(town ? { town } : {}),
     ...(gnDivisionId ? { gn_division_id: gnDivisionId } : {}),
     ...(gnDivision ? { gn_division: gnDivision } : {}),
+    ...(latitude !== null && longitude !== null ? { latitude, longitude } : {}),
+    ...(googleMapsUrl ? { google_maps_url: googleMapsUrl } : {}),
     verified_photos: verifiedPhotos,
     is_featured: Boolean(profile.is_featured),
     featured_order: Number(profile.featured_order || 0),

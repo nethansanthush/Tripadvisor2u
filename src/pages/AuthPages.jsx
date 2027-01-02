@@ -5,7 +5,9 @@ import { useAuth } from '../context/AuthContext';
 import { apiRequest, assetUrl } from '../lib/api';
 import { BrandLogo } from '../components/BrandLogo';
 import { LocationCascader } from '../components/LocationCascader';
+import { BusinessMapLocationPicker } from '../components/BusinessMapLocationPicker';
 import { useLanguage } from '../context/LanguageContext';
+import { parseGoogleMapsUrl, parseMapCoordinates, buildGoogleMapsPlaceUrl } from '../../shared/mapsLocation';
 
 export function LoginPage() {
   const { t } = useLanguage();
@@ -350,6 +352,11 @@ export function RegisterPage() {
     gn_division_id: '',
     town: '',
   });
+  const [businessMapLoc, setBusinessMapLoc] = useState({
+    latitude: '',
+    longitude: '',
+    google_maps_url: '',
+  });
   const [error, setError] = useState('');
   const [pendingResult, setPendingResult] = useState(null);
   const [submitting, setSubmitting] = useState(false);
@@ -412,6 +419,24 @@ export function RegisterPage() {
     setSubmitting(true);
     setError('');
     try {
+      const urlCheck = parseGoogleMapsUrl(businessMapLoc.google_maps_url);
+      if (!urlCheck.valid) {
+        setError(urlCheck.error);
+        setSubmitting(false);
+        return;
+      }
+      const coordCheck = parseMapCoordinates(businessMapLoc.latitude, businessMapLoc.longitude);
+      if (!coordCheck.valid) {
+        setError(coordCheck.error);
+        setSubmitting(false);
+        return;
+      }
+      const mapPayload = {
+        latitude: !coordCheck.empty ? coordCheck.latitude : (urlCheck.coords ? urlCheck.coords.latitude : ''),
+        longitude: !coordCheck.empty ? coordCheck.longitude : (urlCheck.coords ? urlCheck.coords.longitude : ''),
+        google_maps_url: urlCheck.url || '',
+      };
+
       const hasProfilePhotoFiles =
         form.role === 'business_owner' &&
         [1, 2, 3].some((slot) => Boolean(profilePhotos[slot]?.file));
@@ -422,6 +447,7 @@ export function RegisterPage() {
         Object.entries(form).forEach(([k, v]) => fd.append(k, v ?? ''));
         Object.entries(businessForm).forEach(([k, v]) => fd.append(k, v ?? ''));
         Object.entries(businessLoc).forEach(([k, v]) => fd.append(k, v ?? ''));
+        Object.entries(mapPayload).forEach(([k, v]) => fd.append(k, v ?? ''));
         [1, 2, 3].forEach((slot) => {
           if (profilePhotos[slot]?.file) {
             fd.append(`profile_photo_${slot}`, profilePhotos[slot].file);
@@ -435,6 +461,7 @@ export function RegisterPage() {
                 ...form,
                 ...businessForm,
                 ...businessLoc,
+                ...mapPayload,
               }
             : form;
       }
@@ -491,6 +518,25 @@ export function RegisterPage() {
                     pendingResult.ownerProfile.province ? tProvince(pendingResult.ownerProfile.province) : '',
                   ].filter(Boolean).join(', ')}
                 </div>
+                {(pendingResult.ownerProfile.latitude !== null || pendingResult.ownerProfile.google_maps_url) && (() => {
+                  const mapLink = buildGoogleMapsPlaceUrl(
+                    pendingResult.ownerProfile.latitude,
+                    pendingResult.ownerProfile.longitude,
+                    pendingResult.ownerProfile.google_maps_url
+                  );
+                  return (
+                    <div style={{ marginTop: 4, fontSize: '0.8rem', color: 'var(--green-bright)' }}>
+                      {pendingResult.ownerProfile.latitude !== null && pendingResult.ownerProfile.longitude !== null
+                        ? `${t('coordinatesLabel')}: ${pendingResult.ownerProfile.latitude}, ${pendingResult.ownerProfile.longitude} `
+                        : ''}
+                      {mapLink && (
+                        <a href={mapLink} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'underline', color: 'var(--green-bright)', fontWeight: 600 }}>
+                          {t('viewOnGoogleMaps')}
+                        </a>
+                      )}
+                    </div>
+                  );
+                })()}
                 {[1, 2, 3].some((s) => pendingResult.ownerProfile[`profile_photo_${s}`]) && (
                   <div style={{ marginTop: 8 }}>
                     <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: 6 }}>
@@ -658,6 +704,18 @@ export function RegisterPage() {
                   required
                 />
               </div>
+
+              <BusinessMapLocationPicker
+                value={businessMapLoc}
+                onChange={setBusinessMapLoc}
+                locationHint={[
+                  businessForm.business_name,
+                  businessLoc.town,
+                  businessLoc.ds_division,
+                  businessLoc.district,
+                  businessLoc.country,
+                ].filter(Boolean).join(', ')}
+              />
 
               <div className="field">
                 <label>{t('authBusinessDescOptional')}</label>
