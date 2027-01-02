@@ -37,6 +37,7 @@ import {
   SUPPORTED_COUNTRY_CODES,
   getCountryConfig,
   normalizeCountry,
+  isSriLankaCountry,
 } from './locations.js';
 import {
   resolveListingCoordinates,
@@ -604,6 +605,9 @@ app.post('/api/auth/register', uploadRegisterProfilePhotosMiddleware, (req, res)
     }
   }
   const bpSource = parsedBpObj || body;
+  const countryInput = normalizeCountry(bpSource.country ?? body.country, DEFAULT_COUNTRY_CODE);
+  const isRegSriLanka = isSriLankaCountry(countryInput);
+  const rawGnDivisionId = bpSource.gn_division_id !== undefined ? bpSource.gn_division_id : body.gn_division_id;
   const businessProfileInput = {
     business_name: String(bpSource.business_name ?? body.business_name ?? '').trim(),
     business_type: String(bpSource.business_type ?? body.business_type ?? '').trim(),
@@ -631,6 +635,39 @@ app.post('/api/auth/register', uploadRegisterProfilePhotosMiddleware, (req, res)
         cleanupRequestTempUploads(req);
         return res.status(400).json({ error: `${label} is required for Business Owner registration.` });
       }
+    }
+  }
+
+  let validatedGnDivisionId = null;
+  if (rawGnDivisionId !== undefined && rawGnDivisionId !== null && String(rawGnDivisionId).trim() !== '') {
+    if (!isRegSriLanka) {
+      cleanupRequestTempUploads(req);
+      return res.status(400).json({ error: 'Grama Niladhari Division can only be selected for Sri Lanka registrations.' });
+    }
+    let gnInfo;
+    try {
+      gnInfo = resolveGnDivisionInput({ gn_division_id: rawGnDivisionId });
+    } catch (err) {
+      cleanupRequestTempUploads(req);
+      return res.status(400).json({ error: err.message || 'Invalid Grama Niladhari Division selection.' });
+    }
+    if (gnInfo.row) {
+      const sameProvince =
+        normalizeProvince(businessProfileInput.province).toLowerCase() ===
+        normalizeProvince(gnInfo.row.province).toLowerCase();
+      const sameDistrict =
+        normalizeDistrict(businessProfileInput.district).toLowerCase() ===
+        normalizeDistrict(gnInfo.row.district).toLowerCase();
+      const sameDsDivision =
+        normalizeDsDivision(businessProfileInput.ds_division, businessProfileInput.district).toLowerCase() ===
+        normalizeDsDivision(gnInfo.row.ds_division, gnInfo.row.district).toLowerCase();
+      if (!sameProvince || !sameDistrict || !sameDsDivision) {
+        cleanupRequestTempUploads(req);
+        return res.status(400).json({
+          error: 'Selected Grama Niladhari Division does not belong to the selected Province, District, and DS Division.',
+        });
+      }
+      validatedGnDivisionId = gnInfo.row.id;
     }
   }
 
@@ -667,9 +704,9 @@ app.post('/api/auth/register', uploadRegisterProfilePhotosMiddleware, (req, res)
       db.prepare(`
         INSERT INTO owner_profiles (
           user_id, business_name, business_type, registration_number,
-          business_description, province, district, ds_division, town, address,
+          business_description, province, district, ds_division, town, gn_division_id, address,
           profile_photo_1, profile_photo_2, profile_photo_3, profile_photos_visibility_json
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
         createdUserId,
         businessProfileInput.business_name,
@@ -680,6 +717,7 @@ app.post('/api/auth/register', uploadRegisterProfilePhotosMiddleware, (req, res)
         businessProfileInput.district,
         businessProfileInput.ds_division,
         businessProfileInput.town,
+        validatedGnDivisionId,
         businessProfileInput.address,
         profilePhoto1,
         profilePhoto2,
@@ -703,7 +741,14 @@ app.post('/api/auth/register', uploadRegisterProfilePhotosMiddleware, (req, res)
     safeRole === 'business_owner'
       ? db
           .prepare(
-            'SELECT id, user_id, business_name, business_type, registration_number, business_description, province, district, ds_division, town, address, verification_document, profile_photo_1, profile_photo_2, profile_photo_3, profile_photos_visibility_json, created_at, updated_at FROM owner_profiles WHERE user_id = ?'
+            `SELECT op.id, op.user_id, op.business_name, op.business_type, op.registration_number, op.business_description,
+                    op.province, op.district, op.ds_division, op.town, op.gn_division_id, op.address, op.verification_document,
+                    op.profile_photo_1, op.profile_photo_2, op.profile_photo_3, op.profile_photos_visibility_json,
+                    op.created_at, op.updated_at,
+                    gn.name as _gn_name, gn.gn_code as _gn_code, gn.gn_number as _gn_number
+             FROM owner_profiles op
+             LEFT JOIN gn_divisions gn ON gn.id = op.gn_division_id
+             WHERE op.user_id = ?`
           )
           .get(createdUserId)
       : null;
@@ -1009,6 +1054,8 @@ const LISTING_WITH_OWNER_SELECT = `
          op.business_name as _op_business_name, op.business_type as _op_business_type,
          op.business_description as _op_business_description, op.province as _op_province,
          op.district as _op_district, op.ds_division as _op_ds_division, op.town as _op_town,
+         op.gn_division_id as _op_gn_division_id,
+         op_gn.name as _op_gn_name, op_gn.gn_code as _op_gn_code, op_gn.gn_number as _op_gn_number,
          op.profile_photo_1 as _op_profile_photo_1, op.profile_photo_2 as _op_profile_photo_2,
          op.profile_photo_3 as _op_profile_photo_3, op.profile_photos_visibility_json as _op_profile_photos_visibility_json,
          op.is_featured as _op_is_featured, op.featured_order as _op_featured_order
@@ -1017,6 +1064,7 @@ const LISTING_WITH_OWNER_SELECT = `
   LEFT JOIN sub_categories sc ON sc.id = l.sub_category_id
   LEFT JOIN gn_divisions gn ON gn.id = l.gn_division_id
   LEFT JOIN owner_profiles op ON op.user_id = l.owner_id
+  LEFT JOIN gn_divisions op_gn ON op_gn.id = op.gn_division_id
 `;
 
 function extractListingAndOwnerProfile(row) {
@@ -1031,6 +1079,10 @@ function extractListingAndOwnerProfile(row) {
           district: row._op_district,
           ds_division: row._op_ds_division,
           town: row._op_town,
+          gn_division_id: row._op_gn_division_id,
+          _gn_name: row._op_gn_name,
+          _gn_code: row._op_gn_code,
+          _gn_number: row._op_gn_number,
           profile_photo_1: row._op_profile_photo_1,
           profile_photo_2: row._op_profile_photo_2,
           profile_photo_3: row._op_profile_photo_3,
@@ -1068,6 +1120,10 @@ app.get('/api/owner-profiles/featured', (_req, res) => {
              op.district,
              op.ds_division,
              op.town,
+             op.gn_division_id,
+             gn.name as _gn_name,
+             gn.gn_code as _gn_code,
+             gn.gn_number as _gn_number,
              op.profile_photo_1,
              op.profile_photo_2,
              op.profile_photo_3,
@@ -1078,6 +1134,7 @@ app.get('/api/owner-profiles/featured', (_req, res) => {
              u.role as owner_role
       FROM owner_profiles op
       JOIN users u ON u.id = op.user_id
+      LEFT JOIN gn_divisions gn ON gn.id = op.gn_division_id
       WHERE u.role = 'business_owner'
         AND u.status = 'APPROVED'
         AND op.is_featured = 1
@@ -1813,7 +1870,14 @@ app.get('/api/ads/public', (_req, res) => {
 app.get('/api/owner/profile', requireRole('business_owner', 'admin'), (req, res) => {
   const profile = db
     .prepare(
-      'SELECT id, user_id, business_name, business_type, registration_number, business_description, province, district, ds_division, town, address, verification_document, profile_photo_1, profile_photo_2, profile_photo_3, profile_photos_visibility_json, is_featured, featured_order, created_at, updated_at FROM owner_profiles WHERE user_id = ?'
+      `SELECT op.id, op.user_id, op.business_name, op.business_type, op.registration_number, op.business_description,
+              op.province, op.district, op.ds_division, op.town, op.gn_division_id, op.address, op.verification_document,
+              op.profile_photo_1, op.profile_photo_2, op.profile_photo_3, op.profile_photos_visibility_json,
+              op.is_featured, op.featured_order, op.created_at, op.updated_at,
+              gn.name as _gn_name, gn.gn_code as _gn_code, gn.gn_number as _gn_number
+       FROM owner_profiles op
+       LEFT JOIN gn_divisions gn ON gn.id = op.gn_division_id
+       WHERE op.user_id = ?`
     )
     .get(req.user.id);
   res.json({ profile: hydrateOwnerProfile(profile) });
@@ -1939,7 +2003,14 @@ app.post('/api/owner/profile/photos', requireRole('business_owner', 'admin'), up
 
   const updated = db
     .prepare(
-      'SELECT id, user_id, business_name, business_type, registration_number, business_description, province, district, ds_division, town, address, verification_document, profile_photo_1, profile_photo_2, profile_photo_3, profile_photos_visibility_json, created_at, updated_at FROM owner_profiles WHERE user_id = ?'
+      `SELECT op.id, op.user_id, op.business_name, op.business_type, op.registration_number, op.business_description,
+              op.province, op.district, op.ds_division, op.town, op.gn_division_id, op.address, op.verification_document,
+              op.profile_photo_1, op.profile_photo_2, op.profile_photo_3, op.profile_photos_visibility_json,
+              op.created_at, op.updated_at,
+              gn.name as _gn_name, gn.gn_code as _gn_code, gn.gn_number as _gn_number
+       FROM owner_profiles op
+       LEFT JOIN gn_divisions gn ON gn.id = op.gn_division_id
+       WHERE op.user_id = ?`
     )
     .get(targetUserId);
 
@@ -2754,13 +2825,15 @@ app.get('/api/admin/overview', requireRole('admin'), (_req, res) => {
              op.id as op_id, op.business_name as op_business_name, op.business_type as op_business_type,
              op.registration_number as op_registration_number, op.business_description as op_business_description,
              op.province as op_province, op.district as op_district, op.ds_division as op_ds_division,
-             op.town as op_town, op.address as op_address, op.verification_document as op_verification_document,
+             op.town as op_town, op.gn_division_id as op_gn_division_id, op.address as op_address, op.verification_document as op_verification_document,
+             op_gn.name as op_gn_name, op_gn.gn_code as op_gn_code, op_gn.gn_number as op_gn_number,
              op.profile_photo_1 as op_profile_photo_1, op.profile_photo_2 as op_profile_photo_2,
              op.profile_photo_3 as op_profile_photo_3, op.profile_photos_visibility_json as op_profile_photos_visibility_json,
              op.is_featured as op_is_featured, op.featured_order as op_featured_order,
              op.created_at as op_created_at, op.updated_at as op_updated_at
       FROM users u
       LEFT JOIN owner_profiles op ON op.user_id = u.id
+      LEFT JOIN gn_divisions op_gn ON op_gn.id = op.gn_division_id
       ORDER BY CASE WHEN u.status = 'PENDING' THEN 0 ELSE 1 END, u.id DESC
     `)
     .all();
@@ -2788,6 +2861,10 @@ app.get('/api/admin/overview', requireRole('admin'), (_req, res) => {
           district: row.op_district,
           ds_division: row.op_ds_division,
           town: row.op_town,
+          gn_division_id: row.op_gn_division_id,
+          _gn_name: row.op_gn_name,
+          _gn_code: row.op_gn_code,
+          _gn_number: row.op_gn_number,
           address: row.op_address,
           verification_document: row.op_verification_document,
           profile_photo_1: row.op_profile_photo_1,
@@ -2961,7 +3038,14 @@ app.patch('/api/admin/users/:id/profile-photos/visibility', requireRole('admin')
 
   const updatedProfile = db
     .prepare(
-      'SELECT id, user_id, business_name, business_type, registration_number, business_description, province, district, ds_division, town, address, verification_document, profile_photo_1, profile_photo_2, profile_photo_3, profile_photos_visibility_json, created_at, updated_at FROM owner_profiles WHERE user_id = ?'
+      `SELECT op.id, op.user_id, op.business_name, op.business_type, op.registration_number, op.business_description,
+              op.province, op.district, op.ds_division, op.town, op.gn_division_id, op.address, op.verification_document,
+              op.profile_photo_1, op.profile_photo_2, op.profile_photo_3, op.profile_photos_visibility_json,
+              op.created_at, op.updated_at,
+              gn.name as _gn_name, gn.gn_code as _gn_code, gn.gn_number as _gn_number
+       FROM owner_profiles op
+       LEFT JOIN gn_divisions gn ON gn.id = op.gn_division_id
+       WHERE op.user_id = ?`
     )
     .get(userId);
 
@@ -3078,7 +3162,14 @@ app.patch('/api/admin/users/:id/owner-profile/featured', requireRole('admin'), (
 
   const updatedProfile = db
     .prepare(
-      'SELECT id, user_id, business_name, business_type, registration_number, business_description, province, district, ds_division, town, address, verification_document, profile_photo_1, profile_photo_2, profile_photo_3, profile_photos_visibility_json, is_featured, featured_order, created_at, updated_at FROM owner_profiles WHERE user_id = ?'
+      `SELECT op.id, op.user_id, op.business_name, op.business_type, op.registration_number, op.business_description,
+              op.province, op.district, op.ds_division, op.town, op.gn_division_id, op.address, op.verification_document,
+              op.profile_photo_1, op.profile_photo_2, op.profile_photo_3, op.profile_photos_visibility_json,
+              op.is_featured, op.featured_order, op.created_at, op.updated_at,
+              gn.name as _gn_name, gn.gn_code as _gn_code, gn.gn_number as _gn_number
+       FROM owner_profiles op
+       LEFT JOIN gn_divisions gn ON gn.id = op.gn_division_id
+       WHERE op.user_id = ?`
     )
     .get(userId);
 

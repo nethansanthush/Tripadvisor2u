@@ -33,6 +33,7 @@ export function LocationCascader({
   includeSpecificPlace = true,
   showDsAndTown = true,
   selectionMode = 'filter', // 'filter' (gs_division string) | 'record' (gn_division_id) | 'town' (legacy)
+  showOptionalGn = false,
   compact = false,
   required = false,
 }) {
@@ -92,7 +93,8 @@ export function LocationCascader({
 
   // Lazily fetch ONLY the GS Divisions for the selected DS Division (Sri Lanka only)
   useEffect(() => {
-    if (!isSriLanka || !showDsAndTown || selectionMode === 'town' || !value.province || !value.district || !value.ds_division) {
+    const shouldLoadGn = isSriLanka && showDsAndTown && (selectionMode !== 'town' || showOptionalGn);
+    if (!shouldLoadGn || !value.province || !value.district || !value.ds_division) {
       setGsDivisions([]);
       setGsLoading(false);
       setGsError(false);
@@ -127,7 +129,7 @@ export function LocationCascader({
       active = false;
       controller.abort();
     };
-  }, [isSriLanka, showDsAndTown, selectionMode, value.province, value.district, value.ds_division]);
+  }, [isSriLanka, showDsAndTown, selectionMode, showOptionalGn, value.province, value.district, value.ds_division]);
 
   useEffect(() => {
     if (!includeSpecificPlace) return;
@@ -238,6 +240,12 @@ export function LocationCascader({
         gn_division_id: '',
         town: '',
         listing_id: '',
+      });
+    } else if (field === 'optional_gn_division') {
+      onChange({
+        ...value,
+        country: normalizedCountry,
+        gn_division_id: nextVal ? Number(nextVal) : '',
       });
     } else if (field === 'gs_division') {
       if (selectionMode === 'record') {
@@ -384,27 +392,64 @@ export function LocationCascader({
               </div>
 
               {selectionMode === 'town' ? (
-                <div className="field" style={{ minWidth: 0 }}>
-                  <label>{t('townAreaSelectLabel')} {required && '*'}</label>
-                  <select
-                    className="select"
-                    value={finalValue}
-                    onChange={(e) => updateField('town', e.target.value)}
-                    disabled={!value.ds_division}
-                    required={required}
-                    aria-label={t('townAreaSelectLabel')}
-                  >
-                    <option value="">{value.ds_division ? t('allTownsAreas') : t('selectDsFirst')}</option>
-                    {hasLegacyTown && (
-                      <option value={value.town}>{value.town} ({t('legacyTag')})</option>
-                    )}
-                    {legacyTowns.map((tName) => (
-                      <option key={tName} value={tName}>
-                        {tName}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <>
+                  {showOptionalGn && (
+                    <div className="field" style={{ minWidth: 0 }}>
+                      <label>{t('gnDivisionOptionalLabel')}</label>
+                      <select
+                        className="select"
+                        value={String(value.gn_division_id || '')}
+                        onChange={(e) => updateField('optional_gn_division', e.target.value)}
+                        disabled={!value.ds_division || gsLoading}
+                        aria-label={t('gnDivisionOptionalLabel')}
+                        data-testid="location-optional-gn-division"
+                      >
+                        <option value="">
+                          {!value.ds_division
+                            ? t('selectDsFirst')
+                            : gsLoading
+                              ? t('loadingGsDivisions')
+                              : gsError
+                                ? t('gsLoadError')
+                                : gsDivisions.length === 0
+                                  ? t('noGsDivisionsFound')
+                                  : t('gnDivisionOptionalPlaceholder')}
+                        </option>
+                        {gsDivisions.map((gn) => (
+                          <option key={gn.id} value={String(gn.id)}>
+                            {tGsDivision(gn)}{gn.gn_number ? ` (${gn.gn_number})` : ''}
+                          </option>
+                        ))}
+                      </select>
+                      {gsError && value.ds_division && !gsLoading && (
+                        <small role="alert" style={{ color: 'var(--danger)', fontSize: '0.72rem', marginTop: 3 }}>
+                          {t('gsLoadError')}
+                        </small>
+                      )}
+                    </div>
+                  )}
+                  <div className="field" style={{ minWidth: 0 }}>
+                    <label>{t('townAreaSelectLabel')} {required && '*'}</label>
+                    <select
+                      className="select"
+                      value={finalValue}
+                      onChange={(e) => updateField('town', e.target.value)}
+                      disabled={!value.ds_division}
+                      required={required}
+                      aria-label={t('townAreaSelectLabel')}
+                    >
+                      <option value="">{value.ds_division ? t('allTownsAreas') : t('selectDsFirst')}</option>
+                      {hasLegacyTown && (
+                        <option value={value.town}>{value.town} ({t('legacyTag')})</option>
+                      )}
+                      {legacyTowns.map((tName) => (
+                        <option key={tName} value={tName}>
+                          {tName}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </>
               ) : (
                 <div className="field" style={{ minWidth: 0 }}>
                   <label title={t('gsDivisionSub')}>

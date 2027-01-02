@@ -279,6 +279,7 @@ export function initSchema() {
       district TEXT DEFAULT '',
       ds_division TEXT DEFAULT '',
       town TEXT DEFAULT '',
+      gn_division_id INTEGER DEFAULT NULL REFERENCES gn_divisions(id) ON DELETE SET NULL,
       address TEXT DEFAULT '',
       verification_document TEXT DEFAULT '',
       profile_photo_1 TEXT DEFAULT '',
@@ -560,9 +561,14 @@ export function initSchema() {
   if (!ownerProfileCols.includes('featured_order')) {
     db.exec('ALTER TABLE owner_profiles ADD COLUMN featured_order INTEGER NOT NULL DEFAULT 0;');
   }
+  if (!ownerProfileCols.includes('gn_division_id')) {
+    db.exec('ALTER TABLE owner_profiles ADD COLUMN gn_division_id INTEGER DEFAULT NULL REFERENCES gn_divisions(id) ON DELETE SET NULL;');
+  }
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_owner_profiles_featured
       ON owner_profiles(is_featured, featured_order);
+    CREATE INDEX IF NOT EXISTS idx_owner_profiles_gn_division_id
+      ON owner_profiles(gn_division_id);
   `);
 
   seedGnDivisionsIfEmpty(db);
@@ -783,6 +789,18 @@ export function parseOwnerPhotosVisibility(raw) {
 
 export function hydrateOwnerProfile(row) {
   if (!row) return null;
+  const gnCode = row._gn_code || row.gn_division_code || '';
+  const gnI18n = gnCode ? getGnDivisionI18n(gnCode) : { name_si: '', name_ta: '' };
+  const gnDivision = row.gn_division_id && (row._gn_name || row.gn_division_name)
+    ? {
+        id: Number(row.gn_division_id),
+        name: row._gn_name || row.gn_division_name,
+        name_si: row._gn_name_si || row.gn_division_name_si || gnI18n.name_si || '',
+        name_ta: row._gn_name_ta || row.gn_division_name_ta || gnI18n.name_ta || '',
+        gn_code: gnCode,
+        gn_number: row._gn_number || row.gn_division_number || '',
+      }
+    : null;
   return {
     id: row.id,
     user_id: row.user_id,
@@ -794,6 +812,8 @@ export function hydrateOwnerProfile(row) {
     district: row.district || '',
     ds_division: row.ds_division || '',
     town: row.town || '',
+    gn_division_id: row.gn_division_id ? Number(row.gn_division_id) : null,
+    gn_division: gnDivision,
     address: row.address || '',
     verification_document: row.verification_document || '',
     profile_photo_1: row.profile_photo_1 || '',
@@ -841,6 +861,21 @@ export function sanitizeOwnerProfileForPublic(profile, options = {}) {
   const district = String(profile.district || '').trim();
   const dsDivision = String(profile.ds_division || '').trim();
   const town = String(profile.town || '').trim();
+  const gnDivisionId = profile.gn_division_id ? Number(profile.gn_division_id) : null;
+  const gnCode = profile._gn_code || profile.gn_division_code || '';
+  const gnI18n = gnCode ? getGnDivisionI18n(gnCode) : { name_si: '', name_ta: '' };
+  const gnDivision = profile.gn_division && typeof profile.gn_division === 'object'
+    ? profile.gn_division
+    : gnDivisionId && (profile._gn_name || profile.gn_division_name)
+      ? {
+          id: gnDivisionId,
+          name: profile._gn_name || profile.gn_division_name,
+          name_si: profile._gn_name_si || profile.gn_division_name_si || gnI18n.name_si || '',
+          name_ta: profile._gn_name_ta || profile.gn_division_name_ta || gnI18n.name_ta || '',
+          gn_code: gnCode,
+          gn_number: profile._gn_number || profile.gn_division_number || '',
+        }
+      : null;
 
   if (!businessName && verifiedPhotos.length === 0) {
     return null;
@@ -854,6 +889,8 @@ export function sanitizeOwnerProfileForPublic(profile, options = {}) {
     ...(district ? { district } : {}),
     ...(dsDivision ? { ds_division: dsDivision } : {}),
     ...(town ? { town } : {}),
+    ...(gnDivisionId ? { gn_division_id: gnDivisionId } : {}),
+    ...(gnDivision ? { gn_division: gnDivision } : {}),
     verified_photos: verifiedPhotos,
     is_featured: Boolean(profile.is_featured),
     featured_order: Number(profile.featured_order || 0),

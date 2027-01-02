@@ -323,7 +323,7 @@ const BUSINESS_TYPE_OPTIONS = [
 ];
 
 export function RegisterPage() {
-  const { t, tBusinessType, tStatus, tProvince, tDistrict } = useLanguage();
+  const { t, tBusinessType, tStatus, tProvince, tDistrict, tDsDivision, tGsDivision } = useLanguage();
   const { register } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -347,6 +347,7 @@ export function RegisterPage() {
     province: '',
     district: '',
     ds_division: '',
+    gn_division_id: '',
     town: '',
   });
   const [error, setError] = useState('');
@@ -482,7 +483,13 @@ export function RegisterPage() {
               <div style={{ padding: 12, borderRadius: 10, background: 'var(--surface-subtle)', border: '1px solid var(--border-subtle)', fontSize: '0.84rem', marginBottom: 12 }}>
                 <div><strong>{t('authBusinessLabel')}:</strong> {pendingResult.ownerProfile.business_name} ({tBusinessType(pendingResult.ownerProfile.business_type)})</div>
                 <div style={{ color: 'var(--text-secondary)', marginTop: 4 }}>
-                  {[pendingResult.ownerProfile.town, pendingResult.ownerProfile.ds_division, pendingResult.ownerProfile.district ? tDistrict(pendingResult.ownerProfile.district) : '', pendingResult.ownerProfile.province ? tProvince(pendingResult.ownerProfile.province) : ''].filter(Boolean).join(', ')}
+                  {[
+                    pendingResult.ownerProfile.town,
+                    pendingResult.ownerProfile.gn_division ? tGsDivision(pendingResult.ownerProfile.gn_division) : '',
+                    pendingResult.ownerProfile.ds_division ? tDsDivision(pendingResult.ownerProfile.ds_division) : '',
+                    pendingResult.ownerProfile.district ? tDistrict(pendingResult.ownerProfile.district) : '',
+                    pendingResult.ownerProfile.province ? tProvince(pendingResult.ownerProfile.province) : '',
+                  ].filter(Boolean).join(', ')}
                 </div>
                 {[1, 2, 3].some((s) => pendingResult.ownerProfile[`profile_photo_${s}`]) && (
                   <div style={{ marginTop: 8 }}>
@@ -646,6 +653,7 @@ export function RegisterPage() {
                   onChange={setBusinessLoc}
                   includeSpecificPlace={false}
                   selectionMode="town"
+                  showOptionalGn={true}
                   compact
                   required
                 />

@@ -944,8 +944,16 @@ export function AdminDashboard() {
                             : ''}
                         </div>
                         <div style={{ color: 'var(--text-secondary)', marginTop: 4 }}>
-                          <strong>Location:</strong> {u.owner_profile.province} → {u.owner_profile.district} →{' '}
-                          {u.owner_profile.ds_division} → {u.owner_profile.town}
+                          <strong>Location:</strong>{' '}
+                          {[
+                            u.owner_profile.province,
+                            u.owner_profile.district,
+                            u.owner_profile.ds_division,
+                            u.owner_profile.gn_division
+                              ? `${u.owner_profile.gn_division.name}${u.owner_profile.gn_division.gn_number ? ` (${u.owner_profile.gn_division.gn_number})` : ''}`
+                              : '',
+                            u.owner_profile.town,
+                          ].filter(Boolean).join(' → ')}
                         </div>
                         <div style={{ color: 'var(--text-secondary)', marginTop: 2 }}>
                           <strong>Business Address:</strong> {u.owner_profile.address}

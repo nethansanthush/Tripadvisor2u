@@ -617,7 +617,7 @@ export function OwnerDashboard() {
             {ownerProfile && (
               <p className="section-sub" style={{ marginTop: 4, color: 'var(--green-bright)' }}>
                 {t('ownerRegisteredBusinessPrefix')} <strong>{ownerProfile.business_name}</strong> ({tBusinessType(ownerProfile.business_type)}) •{' '}
-                {[ownerProfile.town, ownerProfile.district ? tDistrict(ownerProfile.district) : '', ownerProfile.province ? tProvince(ownerProfile.province) : ''].filter(Boolean).join(', ')}
+                {[ownerProfile.town, ownerProfile.gn_division ? tGsDivision(ownerProfile.gn_division) : '', ownerProfile.district ? tDistrict(ownerProfile.district) : '', ownerProfile.province ? tProvince(ownerProfile.province) : ''].filter(Boolean).join(', ')}
                 {ownerProfile.registration_number ? ` • ${t('ownerRegNoPrefix')} ${ownerProfile.registration_number}` : ''}
               </p>
             )}
@@ -1811,7 +1811,7 @@ export function OwnerDashboard() {
               <div>
                 <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>{t('thLocation')}</div>
                 <strong>
-                  {[ownerProfile.province ? tProvince(ownerProfile.province) : '', ownerProfile.district ? tDistrict(ownerProfile.district) : '', ownerProfile.ds_division ? tDsDivision(ownerProfile.ds_division) : '', ownerProfile.town].filter(Boolean).join(' → ') || '—'}
+                  {[ownerProfile.province ? tProvince(ownerProfile.province) : '', ownerProfile.district ? tDistrict(ownerProfile.district) : '', ownerProfile.ds_division ? tDsDivision(ownerProfile.ds_division) : '', ownerProfile.gn_division ? tGsDivision(ownerProfile.gn_division) : '', ownerProfile.town].filter(Boolean).join(' → ') || '—'}
                 </strong>
               </div>
               <div>
